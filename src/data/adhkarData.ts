@@ -718,12 +718,189 @@ export const FREE_TASBIH_PRESETS: Array<{ id: string; phrase: string; defaultTar
   }
 ];
 
+/**
+ * Canonical Hisn al-Muslim & specialized Adhkar-site ordering per category.
+ * Ensures well-known Sunnah sequences (e.g. After Prayer: Istighfar/Salam -> Tahlil ->
+ * SubhanAllah 33 -> Alhamdulillah 33 -> Allahu Akbar 33 -> Tamam al-Mi'ah immediately ->
+ * Ayat al-Kursi -> Mu'awwidhat; Morning/Evening opening with Quranic protection & closing
+ * with 100x praises & Salawat; Sleeping closing with "اللهم أسلمت نفسي إليك").
+ */
+export const ADHKAR_CATEGORY_ORDER: Partial<Record<AdhkarCategory, readonly string[]>> = {
+  after_prayer: [
+    'adhkar-after-prayer-istighfar-salam',
+    'adhkar-after-prayer-tahlil',
+    'adhkar-after-prayer-la-hawla',
+    'adhkar-after-prayer-tasbih-33',
+    'adhkar-after-prayer-tahmid-33',
+    'adhkar-after-prayer-takbir-33',
+    'adhkar-after-prayer-tamam-100',
+    'adhkar-ayat-alkursi',
+    'adhkar-ikhlas',
+    'adhkar-falaq',
+    'adhkar-nas',
+    'adhkar-after-prayer-maghrib-fajr-10',
+    'adhkar-after-prayer-ainni',
+    'adhkar-ilman-nafian-morning',
+  ],
+  morning: [
+    'adhkar-ayat-alkursi',
+    'adhkar-ikhlas',
+    'adhkar-falaq',
+    'adhkar-nas',
+    'adhkar-asbahna-mulk',
+    'adhkar-bika-asbahna',
+    'adhkar-sayyid-istighfar',
+    'adhkar-ushhiduka-morning',
+    'adhkar-niamah-morning',
+    'adhkar-afini-fi-badani',
+    'adhkar-hasbiyallah-7',
+    'adhkar-afiyah',
+    'adhkar-alim-al-ghayb',
+    'adhkar-bismillah-la-yadurru',
+    'adhkar-raditu-billahi-rabba',
+    'adhkar-ya-hayyu-ya-qayyum',
+    'adhkar-asbahna-mulk-rabb-al-alamin',
+    'adhkar-fitrat-al-islam-morning',
+    'adhkar-subhanallah-adada-khalqihi',
+    'adhkar-ilman-nafian-morning',
+    'dua-prophetic-hamm-hazan',
+    'adhkar-subhanallah-100',
+    'adhkar-tahlil-100',
+    'adhkar-salawat-10',
+  ],
+  evening: [
+    'adhkar-ayat-alkursi',
+    'adhkar-baqarah-last2',
+    'adhkar-ikhlas',
+    'adhkar-falaq',
+    'adhkar-nas',
+    'adhkar-amsayna-mulk',
+    'adhkar-bika-amsayna',
+    'adhkar-sayyid-istighfar',
+    'adhkar-ushhiduka-evening',
+    'adhkar-niamah-evening',
+    'adhkar-afini-fi-badani',
+    'adhkar-hasbiyallah-7',
+    'adhkar-afiyah',
+    'adhkar-alim-al-ghayb',
+    'adhkar-bismillah-la-yadurru',
+    'adhkar-raditu-billahi-rabba',
+    'adhkar-ya-hayyu-ya-qayyum',
+    'adhkar-amsayna-mulk-rabb-al-alamin',
+    'adhkar-fitrat-al-islam-evening',
+    'adhkar-kalimat-tammat',
+    'dua-prophetic-hamm-hazan',
+    'adhkar-subhanallah-100',
+    'adhkar-tahlil-100',
+    'adhkar-salawat-10',
+  ],
+  sleeping: [
+    'adhkar-ikhlas',
+    'adhkar-falaq',
+    'adhkar-nas',
+    'adhkar-ayat-alkursi',
+    'adhkar-baqarah-last2',
+    'adhkar-sleep-kafirun',
+    'adhkar-sleep-bismika-rabbi-wadatu',
+    'adhkar-sleep-khalaqta-nafsi',
+    'adhkar-sleep-qini-adhabaka',
+    'adhkar-sleep-bismika-amutu',
+    'adhkar-sleep-tasbih-fatimah-33',
+    'adhkar-sleep-takbir-34',
+    'adhkar-sleep-rabb-al-samawat',
+    'adhkar-sleep-alhamdulillah-atamana',
+    'adhkar-alim-al-ghayb',
+    'adhkar-wake-fazaa-sleep',
+    'adhkar-sleep-aslamtu-nafsi',
+  ],
+  waking_up: [
+    'adhkar-wake-alhamdulillah-ahyana',
+    'adhkar-wake-taarra-min-allayl',
+    'adhkar-wake-afani-fi-jasadi',
+    'adhkar-wake-al-imran-190-191',
+    'adhkar-wake-fazaa-sleep',
+  ],
+  istighfar: [
+    'adhkar-sayyid-istighfar',
+    'adhkar-istighfar-100',
+    'adhkar-istighfar-rabbi-ighfir-li-100',
+    'adhkar-istighfar-azim',
+    'adhkar-subhanallah-100',
+    'adhkar-subhanallah-wa-bihamdihi-azim',
+    'adhkar-subhanallah-adada-khalqihi',
+    'adhkar-tahlil-100',
+    'adhkar-istighfar-baqiyat-four',
+    'adhkar-istighfar-hawqalah',
+    'adhkar-after-prayer-tasbih-33',
+    'adhkar-after-prayer-tahmid-33',
+    'adhkar-after-prayer-takbir-33',
+    'dua-quran-yunus',
+    'dua-quran-rabbana-innana-amanna',
+    'dua-quran-zalamna-anfusana',
+    'dua-prophetic-qadr-laylat',
+    'adhkar-gathering-kaffarah',
+  ],
+  mosque_prayer: [
+    'adhkar-mosque-going',
+    'adhkar-mosque-enter',
+    'adhkar-prayer-istiftah',
+    'adhkar-prayer-ruku',
+    'adhkar-prayer-rising-ruku',
+    'adhkar-prayer-sujud',
+    'adhkar-prayer-between-sujud',
+    'dua-salawat-ibrahimiyyah',
+    'adhkar-prayer-after-tashahhud',
+    'adhkar-prayer-qunut-witr',
+    'adhkar-mosque-exit',
+  ],
+  travel: [
+    'adhkar-travel-farewell',
+    'adhkar-travel-riding',
+    'adhkar-travel-main',
+    'adhkar-travel-ascend-descend',
+    'adhkar-travel-enter-town',
+    'adhkar-kalimat-tammat',
+    'adhkar-travel-return',
+  ],
+  distress_relief: [
+    'adhkar-distress-karb',
+    'adhkar-distress-hamm-hazan-full',
+    'dua-quran-yunus',
+    'adhkar-distress-rahmah-arju',
+    'adhkar-ya-hayyu-ya-qayyum',
+    'adhkar-hasbiyallah-7',
+    'dua-prophetic-hamm-hazan',
+    'adhkar-distress-debt',
+    'adhkar-sleep-rabb-al-samawat',
+    'adhkar-distress-difficulty',
+    'adhkar-distress-qadar-allah',
+    'adhkar-condolence-musibah',
+    'dua-quran-afrigh-sabran',
+  ],
+};
+
 export function getAdhkarCategoriesByGroup(group: AdhkarSectionGroup): AdhkarCategoryMeta[] {
   return ADHKAR_CATEGORIES.filter(cat => cat.group === group);
 }
 
 export function getAdhkarItemsByCategory(category: AdhkarCategory): AdhkarItem[] {
-  return ADHKAR_ITEMS.filter(item => item.categories.includes(category));
+  const items = ADHKAR_ITEMS.filter(item => item.categories.includes(category));
+  const canonicalOrder = ADHKAR_CATEGORY_ORDER[category];
+  if (!canonicalOrder || canonicalOrder.length === 0) {
+    return items;
+  }
+
+  const orderIndex = new Map<string, number>();
+  canonicalOrder.forEach((id, idx) => orderIndex.set(id, idx));
+
+  return [...items].sort((a, b) => {
+    const rankA = orderIndex.get(a.id);
+    const rankB = orderIndex.get(b.id);
+    if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+    if (rankA !== undefined) return -1;
+    if (rankB !== undefined) return 1;
+    return 0;
+  });
 }
 
 export function getRecommendedAdhkarCategoryForHour(hour24: number): AdhkarCategory {

@@ -1,10 +1,32 @@
-import React, { useState } from 'react';
-import { Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Hand,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Timer,
+  Trash2,
+  X
+} from 'lucide-react';
 import { FREE_TASBIH_PRESETS } from '../../data/adhkarData';
 import type {
   AdhkarProgressStore,
   CustomTasbihPhrase
 } from '../../services/adhkarProgressService';
+import {
+  AUTO_TASBIH_PRESET_SECONDS,
+  formatAutoIntervalLabel,
+  parseAutoTasbihSeconds,
+  readTasbihErgonomicsPrefs,
+  saveTasbihErgonomicsPrefs,
+  shouldAutoStopOnTarget,
+  type TasbihErgonomicsPrefs,
+  type TasbihRingAlignment
+} from '../../services/tasbihAutoCounter';
 import { LargeTasbihRing } from './CircularCountdownRing';
 
 interface TasbihStudioPanelProps {
@@ -29,9 +51,20 @@ const TARGET_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 0, label: 'مفتوح' }
 ];
 
+const ALIGNMENT_OPTIONS: Array<{
+  value: TasbihRingAlignment;
+  label: string;
+  icon: typeof AlignRight;
+}> = [
+  { value: 'right', label: 'يمين', icon: AlignRight },
+  { value: 'center', label: 'وسط', icon: AlignCenter },
+  { value: 'left', label: 'يسار', icon: AlignLeft }
+];
+
 /**
  * Dedicated standalone Electronic Tasbih Studio tab — completely separated from daily Adhkar lists.
- * Supports built-in Prophetic presets as well as user-defined custom phrases synced across devices.
+ * Supports built-in Prophetic presets, user-defined synced custom phrases, iPad/tablet thumb-reach ergonomics,
+ * full-area tapping, and a configurable interval auto-counter.
  */
 export const TasbihStudioPanel: React.FC<TasbihStudioPanelProps> = ({
   tasbih,
@@ -48,6 +81,149 @@ export const TasbihStudioPanel: React.FC<TasbihStudioPanelProps> = ({
   const [virtueDraft, setVirtueDraft] = useState('');
   const [targetDraft, setTargetDraft] = useState<number>(33);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Tablet ergonomics & Auto-counter preferences
+  const [prefs, setPrefs] = useState<TasbihErgonomicsPrefs>(() => readTasbihErgonomicsPrefs());
+  const [manualSecondsInput, setManualSecondsInput] = useState<string>(() =>
+    String(readTasbihErgonomicsPrefs().autoIntervalSeconds)
+  );
+  const [intervalError, setIntervalError] = useState<string | null>(null);
+  const [isAutoRunning, setIsAutoRunning] = useState(false);
+  const [autoProgressRatio, setAutoProgressRatio] = useState(0);
+  const [autoSecondsRemaining, setAutoSecondsRemaining] = useState(prefs.autoIntervalSeconds);
+  const [autoNotice, setAutoNotice] = useState<string | null>(null);
+
+  const onIncrementRef = useRef(onIncrement);
+  const currentCountRef = useRef(tasbih.currentCount);
+  const targetCountRef = useRef(tasbih.targetCount);
+  const stopAtTargetRef = useRef(prefs.stopAtTarget);
+  const lastTickAtRef = useRef<number>(Date.now());
+
+  onIncrementRef.current = onIncrement;
+  currentCountRef.current = tasbih.currentCount;
+  targetCountRef.current = tasbih.targetCount;
+  stopAtTargetRef.current = prefs.stopAtTarget;
+
+  const updatePrefs = (patch: Partial<TasbihErgonomicsPrefs>) => {
+    setPrefs(prev => {
+      const next = { ...prev, ...patch };
+      saveTasbihErgonomicsPrefs(next);
+      return next;
+    });
+  };
+
+  // Pause auto-counter cleanly if user switches to a different Dhikr preset
+  useEffect(() => {
+    setIsAutoRunning(false);
+    setAutoProgressRatio(0);
+    setAutoNotice(null);
+  }, [tasbih.presetId]);
+
+  // Interval engine for the automatic Tasbih counter
+  useEffect(() => {
+    if (!isAutoRunning) {
+      setAutoProgressRatio(0);
+      setAutoSecondsRemaining(prefs.autoIntervalSeconds);
+      return;
+    }
+
+    const intervalMs = Math.max(500, Math.round(prefs.autoIntervalSeconds * 1000));
+    lastTickAtRef.current = Date.now();
+    setAutoSecondsRemaining(prefs.autoIntervalSeconds);
+    setAutoProgressRatio(0);
+
+    const timerId = window.setInterval(() => {
+      const now = Date.now();
+      const elapsed = now - lastTickAtRef.current;
+
+      if (elapsed >= intervalMs) {
+        const nextCount = currentCountRef.current + 1;
+        // Prevent burst jumps if the browser tab was backgrounded
+        lastTickAtRef.current = elapsed > intervalMs * 2 ? now : lastTickAtRef.current + intervalMs;
+        onIncrementRef.current();
+
+        if (shouldAutoStopOnTarget(nextCount, targetCountRef.current, stopAtTargetRef.current)) {
+          setIsAutoRunning(false);
+          setAutoProgressRatio(0);
+          setAutoSecondsRemaining(prefs.autoIntervalSeconds);
+          setAutoNotice(`اكتمل هدف الدورة (${targetCountRef.current}) وتوقّف العداد التلقائي.`);
+          return;
+        }
+
+        setAutoProgressRatio(0);
+        setAutoSecondsRemaining(prefs.autoIntervalSeconds);
+        return;
+      }
+
+      setAutoProgressRatio(Math.min(1, elapsed / intervalMs));
+      setAutoSecondsRemaining(Math.max(0, (intervalMs - elapsed) / 1000));
+    }, 100);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [isAutoRunning, prefs.autoIntervalSeconds]);
+
+  const handleSelectAutoPreset = (seconds: number) => {
+    setIntervalError(null);
+    setAutoNotice(null);
+    setManualSecondsInput(String(seconds));
+    updatePrefs({ autoIntervalSeconds: seconds });
+  };
+
+  const handleManualSecondsChange = (raw: string) => {
+    setManualSecondsInput(raw);
+    setAutoNotice(null);
+    if (!raw.trim()) {
+      setIntervalError(null);
+      return;
+    }
+    const parsed = parseAutoTasbihSeconds(raw);
+    if (parsed.ok) {
+      setIntervalError(null);
+      updatePrefs({ autoIntervalSeconds: parsed.seconds });
+    } else {
+      setIntervalError(parsed.errorAr);
+    }
+  };
+
+  const handleManualSecondsBlur = () => {
+    const parsed = parseAutoTasbihSeconds(manualSecondsInput);
+    if (parsed.ok) {
+      setIntervalError(null);
+      setManualSecondsInput(String(parsed.seconds));
+      updatePrefs({ autoIntervalSeconds: parsed.seconds });
+    } else {
+      setIntervalError(parsed.errorAr);
+    }
+  };
+
+  const handleToggleAutoCounter = () => {
+    setAutoNotice(null);
+    if (isAutoRunning) {
+      setIsAutoRunning(false);
+      return;
+    }
+    const parsed = parseAutoTasbihSeconds(manualSecondsInput);
+    if (!parsed.ok) {
+      setIntervalError(parsed.errorAr);
+      return;
+    }
+    setIntervalError(null);
+    if (parsed.seconds !== prefs.autoIntervalSeconds) {
+      updatePrefs({ autoIntervalSeconds: parsed.seconds });
+    }
+    setIsAutoRunning(true);
+  };
+
+  const handleStageSurfaceTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!prefs.tapAnywhere) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, label, select, textarea, a')) {
+      return;
+    }
+    onIncrement();
+  };
 
   const activeCustom = customPhrases.find(p => p.id === tasbih.presetId);
   const activeBuiltIn = FREE_TASBIH_PRESETS.find(p => p.id === tasbih.presetId);
@@ -81,15 +257,22 @@ export const TasbihStudioPanel: React.FC<TasbihStudioPanelProps> = ({
     setIsAddOpen(false);
   };
 
+  const stageLayoutClass =
+    prefs.alignment === 'right'
+      ? 'flex flex-col md:flex-row-reverse md:items-center md:justify-between gap-6 items-start text-right'
+      : prefs.alignment === 'left'
+      ? 'flex flex-col md:flex-row md:items-center md:justify-between gap-6 items-end text-right'
+      : 'flex flex-col items-center text-center gap-6';
+
   return (
     <section
       aria-labelledby="tasbih-studio-heading"
       className="space-y-6"
     >
-      {/* Top Studio Header & Stats (Zero-Pill clean metadata) */}
-      <div className="wird-card p-6 md:p-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--wird-border)]">
-          <div className="space-y-1">
+      {/* Top Studio Header & Interactive Tasbih Stage */}
+      <div className="wird-card p-5 md:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--wird-border)]">
+          <div className="space-y-0.5">
             <h3
               id="tasbih-studio-heading"
               className="text-xl font-bold font-quran text-[var(--wird-text)]"
@@ -97,13 +280,13 @@ export const TasbihStudioPanel: React.FC<TasbihStudioPanelProps> = ({
               المسبحة الإلكترونية المستقلة
             </h3>
             <p className="text-xs sm:text-sm text-[var(--wird-muted)]">
-              مساحة هادئة للذكر المفتوح؛ يُحفظ عدّادك وأذكارك المخصصة وتُزامن تلقائياً عبر أجهزتك.
+              تُحفظ عدّاداتك وأذكارك المخصصة وتُزامن تلقائياً عبر أجهزتك.
             </p>
           </div>
 
           <div className="flex items-center gap-4 text-xs sm:text-sm text-[var(--wird-muted)] tabular-nums">
             <div>
-              <span>الإجمالي التراكمي: </span>
+              <span>الإجمالي: </span>
               <strong className="font-mono font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
                 {tasbih.totalLifetimeCount.toLocaleString('en-US')}
               </strong>
@@ -122,63 +305,235 @@ export const TasbihStudioPanel: React.FC<TasbihStudioPanelProps> = ({
           </div>
         </div>
 
-        {/* Centerpiece Formula + Large Circular Ring */}
-        <div className="flex flex-col items-center text-center py-4 space-y-6">
-          <div className="max-w-2xl space-y-2">
-            <p className="font-quran text-2xl sm:text-3xl font-bold leading-relaxed text-[var(--wird-text)]">
-              {activePreset.phrase}
-            </p>
-            <p className="text-xs sm:text-sm text-[var(--wird-muted)]">
-              {activePreset.virtue}
-            </p>
+        {/* Ergonomics Bar for Tablets / Large Touch Screens (iPad thumb reach + full-area tap) */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div
+            role="group"
+            aria-label="موضع دائرة التسبيح لسهولة الوصول باليد"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
+          >
+            <span className="px-2 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
+              موضع الدائرة:
+            </span>
+            {ALIGNMENT_OPTIONS.map(opt => {
+              const Icon = opt.icon;
+              const isSelected = prefs.alignment === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => updatePrefs({ alignment: opt.value })}
+                  className={`min-h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    isSelected
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
+                      : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <LargeTasbihRing
-            currentCount={tasbih.currentCount}
-            targetCount={tasbih.targetCount}
-            onTap={onIncrement}
-          />
+          <button
+            type="button"
+            aria-pressed={prefs.tapAnywhere}
+            onClick={() => updatePrefs({ tapAnywhere: !prefs.tapAnywhere })}
+            className={`min-h-10 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+              prefs.tapAnywhere
+                ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
+                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+            }`}
+          >
+            <Hand className="w-4 h-4 text-[var(--wird-accent)]" />
+            <span>اللمس في كامل المساحة: {prefs.tapAnywhere ? 'مفعّل' : 'متوقف'}</span>
+          </button>
+        </div>
 
-          {/* Cycle Target Selector & Reset */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <div
-              role="group"
-              aria-label="تحديد هدف دورة التسبيح"
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
+        {/* Tactile Tasbih Surface (Full-area tap supported for effortless iPad/tablet thumb reach) */}
+        <div
+          data-testid="tasbih-tap-surface"
+          data-alignment={prefs.alignment}
+          onClick={handleStageSurfaceTap}
+          className={`rounded-2xl border p-5 sm:p-7 transition-colors ${
+            prefs.tapAnywhere
+              ? 'cursor-pointer bg-[var(--wird-surface-muted)]/60 border-[var(--wird-border-gold)]/60 hover:border-[var(--wird-border-gold)] active:bg-[var(--wird-accent-soft)]/35'
+              : 'bg-[var(--wird-surface-muted)]/35 border-[var(--wird-border)]'
+          }`}
+        >
+          <div className={stageLayoutClass}>
+            <div className={`space-y-2 ${prefs.alignment === 'center' ? 'max-w-2xl' : 'flex-1 min-w-0'}`}>
+              <p className="font-quran text-2xl sm:text-3xl font-bold leading-relaxed text-[var(--wird-text)]">
+                {activePreset.phrase}
+              </p>
+              <p className="text-xs sm:text-sm text-[var(--wird-muted)]">
+                {activePreset.virtue}
+              </p>
+              {prefs.tapAnywhere && (
+                <p className="text-[11px] font-medium text-[var(--wird-muted)] pt-1">
+                  يمكنك اللمس في أي مكان داخل هذه المساحة للتسبيح بسهولة على الشاشات الكبيرة.
+                </p>
+              )}
+            </div>
+
+            <div className="shrink-0">
+              <LargeTasbihRing
+                currentCount={tasbih.currentCount}
+                targetCount={tasbih.targetCount}
+                onTap={onIncrement}
+                autoActive={isAutoRunning}
+                autoProgressRatio={autoProgressRatio}
+                autoSecondsRemaining={autoSecondsRemaining}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Cycle Target Selector & Reset */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="تحديد هدف دورة التسبيح"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
+          >
+            <span className="px-2.5 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
+              هدف الدورة:
+            </span>
+            {TARGET_OPTIONS.map(opt => {
+              const isSelected = tasbih.targetCount === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectTarget(opt.value)}
+                  className={`min-h-10 px-3.5 rounded-lg text-xs font-bold tabular-nums whitespace-nowrap transition-colors ${
+                    isSelected
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
+                      : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsAutoRunning(false);
+              setAutoNotice(null);
+              onResetCurrent();
+            }}
+            disabled={tasbih.currentCount === 0}
+            className="min-h-11 px-4 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-gold)] disabled:opacity-45 flex items-center gap-2 transition-colors whitespace-nowrap"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>تصفير الدورة</span>
+          </button>
+        </div>
+
+        {/* Automatic Interval Counter Controls */}
+        <div
+          aria-label="العداد التلقائي للمسبحة"
+          className="rounded-2xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] p-4 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Timer className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <div>
+                <h4 className="text-sm font-bold text-[var(--wird-text)]">
+                  العداد التلقائي بالزمن
+                </h4>
+                <p className="text-xs text-[var(--wird-muted)]">
+                  يحتسب تسبيحة واحدة تلقائياً كل {formatAutoIntervalLabel(prefs.autoIntervalSeconds)}.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleToggleAutoCounter}
+              aria-pressed={isAutoRunning}
+              className={`min-h-11 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+                isAutoRunning
+                  ? 'bg-amber-600 text-white hover:bg-amber-700'
+                  : 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] hover:opacity-95'
+              }`}
             >
-              <span className="px-2.5 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
-                هدف الدورة:
-              </span>
-              {TARGET_OPTIONS.map(opt => {
-                const isSelected = tasbih.targetCount === opt.value;
+              {isAutoRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              <span>{isAutoRunning ? 'إيقاف العداد التلقائي' : 'تشغيل العداد التلقائي'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="قيم افتراضية لفاصل العداد التلقائي">
+              {AUTO_TASBIH_PRESET_SECONDS.map(sec => {
+                const isSelected = Math.abs(prefs.autoIntervalSeconds - sec) < 0.05;
                 return (
                   <button
-                    key={opt.value}
+                    key={sec}
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() => onSelectTarget(opt.value)}
-                    className={`min-h-10 px-3.5 rounded-lg text-xs font-bold tabular-nums whitespace-nowrap transition-colors ${
+                    onClick={() => handleSelectAutoPreset(sec)}
+                    className={`min-h-9 px-3 rounded-lg text-xs font-bold tabular-nums border transition-colors whitespace-nowrap ${
                       isSelected
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
-                        : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-primary)]'
+                        : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
                     }`}
                   >
-                    {opt.label}
+                    {formatAutoIntervalLabel(sec)}
                   </button>
                 );
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={onResetCurrent}
-              disabled={tasbih.currentCount === 0}
-              className="min-h-11 px-4 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-gold)] disabled:opacity-45 flex items-center gap-2 transition-colors whitespace-nowrap"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>تصفير الدورة</span>
-            </button>
+            <div className="flex items-center gap-2 bg-[var(--wird-surface)] border border-[var(--wird-border-strong)] rounded-xl px-2.5 py-1">
+              <label
+                htmlFor="wird-auto-tasbih-seconds"
+                className="text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap"
+              >
+                يدوي (ثانية):
+              </label>
+              <input
+                id="wird-auto-tasbih-seconds"
+                type="text"
+                inputMode="decimal"
+                dir="ltr"
+                value={manualSecondsInput}
+                onChange={e => handleManualSecondsChange(e.target.value)}
+                onBlur={handleManualSecondsBlur}
+                aria-invalid={Boolean(intervalError)}
+                className="w-16 min-h-8 text-center font-mono text-sm font-bold text-[var(--wird-text)] bg-transparent focus:outline-none"
+              />
+            </div>
+
+            {tasbih.targetCount > 0 && (
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--wird-text)] cursor-pointer select-none px-1">
+                <input
+                  type="checkbox"
+                  checked={prefs.stopAtTarget}
+                  onChange={e => updatePrefs({ stopAtTarget: e.target.checked })}
+                  className="w-4 h-4 rounded accent-[var(--wird-primary)]"
+                />
+                <span>إيقاف تلقائي عند اكتمال الهدف ({tasbih.targetCount})</span>
+              </label>
+            )}
           </div>
+
+          {intervalError && (
+            <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+              {intervalError}
+            </p>
+          )}
+          {autoNotice && !intervalError && (
+            <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              {autoNotice}
+            </p>
+          )}
         </div>
       </div>
 

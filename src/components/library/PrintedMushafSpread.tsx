@@ -311,33 +311,55 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   );
 
   return (
-    <div className={`mx-auto w-full ${maxWidthClass} space-y-3`}>
-      {/* Compact Spread & Opposite-Page Tafsir Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/85 px-3.5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">
+    <div className={`mx-auto w-full ${maxWidthClass} space-y-2.5`}>
+      {/* Ultra-Compact Spread & Opposite-Page Tafsir Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/85 px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums pe-1">
             {isOppositeTafsirActive
-              ? `الصفحة ${readingPage} · التفسير مقابلها`
+              ? `ص ${readingPage} · التفسير مقابلها`
               : isTwoPage
-                ? `الصفحتان ${rightPage} – ${leftPage}`
-                : `الصفحة ${readingPage}`}
+                ? `ص ${rightPage}–${leftPage}`
+                : `ص ${readingPage}`}
           </span>
 
-          {visiblePages.map(pageNum => {
-            const pageAyahs = resolvedByPage[pageNum];
-            return (
-              <button
-                key={`page-tafsir-${pageNum}`}
-                type="button"
-                disabled={!pageAyahs?.length}
-                onClick={() => handleOpenPageTafsir(pageNum)}
-                className="min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors whitespace-nowrap"
+          {visiblePages.length > 1 ? (
+            <label className="inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 min-h-9">
+              <BookOpen className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <select
+                aria-label="تفسير صفحة من العرض المزدوج"
+                value=""
+                onChange={e => {
+                  const chosen = Number(e.target.value);
+                  if (Number.isInteger(chosen) && chosen > 0) {
+                    handleOpenPageTafsir(chosen);
+                  }
+                }}
+                className="bg-transparent text-xs font-bold text-[var(--wird-text)] py-1 focus:outline-none cursor-pointer"
               >
-                <BookOpen className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-                <span>تفسير صفحة {pageNum}</span>
-              </button>
-            );
-          })}
+                <option value="">تفسير الصفحة...</option>
+                {visiblePages.map(pageNum => (
+                  <option
+                    key={`page-tafsir-${pageNum}`}
+                    value={pageNum}
+                    disabled={!resolvedByPage[pageNum]?.length}
+                  >
+                    تفسير صفحة {pageNum}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <button
+              type="button"
+              disabled={!resolvedByPage[readingPage]?.length}
+              onClick={() => handleOpenPageTafsir(readingPage)}
+              className="min-h-9 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1 font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span>تفسير صفحة {readingPage}</span>
+            </button>
+          )}
 
           {/* Direct 1-tap Opposite-Page Tafsir shortcut in 2-page desktop mode */}
           {isDesktopViewport && isTwoPage && (
@@ -352,7 +374,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                   handleOpenPageTafsir(readingPage, 'replace_opposite');
                 }
               }}
-              className={`min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 font-bold transition-colors whitespace-nowrap disabled:opacity-40 ${
+              className={`min-h-9 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-2.5 py-1 font-bold transition-colors whitespace-nowrap disabled:opacity-40 ${
                 isOppositeTafsirActive
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                   : 'bg-[var(--wird-surface)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border-[var(--wird-border-gold)] hover:bg-[var(--wird-accent-soft)]'
@@ -374,27 +396,27 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
               type="button"
               aria-pressed={isTwoPage}
               onClick={() => handleToggleSpreadMode('double')}
-              className={`min-h-9 inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-bold transition-colors whitespace-nowrap ${
+              className={`min-h-8 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold transition-colors whitespace-nowrap ${
                 isTwoPage
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
                   : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
               }`}
             >
               <Columns2 className="w-3.5 h-3.5" />
-              <span>صفحتان متقابلتان</span>
+              <span>صفحتان</span>
             </button>
             <button
               type="button"
               aria-pressed={!isTwoPage}
               onClick={() => handleToggleSpreadMode('single')}
-              className={`min-h-9 inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-bold transition-colors whitespace-nowrap ${
+              className={`min-h-8 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-bold transition-colors whitespace-nowrap ${
                 !isTwoPage
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
                   : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>صفحة واحدة</span>
+              <span>صفحة</span>
             </button>
           </div>
         )}

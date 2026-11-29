@@ -5,7 +5,6 @@ import {
   EyeOff,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   Volume2,
   BookOpen,
   ArrowRight,
@@ -60,19 +59,23 @@ import {
   type MemorizationSessionPageWidth
 } from '../../services/memorizationDisplayPreferences';
 import {
-  CUMULATIVE_WINDOW_SIZES,
   confirmAyahMastery,
   confirmFinalSegmentMastery,
+  getRecommendedLinkRange,
   getSavedStudyMethod,
   loadCumulativeSessionProgress,
+  normalizeCumulativeMethod,
   recordListeningProgress,
   recordRecallVerification,
+  resetAyahStageForReview,
   saveCumulativeSessionProgress,
+  savePreferredCumulativeMethod,
   saveStudyMethod,
-  type AyahMemorizationStage,
+  type CumulativeMemorizationMethod,
   type CumulativeSessionProgress,
   type CumulativeWindowSize
 } from '../../services/cumulativeLinkingService';
+import { CumulativeMemorizationStudio } from './CumulativeMemorizationStudio';
 
 const SESSION_PAGE_WIDTH_CLASSES: Record<MemorizationSessionPageWidth, string> = {
   comfortable: 'max-w-4xl',
@@ -801,24 +804,58 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
     void startRangeQueuePlayback(segmentStartIndex, segmentEndIndex, { cumulativeMode: false });
   };
 
-  const cumulativeStartIndex = useMemo(
-    () => (
-      cumulativeProgress.windowMode === 'last_n'
-        ? Math.max(0, currentAyahIndex - cumulativeProgress.windowSize + 1)
-        : 0
-    ),
-    [cumulativeProgress.windowMode, cumulativeProgress.windowSize, currentAyahIndex]
+  const recommendedLinkRange = useMemo(
+    () =>
+      getRecommendedLinkRange({
+        method: normalizeCumulativeMethod(cumulativeProgress.method),
+        currentIndex: currentAyahIndex,
+        totalAyahs: sessionAyahs.length,
+        windowMode: cumulativeProgress.windowMode,
+        windowSize: cumulativeProgress.windowSize
+      }),
+    [
+      cumulativeProgress.method,
+      cumulativeProgress.windowMode,
+      cumulativeProgress.windowSize,
+      currentAyahIndex,
+      sessionAyahs.length
+    ]
   );
 
-  const handleCumulativeLinkPlayback = () => {
+  const handleCumulativeLinkPlayback = (customStartIndex?: number, customEndIndex?: number) => {
     if (isCumulativePlaying) {
       handleStopAudio();
       return;
     }
-    void startRangeQueuePlayback(cumulativeStartIndex, currentAyahIndex, {
+    const startIdx = typeof customStartIndex === 'number' ? customStartIndex : recommendedLinkRange.startIndex;
+    const endIdx = typeof customEndIndex === 'number' ? customEndIndex : recommendedLinkRange.endIndex;
+    void startRangeQueuePlayback(startIdx, endIdx, {
       cumulativeMode: true,
       returnToIndex: currentAyahIndex
     });
+  };
+
+  const handleSelectCumulativeMethod = (method: CumulativeMemorizationMethod) => {
+    const normalized = savePreferredCumulativeMethod(method);
+    setMasteryFeedback(null);
+    setCumulativeProgress(prev => ({
+      ...prev,
+      method: normalized,
+      updatedAt: new Date().toISOString()
+    }));
+  };
+
+  const handleCompleteOverviewStage = () => {
+    setCumulativeProgress(prev => ({
+      ...prev,
+      overviewCompleted: true,
+      updatedAt: new Date().toISOString()
+    }));
+  };
+
+  const handleResetCurrentCumulativeAyah = () => {
+    setMasteryFeedback(null);
+    setCumulativeProgress(prev => resetAyahStageForReview(prev, currentAyahIndex));
   };
 
   const handleVerifyRecallForCurrentAyah = () => {
@@ -1697,92 +1734,63 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         {displayPreferences.viewMode === 'page' ? (
           <section
             aria-label="كل آيات الجلسة"
-            className="mushaf-page-frame rounded-3xl bg-[var(--wird-surface-muted)] px-4 py-5 sm:px-8 sm:py-7 shadow-md space-y-5"
+            className="mushaf-page-frame rounded-3xl bg-[var(--wird-surface-muted)] px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-md space-y-3"
           >
-            {/* Mushaf Header with quick style switch (Connected vs Printed Facsimile) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--wird-border-gold)] pb-3">
-              <div className="space-y-0.5">
-                <h3 className="text-base font-bold font-quran text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+            {/* Streamlined Single-Row Mushaf Bar (No duplicate Tafsir or bulky stacked rows) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border-gold)] pb-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <h3 className="text-sm sm:text-base font-bold font-quran text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
                   سورة {surahMeta.name}
                 </h3>
-                <p className="text-[11px] text-[var(--wird-muted)]">
-                  كل آيات الجلسة · من آية {sessionAyahs[0]?.numberInSurah ?? startAyah} إلى آية {sessionAyahs[sessionAyahs.length - 1]?.numberInSurah ?? endAyah} · اضغط على أي آية للانتقال إليها
-                </p>
+                <span className="text-[11px] text-[var(--wird-muted)] tabular-nums">
+                  (آية {sessionAyahs[0]?.numberInSurah ?? startAyah}–{sessionAyahs[sessionAyahs.length - 1]?.numberInSurah ?? endAyah})
+                </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {displayPreferences.mushafStyle === 'printed' && (
-                  <>
-                    <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-white/80 dark:bg-[var(--wird-surface)] p-1 text-xs">
-                      <button
-                        type="button"
-                        disabled={printedPage <= 1}
-                        onClick={() => handlePrintedPageStep('prev')}
-                        className="min-h-11 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
-                        aria-label="صفحة المصحف السابقة في الجلسة"
-                      >
-                        السابقة
-                      </button>
-                      <span className="px-2 font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                        ص {printedPage}
-                        {sessionPages.length > 1 ? ` · الورد (${sessionPages[0]}–${sessionPages[sessionPages.length - 1]})` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={printedPage >= 604}
-                        onClick={() => handlePrintedPageStep('next')}
-                        className="min-h-11 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
-                        aria-label="صفحة المصحف التالية في الجلسة"
-                      >
-                        التالية
-                      </button>
-                    </div>
-
+                  <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] p-0.5 text-xs">
                     <button
                       type="button"
-                      aria-pressed={Boolean(printedTafsirAyah)}
-                      onClick={() => setPrintedTafsirAyah(prev => (prev ? null : currentAyah))}
-                      className={`min-h-11 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                        printedTafsirAyah
-                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                          : 'bg-white/90 dark:bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-                      }`}
+                      disabled={printedPage <= 1}
+                      onClick={() => handlePrintedPageStep('prev')}
+                      className="min-h-9 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
+                      aria-label="صفحة المصحف السابقة في الجلسة"
                     >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>{printedTafsirAyah ? 'إخفاء التفسير' : 'تفسير الآية الحالية'}</span>
+                      السابقة
                     </button>
-                  </>
+                    <span className="px-2 font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                      ص {printedPage}
+                      {sessionPages.length > 1 ? ` (${sessionPages[0]}–${sessionPages[sessionPages.length - 1]})` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={printedPage >= 604}
+                      onClick={() => handlePrintedPageStep('next')}
+                      className="min-h-9 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
+                      aria-label="صفحة المصحف التالية في الجلسة"
+                    >
+                      التالية
+                    </button>
+                  </div>
                 )}
 
-                <div role="group" aria-label="تبديل نمط عرض صفحة المصحف" className="wird-segmented-track inline-flex items-center gap-1 text-xs">
-                  <button
-                    type="button"
-                    aria-pressed={displayPreferences.mushafStyle === 'connected'}
-                    onClick={() => updateDisplayPreferences({ mushafStyle: 'connected' })}
-                    className={`min-h-11 px-3 py-1.5 rounded-xl font-bold transition-colors whitespace-nowrap ${
-                      displayPreferences.mushafStyle === 'connected'
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
-                        : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                    }`}
-                  >
-                    صفحة متصلة
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={displayPreferences.mushafStyle === 'printed'}
-                    onClick={() => {
-                      setMaskLevel(0);
-                      updateDisplayPreferences({ mushafStyle: 'printed' });
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 min-h-10">
+                  <span className="text-[11px] font-bold text-[var(--wird-muted)] whitespace-nowrap">العرض:</span>
+                  <select
+                    aria-label="تبديل نمط عرض صفحة المصحف"
+                    value={displayPreferences.mushafStyle}
+                    onChange={event => {
+                      const nextStyle = event.target.value as 'connected' | 'printed';
+                      if (nextStyle === 'printed') setMaskLevel(0);
+                      updateDisplayPreferences({ mushafStyle: nextStyle });
                     }}
-                    className={`min-h-11 px-3 py-1.5 rounded-xl font-bold transition-colors whitespace-nowrap ${
-                      displayPreferences.mushafStyle === 'printed'
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
-                        : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                    }`}
+                    className="bg-transparent text-xs font-bold text-[var(--wird-text)] py-1 focus:outline-none cursor-pointer"
                   >
-                    مصحف مطبوع
-                  </button>
-                </div>
+                    <option value="connected">صفحة متصلة</option>
+                    <option value="printed">مصحف مطبوع</option>
+                  </select>
+                </label>
               </div>
             </div>
 
@@ -2023,7 +2031,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[var(--wird-accent)]" />
+                <Repeat className="w-4 h-4 text-[var(--wird-accent)]" />
                 <h4 className="font-bold text-xs text-[var(--wird-text)]">
                   عدّاد التكرار والتثبيت ({repeatCount} / {targetRepeats})
                 </h4>
@@ -2140,142 +2148,36 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
           )}
 
           {studyMethod === 'cumulative_linking' && (
-            <div className="pt-3 border-t border-[var(--wird-border)] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-[var(--wird-text)]">
-                  <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                    مسار التثبيت والربط الخماسي:
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    المتقنة {masteredIndices.size}/{sessionAyahs.length}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={cumulativeProgress.windowMode === 'from_start'}
-                    onClick={() => setCumulativeProgress(prev => ({ ...prev, windowMode: 'from_start' }))}
-                    className={`min-h-11 px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
-                      cumulativeProgress.windowMode === 'from_start'
-                        ? 'bg-[var(--wird-primary-soft)] border-[var(--wird-primary)] dark:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
-                        : 'border-[var(--wird-border)] text-[var(--wird-muted)]'
-                    }`}
-                  >
-                    من أول الورد (آية {sessionAyahs[0]?.numberInSurah ?? startAyah})
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={cumulativeProgress.windowMode === 'last_n'}
-                    onClick={() => setCumulativeProgress(prev => ({ ...prev, windowMode: 'last_n' }))}
-                    className={`min-h-11 px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
-                      cumulativeProgress.windowMode === 'last_n'
-                        ? 'bg-[var(--wird-primary-soft)] border-[var(--wird-primary)] dark:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
-                        : 'border-[var(--wird-border)] text-[var(--wird-muted)]'
-                    }`}
-                  >
-                    آخر {cumulativeProgress.windowSize} آيات
-                  </button>
-                  {cumulativeProgress.windowMode === 'last_n' && (
-                    <select
-                      aria-label="عدد آيات نافذة الربط التراكمي"
-                      value={cumulativeProgress.windowSize}
-                      onChange={event => setCumulativeProgress(prev => ({
-                        ...prev,
-                        windowSize: Number(event.target.value) as CumulativeWindowSize
-                      }))}
-                      className="min-h-11 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 text-[11px] font-bold text-[var(--wird-text)]"
-                    >
-                      {CUMULATIVE_WINDOW_SIZES.map(size => (
-                        <option key={size} value={size}>{size} آيات</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              </div>
-
-              {(() => {
-                const activeStage: AyahMemorizationStage =
-                  cumulativeProgress.stageByIndex[currentAyahIndex] || 'listen_repeat';
-                const isRecallVerified = recallVerifiedIndices.has(currentAyahIndex);
-                const isMastered = masteredIndices.has(currentAyahIndex);
-                return (
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-                    <div className={`p-2 rounded-xl border ${activeStage === 'listen_repeat' ? 'border-[var(--wird-primary)] dark:border-[var(--wird-accent)] bg-[var(--wird-primary-soft)] font-bold text-[var(--wird-text)]' : 'border-[var(--wird-border)] text-[var(--wird-muted)]'}`}>
-                      1. استماع وتكرار ({repeatCount}/{Math.ceil(targetRepeats * 0.4)})
-                    </div>
-                    <div className={`p-2 rounded-xl border ${activeStage === 'conceal_recall' ? 'border-[var(--wird-primary)] dark:border-[var(--wird-accent)] bg-[var(--wird-primary-soft)] font-bold text-[var(--wird-text)]' : 'border-[var(--wird-border)] text-[var(--wird-muted)]'}`}>
-                      2. تسميع بالإخفاء ({maskLevel === 0 ? 'مظهرة' : maskLevel === 1 ? '30%' : maskLevel === 2 ? '60%' : '100%'})
-                    </div>
-                    <div className={`p-2 rounded-xl border ${isRecallVerified ? 'border-[var(--wird-border-strong)] bg-[var(--wird-primary-soft)] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]' : 'border-[var(--wird-border)] text-[var(--wird-muted)]'}`}>
-                      3. {isRecallVerified ? 'تم تحقق الاسترجاع' : 'تحقق الاسترجاع'}
-                    </div>
-                    <div className={`p-2 rounded-xl border ${activeStage === 'cumulative_bridge' || activeStage === 'connected_loop' ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] font-bold text-[var(--wird-text)]' : 'border-[var(--wird-border)] text-[var(--wird-muted)]'}`}>
-                      4. الربط ({sessionAyahs[cumulativeStartIndex]?.numberInSurah}–{currentAyah.numberInSurah})
-                    </div>
-                    <div className={`p-2 rounded-xl border ${isMastered ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] font-bold text-[var(--wird-text)]' : 'border-[var(--wird-border)] text-[var(--wird-muted)]'}`}>
-                      5. {isMastered ? 'متقنة ومثبتة' : 'تثبيت الإتقان'}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {masteryFeedback && (
-                <p role="alert" className="text-xs font-semibold text-amber-800 dark:text-[var(--wird-accent)]">
-                  {masteryFeedback}
-                </p>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleVerifyRecallForCurrentAyah}
-                    className={`min-h-11 px-3.5 py-2 rounded-xl border font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                      recallVerifiedIndices.has(currentAyahIndex)
-                        ? 'bg-[var(--wird-primary-soft)] border-[var(--wird-primary)] dark:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
-                        : 'bg-[var(--wird-surface)] border-[var(--wird-border-strong)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {recallVerifiedIndices.has(currentAyahIndex)
-                        ? 'تم التحقق من الاسترجاع'
-                        : 'تحقق من الاسترجاع بدون نظر'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleCumulativeLinkPlayback}
-                    disabled={!sessionAyahs.length}
-                    className={`min-h-11 px-4 py-2 rounded-xl font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
-                      isCumulativePlaying
-                        ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
-                        : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
-                    }`}
-                  >
-                    <Link2 className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isCumulativePlaying
-                        ? 'إيقاف الربط التراكمي'
-                        : `تشغيل الربط التراكمي (الآيات ${sessionAyahs[cumulativeStartIndex]?.numberInSurah ?? startAyah}–${currentAyah.numberInSurah})`}
-                    </span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleConfirmCurrentAyahMastery}
-                  className="min-h-11 px-4 py-2 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-text)] font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:border-[var(--wird-accent)] transition-colors"
-                >
-                  <Check className="w-4 h-4 shrink-0 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-                  <span>
-                    {currentAyahIndex < sessionAyahs.length - 1 ? 'تثبيت الإتقان والانتقال للتالية' : 'تثبيت إتقان الآية'}
-                  </span>
-                </button>
-              </div>
-            </div>
+            <CumulativeMemorizationStudio
+              sessionAyahs={sessionAyahs}
+              currentAyahIndex={currentAyahIndex}
+              repeatCount={repeatCount}
+              targetRepeats={targetRepeats}
+              maskLevel={maskLevel}
+              isMaskingDisabled={isMaskingDisabled}
+              progress={cumulativeProgress}
+              isCumulativePlaying={isCumulativePlaying}
+              masteryFeedback={masteryFeedback}
+              onSelectMethod={handleSelectCumulativeMethod}
+              onChangeWindowMode={mode =>
+                setCumulativeProgress(prev => ({ ...prev, windowMode: mode }))
+              }
+              onChangeWindowSize={size =>
+                setCumulativeProgress(prev => ({ ...prev, windowSize: size }))
+              }
+              onSelectAyahIndex={idx => {
+                if (idx === currentAyahIndex) return;
+                handleStopAudio();
+                setCurrentAyahIndex(idx);
+              }}
+              onCompleteOverview={handleCompleteOverviewStage}
+              onIncrementRepeat={() => setRepeatCount(c => c + 1)}
+              onApplyMaskLevel={handleMaskLevelChange}
+              onVerifyRecall={handleVerifyRecallForCurrentAyah}
+              onConfirmMastery={handleConfirmCurrentAyahMastery}
+              onResetCurrentAyah={handleResetCurrentCumulativeAyah}
+              onPlayLinkRange={handleCumulativeLinkPlayback}
+            />
           )}
         </div>
       </div>

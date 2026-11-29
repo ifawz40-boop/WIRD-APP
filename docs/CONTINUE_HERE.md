@@ -1,12 +1,34 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-11-28 (Planar Single-Leaf Paper Mushaf Curl & Touch-Safe Gestures + Category-Isolated Adhkar Counters, Synced Custom Tasbih, Compact Video Playlists & Icon Cleanup)  
+**Last reconciled:** 2026-11-29 (Compact Deduplicated Mushaf Toolbar & Scroll Preservation + Canonical Adhkar Ordering + Tablet-Ergonomic & Auto-Counter Tasbih + Multi-Method Cumulative Memorization Studio)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Golden-Quran-Style Single-Leaf Paper Mushaf Curl & Touch Safety (2026-11-28)
+## Active Checkpoint — Compact Mushaf Controls, Scroll Preservation, Canonical Adhkar, Auto-Tasbih & Multi-Method Cumulative Memorization (2026-11-29)
+
+1. **Compact, Deduplicated Mushaf Top Settings Across All Views (`src/components/library/QuranMushafReader.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/session/MemorizationSessionView.tsx`):**
+   - Collapsed the stacked multi-row Mushaf top controls + standalone display settings card into a single compact toolbar (`data-testid="mushaf-top-toolbar"`, `68px` height on Desktop `1440×900`, `210px` on Mobile `390×844` with zero horizontal overflow) with 3 mutually exclusive collapsible dropdown panels (`التلاوة`, `الفواصل`, `الإعدادات`), compact Juz/Surah/page controls, and 1-tap play/pause.
+   - Removed duplicate header Prev/Next buttons in `QuranMushafReader.tsx`, replaced duplicate 2-page Tafsir buttons in `PrintedMushafSpread.tsx` with a single compact `<select>`, and streamlined the Mushaf strip inside `MemorizationSessionView.tsx` with a `<select>` display-mode switcher.
+2. **Scroll Position Preservation on Mushaf Page Turn (`src/components/library/QuranMushafReader.tsx`):**
+   - Removed automatic `scrollIntoView` from `changePage` and `{ scrollToStage: true }` from bottom navigation buttons, and stabilized the `<main>` surface key with `min-h-[60vh]` so turning pages keeps the user's current `window.scrollY` instead of jumping to the top of the page.
+3. **Canonical Ordering Across All Adhkar Categories (`src/data/adhkarData.ts`):**
+   - Added `ADHKAR_CATEGORY_ORDER` and deterministic canonical sorting inside `getAdhkarItemsByCategory` per Hisn al-Muslim / standard specialized ordering — notably placing «تمام المائة» (`لا إله إلا الله وحده لا شريك له...`) immediately after `سبحان الله (33)`, `الحمد لله (33)`, `الله أكبر (33)` in «أذكار بعد الصلاة», and ordering Morning, Evening, Sleeping, Waking Up, Mosque/Prayer, Travel, Istighfar, and Distress canonically.
+4. **Tablet/iPad Ergonomics & Interval Auto-Counter in Electronic Tasbih (`src/services/tasbihAutoCounter.ts`, `src/components/adhkar/CircularCountdownRing.tsx`, `src/components/adhkar/TasbihStudioPanel.tsx`):**
+   - Added persistent thumb-edge alignment controls (`يمين` | `وسط` | `يسار`, `wird.tasbih.ergonomics.v1`) and a full-area tap-anywhere surface (`data-testid="tasbih-tap-surface"`, enabled by default) for comfortable one-handed operation on iPad and wide touchscreens.
+   - Added an interval Auto-Counter (`العداد التلقائي`) with quick presets (`1، 1.5، 2، 3، 5، 10` sec), manual custom-seconds input supporting Arabic-Indic digits (`٠-٩`), Start/Stop toggle, live countdown arc & remaining seconds inside `LargeTasbihRing`, and optional auto-stop on target completion.
+5. **Practical Multi-Method Cumulative Memorization Studio (`src/services/cumulativeLinkingService.ts`, `src/components/session/CumulativeMemorizationStudio.tsx`, `src/components/session/MemorizationSessionView.tsx`):**
+   - Replaced the legacy checklist with a guided multi-method studio supporting 4 renowned memorization methods: `آية بآية (القاسم)`, `الربط الثلاثي (3×3)`, `تقسيم الوجه`, and `الحصون الخمسة`, featuring a single focused «خطوتك الآن» action card (`data-testid="cumulative-guided-step"`), grouped interactive ayah blocks, and method-aware linked audio playback (`getRecommendedLinkRange`).
+6. **Local Verification (AI Studio Workspace, 2026-11-29):**
+   - `npx tsx --test src/tests/tasbihAutoCounter.test.ts src/tests/adhkarOrderingAndCumulative.test.ts`: **PASS** (`10/10`).
+   - `npm test`: **PASS** (`861 PASSED | 0 FAILED`).
+   - `compile_applet` & `lint_applet` (`tsc --noEmit` + Tanzil validation + 114 Surah split): **PASS** (`0` errors).
+   - Live Headless Chromium Playwright CLI verification on `http://localhost:3000`: **PASS** across Desktop (`1440×900`), Mobile (`390×844`), and iPad (`1024×768`) — verified compact Mushaf toolbar (`68px` desktop, `0` duplicate Prev/Next header buttons, dropdown panels), preserved scroll position (`beforeY: 320 -> afterNextY: 320 -> afterPrevY: 349`), canonical «أذكار بعد الصلاة» ordering (`takbirIdx: 5`, `tamamIdx: 6`), iPad right-thumb alignment + tap-anywhere + 1s Auto-Counter Start/Stop, and `3×3` / `الحصون الخمسة` cumulative studio flows with `0` console/page errors. Quran corpus, `firestore.rules`, `bun.lock`, and Production sync flags **UNTOUCHED**.
+
+---
+
+## Prior Checkpoint — Golden-Quran-Style Single-Leaf Paper Mushaf Curl & Touch Safety (2026-11-28 — Historical)
 
 0. **Planar Single-Leaf Paper Mushaf Curl & Touch-Safe Gestures Completed (`src/services/mushafPaperCurlEngine.ts`, `src/tests/mushafPaperCurlEngine.test.ts`, `src/components/library/MushafPaperFlipStage.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/library/QuranMushafFacsimilePage.tsx`, `src/components/library/QuranMushafReader.tsx`, `src/services/mushafFacsimileService.ts`, `src/index.css`):**
    - **Root Causes Fixed:** (1) Previous `MushafPaperFlipStage` rotated/translated the entire 2-page spread wrapper so both pages moved together; (2) `QuranMushafReader.tsx` ran a legacy `onTouchStart/onTouchEnd` listener simultaneously in printed mode with reversed swipe direction and zero Y-axis scroll guard; (3) low touch dead-zone/flick thresholds caused accidental page flips on taps and scrolls; (4) per-frame SVG `filter: drop-shadow` slowed turn animations.

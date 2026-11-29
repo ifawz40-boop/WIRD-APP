@@ -5,12 +5,12 @@ import {
   BookmarkCheck,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Play,
   Pause,
   Volume2,
   BookOpen,
   RefreshCw,
-  Search,
   Layers,
   X,
   Check,
@@ -18,7 +18,8 @@ import {
   Maximize2,
   Minimize2,
   Download,
-  Flag
+  Flag,
+  SlidersHorizontal
 } from 'lucide-react';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import { QURAN_DATA_SOURCE_INFO } from '../../data/quranDataInfo';
@@ -81,9 +82,7 @@ import {
 import { scheduleAuxiliaryCloudSync } from '../../services/auxiliaryCloudSyncService';
 import { recordSyncDeletion, recordSyncUpsert } from '../../services/syncTombstoneRegistry';
 import { PrintedMushafSpread, type PrintedMushafSpreadContext } from './PrintedMushafSpread';
-import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { SurahPickerControl } from '../shared/SurahPickerControl';
-import { DisplaySettingsCollapsibleCard } from '../shared/DisplaySettingsMenu';
 import { clampUiScale, formatAyahRangeOptionLabel } from '../../services/readingDisplayPreferences';
 
 interface QuranMushafReaderProps {
@@ -230,6 +229,10 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
     };
   }, []);
   const [zenMode, setZenMode] = useState<boolean>(false);
+  const [activeToolbarMenu, setActiveToolbarMenu] = useState<'none' | 'audio' | 'bookmarks' | 'settings'>('none');
+  const toggleToolbarMenu = (menu: 'audio' | 'bookmarks' | 'settings') => {
+    setActiveToolbarMenu(prev => (prev === menu ? 'none' : menu));
+  };
   const [pinnedMushafStatus, setPinnedMushafStatus] = useState<{ cachedPages: number; totalPages: number; isComplete: boolean } | null>(null);
   const [isDownloadingMushaf, setIsDownloadingMushaf] = useState(false);
   const mushafDownloadAbortRef = useRef<AbortController | null>(null);
@@ -535,7 +538,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
     }
   };
 
-  const changePage = (nextPage: number, options?: { scrollToStage?: boolean }) => {
+  const changePage = (nextPage: number, _options?: { scrollToStage?: boolean }) => {
     if (!Number.isInteger(nextPage) || nextPage < 1 || nextPage > 604) return;
     setPageJumpError('');
     setPageTurnDirection(nextPage > page ? 'next' : 'previous');
@@ -543,9 +546,6 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
     autoPlayNextPageRef.current = false;
     stopAudio();
     setPage(nextPage);
-    if (options?.scrollToStage) {
-      mushafStageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   };
 
   const jumpToNavigationPoint = (point: NavigationPoint) => {
@@ -726,184 +726,425 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
   const khatmaProgress = readingKhatma ? getReadingKhatmaProgress(readingKhatma) : null;
 
   return (
-    <div className={`space-y-5 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-12`}>
-      {/* Top Control Bar */}
-      <header className="wird-card rounded-[var(--wird-radius-card)] p-4 shadow-xs space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+    <div className={`space-y-3 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-12`}>
+      {/* Compact Unified Mushaf Toolbar (No Duplicate Buttons — Dropdown Menus for Audio, Bookmarks & Settings) */}
+      <header
+        data-testid="mushaf-top-toolbar"
+        className="wird-card rounded-[var(--wird-radius-card)] px-3 py-2.5 shadow-xs space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Right cluster: Back + Quick Navigation (Surah, Juz, Page Jump) */}
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
             >
-              <ArrowRight className="h-4 w-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" /> العودة للفهرس
-            </button>
-            <div className="h-5 w-[1px] bg-[var(--wird-border)] mx-1 hidden sm:block" />
-            <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] text-sm hidden sm:inline">
-              المصحف الشريف
-            </span>
-          </div>
-
-          {/* Quick Page Jump & Bookmarks */}
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] p-1 text-xs">
-              <span className="text-[var(--wird-muted)] px-1.5 text-[11px] font-semibold">صفحة:</span>
-              <input
-                type="number"
-                min={1}
-                max={604}
-                value={pageInput}
-                onChange={event => { setPageInput(event.target.value); setPageJumpError(''); }}
-                aria-invalid={Boolean(pageJumpError)}
-                aria-describedby={pageJumpError ? 'mushaf-page-jump-error' : undefined}
-                onKeyDown={event => event.key === 'Enter' && submitPageJump()}
-                aria-label="رقم صفحة المصحف"
-                className="min-h-10 w-14 rounded-lg bg-[var(--wird-surface-muted)] px-2 py-1 text-center font-mono tabular-nums font-bold text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-              />
-              <button
-                type="button"
-                onClick={submitPageJump}
-                aria-label="انتقال إلى رقم الصفحة"
-                className="min-h-10 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-3 py-1 text-xs font-bold transition-colors"
-              >
-                انتقال
-              </button>
-            </div>
-            {pageJumpError && <span id="mushaf-page-jump-error" role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{pageJumpError}</span>}
-
-            <button
-              type="button"
-              onClick={() => setZenMode(prev => !prev)}
-              aria-pressed={zenMode}
-              title={zenMode ? 'إظهار شريط الأدوات الكامل' : 'وضع القراءة الصافية (إخفاء القوائم العلوية)'}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors ${
-                zenMode
-                  ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                  : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-              }`}
-            >
-              {zenMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />}
-              <span className="hidden sm:inline">{zenMode ? 'إنهاء القراءة الصافية' : 'قراءة صافية'}</span>
+              <ArrowRight className="h-4 w-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span className="hidden sm:inline">الفهرس</span>
             </button>
 
-            <button
-              type="button"
-              onClick={toggleBookmark}
-              aria-label={currentBookmark ? 'إزالة العلامة المحفوظة' : 'حفظ علامة مرجعية'}
-              title={currentBookmark ? 'إزالة العلامة من هذه الصفحة' : 'حفظ الصفحة في العلامات المرجعية'}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors ${
-                currentBookmark
-                  ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-accent)]'
-                  : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-muted)] hover:border-[var(--wird-accent)] hover:text-[var(--wird-text)]'
-              }`}
-            >
-              {currentBookmark ? <BookmarkCheck className="h-4 w-4 text-[var(--wird-accent)]" /> : <Bookmark className="h-4 w-4" />}
-              <span className="hidden sm:inline">{currentBookmark ? 'محفوظة' : 'حفظ علامة'}</span>
-            </button>
-          </div>
-        </div>
+            {!zenMode && (
+              <>
+                <div className="min-w-[150px] max-w-[220px] flex-1 sm:flex-initial">
+                  <SurahPickerControl
+                    value={primarySurah?.number || 1}
+                    onChange={jumpToSurah}
+                    ariaLabel="الانتقال إلى سورة"
+                    compact
+                    showQuickPopular={false}
+                  />
+                </div>
 
-        {/* Colored Silk Ribbons & 604-Page Offline Mushaf Pack Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--wird-border)] text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--wird-muted)] me-1">
-              <Flag className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-              <span>الفواصل الملونة:</span>
-            </span>
-            {ribbons.map(ribbon => {
-              const isOnCurrentPage = ribbon.page === page;
-              return (
-                <div
-                  key={ribbon.id}
-                  className="inline-flex items-center rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] overflow-hidden"
+                <select
+                  aria-label="الانتقال السريع إلى جزء"
+                  value={currentJuz}
+                  onChange={event => jumpToJuz(Number(event.target.value))}
+                  className="min-h-10 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
                 >
+                  {Array.from({ length: 30 }, (_, index) => index + 1).map(juz => (
+                    <option key={juz} value={juz}>
+                      الجزء {juz}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] p-0.5 text-xs">
+                  <span className="text-[var(--wird-muted)] ps-1.5 text-[11px] font-semibold">ص</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={604}
+                    value={pageInput}
+                    onChange={event => { setPageInput(event.target.value); setPageJumpError(''); }}
+                    aria-invalid={Boolean(pageJumpError)}
+                    aria-describedby={pageJumpError ? 'mushaf-page-jump-error' : undefined}
+                    onKeyDown={event => event.key === 'Enter' && submitPageJump()}
+                    aria-label="رقم صفحة المصحف"
+                    className="min-h-9 w-12 rounded-md bg-[var(--wird-surface-muted)] px-1.5 py-0.5 text-center font-mono tabular-nums font-bold text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+                  />
                   <button
                     type="button"
-                    onClick={() => handleToggleOrJumpRibbon(ribbon.id, ribbon.page)}
-                    title={isOnCurrentPage ? `إزالة ${ribbon.labelAr} من هذه الصفحة` : `وضع ${ribbon.labelAr} على صفحة ${page}`}
-                    className={`min-h-9 px-2.5 py-1 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors ${
-                      isOnCurrentPage
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                        : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
-                    }`}
+                    onClick={submitPageJump}
+                    aria-label="انتقال إلى رقم الصفحة"
+                    className="min-h-9 rounded-md bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap"
                   >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: ribbon.colorHex }}
-                      aria-hidden="true"
-                    />
-                    <span>{ribbon.labelAr.replace('فاصل ', '')}</span>
+                    انتقال
                   </button>
-                  {ribbon.page !== null && !isOnCurrentPage && (
-                    <button
-                      type="button"
-                      onClick={() => changePage(ribbon.page!)}
-                      title={`الانتقال إلى ${ribbon.labelAr} (صفحة ${ribbon.page})`}
-                      className="min-h-9 px-2 py-1 border-s border-[var(--wird-border)] font-mono tabular-nums text-[10px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors"
-                    >
-                      ص {ribbon.page}
-                    </button>
-                  )}
                 </div>
-              );
-            })}
+              </>
+            )}
+
+            {zenMode && (
+              <span className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums px-1">
+                {primarySurah?.name ? `سورة ${primarySurah.name}` : 'المصحف الشريف'} · ص {visibleSpreadPages.length === 2 ? `${visibleSpreadPages[0]}–${visibleSpreadPages[1]}` : page}
+              </span>
+            )}
           </div>
 
-          {readerLayout === 'printed' && (
+          {/* Left cluster: Direct Play + 3 Organized Dropdown Menus (Audio, Bookmarks, Settings) */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => void handleDownloadFullPrintedMushaf()}
-              className={`min-h-9 px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
-                pinnedMushafStatus?.isComplete
-                  ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+              onClick={togglePageAudio}
+              disabled={!audioAyahs.length || (readerLayout === 'flow' && isLoading)}
+              aria-label={isPlaying ? 'إيقاف التلاوة مؤقتاً' : isAudioPaused ? 'استئناف التلاوة' : 'استماع للمقطع'}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-[var(--wird-radius-control)] px-3 py-1.5 text-xs font-bold transition-all shadow-xs disabled:opacity-50 whitespace-nowrap ${
+                isPlaying
+                  ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
+                  : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
+              }`}
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span>{isPlaying ? 'إيقاف' : isAudioPaused ? 'استئناف' : 'استماع'}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={activeToolbarMenu === 'audio'}
+              onClick={() => toggleToolbarMenu('audio')}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeToolbarMenu === 'audio'
+                  ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
                   : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
               }`}
             >
-              <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              <span className="tabular-nums">
-                {isDownloadingMushaf
-                  ? `جارٍ حفظ المصحف أوفلاين (${pinnedMushafStatus?.cachedPages ?? 0}/604) — إيقاف`
-                  : pinnedMushafStatus?.isComplete
-                    ? 'المصحف المطبوع محفوظ أوفلاين (604/604)'
-                    : pinnedMushafStatus && pinnedMushafStatus.cachedPages > 0
-                      ? `استكمال حفظ المصحف أوفلاين (${pinnedMushafStatus.cachedPages}/604)`
-                      : 'حفظ المصحف المطبوع كاملاً أوفلاين (604 ص)'}
-              </span>
+              <Volume2 className="h-3.5 w-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span>التلاوة</span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${activeToolbarMenu === 'audio' ? 'rotate-180' : ''}`} />
             </button>
-          )}
-        </div>
-
-        {/* Navigation: Searchable Surah Picker + Hizb Modal + Direct Juz Scroll Rail + Bookmarks */}
-        <div className={`${zenMode ? 'hidden' : 'space-y-2.5 pt-2.5 border-t border-[var(--wird-border)] text-xs'}`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex-1 min-w-[210px]">
-              <SurahPickerControl
-                value={primarySurah?.number || 1}
-                onChange={jumpToSurah}
-                ariaLabel="الانتقال إلى سورة"
-                compact
-                showQuickPopular={false}
-              />
-            </div>
 
             <button
               type="button"
-              onClick={() => setShowHizbPicker(true)}
-              className="min-h-11 inline-flex items-center gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-3.5 py-2 text-xs font-bold text-[var(--wird-text)] transition-colors"
+              aria-expanded={activeToolbarMenu === 'bookmarks'}
+              onClick={() => toggleToolbarMenu('bookmarks')}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeToolbarMenu === 'bookmarks' || currentBookmark
+                  ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                  : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+              }`}
             >
-              <Layers className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              <span>أرباع الأحزاب (240)</span>
+              {currentBookmark ? <BookmarkCheck className="h-3.5 w-3.5 text-[var(--wird-accent)]" /> : <Bookmark className="h-3.5 w-3.5" />}
+              <span>الفواصل</span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${activeToolbarMenu === 'bookmarks' ? 'rotate-180' : ''}`} />
             </button>
+
+            <button
+              type="button"
+              aria-expanded={activeToolbarMenu === 'settings'}
+              onClick={() => toggleToolbarMenu('settings')}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeToolbarMenu === 'settings'
+                  ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                  : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span>الإعدادات</span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${activeToolbarMenu === 'settings' ? 'rotate-180' : ''}`} />
+            </button>
+
+            {zenMode && (
+              <button
+                type="button"
+                onClick={() => setZenMode(false)}
+                aria-label="إنهاء وضع القراءة الصافية"
+                className="inline-flex min-h-10 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap"
+              >
+                <Minimize2 className="h-3.5 w-3.5" />
+                <span>إظهار التنقل</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {pageJumpError && (
+          <p id="mushaf-page-jump-error" role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+            {pageJumpError}
+          </p>
+        )}
+
+        {segmentPlaybackStatus && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--wird-border)] text-[11px]">
+            <span aria-live="polite" className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">
+              قيد التلاوة: آية {segmentPlaybackStatus.ayahNumber} · تكرار الآية {segmentPlaybackStatus.ayahIteration}/{normalizeAyahSegmentRepeatCount(perAyahRepeatCount)} · المقطع {segmentPlaybackStatus.cycle}{segmentRepeatCount === -1 ? ' (مستمر)' : `/${segmentRepeatCount}`}
+            </span>
+            {selectedStartAyah && selectedEndAyah && (
+              <span className="text-[var(--wird-muted)] tabular-nums">
+                النطاق: آية {selectedStartAyah.numberInSurah} – {selectedEndAyah.numberInSurah}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Dropdown Panel 1: Audio & Recitation Controls */}
+        {activeToolbarMenu === 'audio' && (
+          <div
+            role="region"
+            aria-label="إعدادات التلاوة والصوت"
+            className="pt-2.5 border-t border-[var(--wird-border)] space-y-2.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                <span className="font-bold whitespace-nowrap">القارئ</span>
+                <select
+                  aria-label="اختيار القارئ"
+                  value={activeReciter}
+                  onChange={event => {
+                    stopAudio();
+                    const updated = savePreferredReciter(event.target.value as ReciterId);
+                    setActiveReciter(updated.preferredReciter);
+                  }}
+                  className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 text-xs font-semibold text-[var(--wird-text)]"
+                >
+                  {RECITERS.map(reciter => (
+                    <option key={reciter.id} value={reciter.id}>
+                      {reciter.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
+
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/75 px-2.5 py-1" dir="rtl">
+                <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                  <span className="font-bold">من</span>
+                  <select
+                    aria-label="بداية المقطع الصوتي"
+                    value={segmentStartIndex}
+                    disabled={!audioAyahs.length}
+                    onChange={event => {
+                      const next = Number(event.target.value);
+                      setSegmentStartIndex(next);
+                      if (segmentEndIndex < next) setSegmentEndIndex(next);
+                    }}
+                    className="min-h-9 min-w-24 max-w-44 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                  >
+                    {audioAyahs.map((ayah, index) => {
+                      const surah = hasMultipleSurahsOnPage ? ALL_SURAHS.find(item => item.number === ayah.surahNumber) : undefined;
+                      return (
+                        <option key={ayah.number} value={index}>
+                          {formatAyahRangeOptionLabel(ayah.numberInSurah, surah?.name, hasMultipleSurahsOnPage)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                  <span className="font-bold">إلى</span>
+                  <select
+                    aria-label="نهاية المقطع الصوتي"
+                    value={segmentEndIndex}
+                    disabled={!audioAyahs.length}
+                    onChange={event => setSegmentEndIndex(Number(event.target.value))}
+                    className="min-h-9 min-w-24 max-w-44 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                  >
+                    {audioAyahs.slice(segmentStartIndex).map((ayah, offset) => {
+                      const index = segmentStartIndex + offset;
+                      const surah = hasMultipleSurahsOnPage ? ALL_SURAHS.find(item => item.number === ayah.surahNumber) : undefined;
+                      return (
+                        <option key={ayah.number} value={index}>
+                          {formatAyahRangeOptionLabel(ayah.numberInSurah, surah?.name, hasMultipleSurahsOnPage)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              </div>
+
+              <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                <span className="font-bold whitespace-nowrap">تكرار الآية</span>
+                <select
+                  aria-label="عدد مرات تكرار كل آية في المصحف"
+                  value={normalizeAyahSegmentRepeatCount(perAyahRepeatCount)}
+                  onChange={event => {
+                    const next = saveAudioRepeatCount(Number(event.target.value));
+                    setPerAyahRepeatCount(next);
+                    audioQueueRef.current?.setAyahRepeatCount(normalizeAyahSegmentRepeatCount(next));
+                  }}
+                  className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                >
+                  <option value={1}>مرة</option>
+                  <option value={2}>2</option>
+                  <option value={3}>3</option>
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                <span className="font-bold whitespace-nowrap">تكرار المقطع</span>
+                <select
+                  aria-label="عدد مرات تكرار المقطع الصوتي"
+                  value={segmentRepeatCount}
+                  onChange={event => {
+                    const next = saveSegmentRepeatCount(Number(event.target.value));
+                    setSegmentRepeatCount(next);
+                    audioQueueRef.current?.setRepeatCount(next === -1 ? null : next);
+                  }}
+                  className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                >
+                  <option value={1}>مرة</option>
+                  <option value={2}>2</option>
+                  <option value={3}>3</option>
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={-1}>مستمر</option>
+                </select>
+              </label>
+
+              {pageSegments.length > 0 && (
+                <InlineAudioOfflineBadgeButton
+                  reciter={activeReciter}
+                  scopeKind="range"
+                  labelAr={`صفحة المصحف ${page}`}
+                  ranges={pageSegments.map(seg => ({
+                    surahNumber: seg.surahNumber,
+                    startAyah: seg.startAyah,
+                    endAyah: seg.endAyah
+                  }))}
+                  compact
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Dropdown Panel 2: Ribbons, Bookmarks, Hizb Quarters & Offline Pack */}
+        {activeToolbarMenu === 'bookmarks' && (
+          <div
+            role="region"
+            aria-label="الفواصل والعلامات والأحزاب"
+            className="pt-2.5 border-t border-[var(--wird-border)] space-y-2.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleBookmark}
+                  aria-label={currentBookmark ? 'إزالة العلامة المحفوظة' : 'حفظ علامة مرجعية'}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
+                    currentBookmark
+                      ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-accent)]'
+                      : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  {currentBookmark ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                  <span>{currentBookmark ? 'إزالة علامة الصفحة' : 'حفظ علامة لهذه الصفحة'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveToolbarMenu('none');
+                    setShowHizbPicker(true);
+                  }}
+                  className="min-h-9 inline-flex items-center gap-1.5 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-3 py-1 text-xs font-bold text-[var(--wird-text)] transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                  <span>أرباع الأحزاب (240)</span>
+                </button>
+              </div>
+
+              {readerLayout === 'printed' && (
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadFullPrintedMushaf()}
+                  className={`min-h-9 px-3 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
+                    pinnedMushafStatus?.isComplete
+                      ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                      : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                  <span className="tabular-nums">
+                    {isDownloadingMushaf
+                      ? `جارٍ الحفظ (${pinnedMushafStatus?.cachedPages ?? 0}/604) — إيقاف`
+                      : pinnedMushafStatus?.isComplete
+                        ? 'المصحف محفوظ أوفلاين (604/604)'
+                        : pinnedMushafStatus && pinnedMushafStatus.cachedPages > 0
+                          ? `استكمال الحفظ أوفلاين (${pinnedMushafStatus.cachedPages}/604)`
+                          : 'حفظ المصحف كاملاً أوفلاين (604 ص)'}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--wird-muted)] me-1">
+                <Flag className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
+                <span>الفواصل الملونة:</span>
+              </span>
+              {ribbons.map(ribbon => {
+                const isOnCurrentPage = ribbon.page === page;
+                return (
+                  <div
+                    key={ribbon.id}
+                    className="inline-flex items-center rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggleOrJumpRibbon(ribbon.id, ribbon.page)}
+                      title={isOnCurrentPage ? `إزالة ${ribbon.labelAr} من هذه الصفحة` : `وضع ${ribbon.labelAr} على صفحة ${page}`}
+                      className={`min-h-9 px-2.5 py-1 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors ${
+                        isOnCurrentPage
+                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                          : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: ribbon.colorHex }}
+                        aria-hidden="true"
+                      />
+                      <span>{ribbon.labelAr.replace('فاصل ', '')}</span>
+                    </button>
+                    {ribbon.page !== null && !isOnCurrentPage && (
+                      <button
+                        type="button"
+                        onClick={() => changePage(ribbon.page!)}
+                        title={`الانتقال إلى ${ribbon.labelAr} (صفحة ${ribbon.page})`}
+                        className="min-h-9 px-2 py-1 border-s border-[var(--wird-border)] font-mono tabular-nums text-[10px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors"
+                      >
+                        ص {ribbon.page}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
             {bookmarks.length > 0 && (
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-bold text-[var(--wird-muted)]">العلامات:</span>
+                <span className="text-[11px] font-bold text-[var(--wird-muted)]">الصفحات المحفوظة:</span>
                 {bookmarks.map(savedPage => (
                   <button
                     key={savedPage}
                     type="button"
                     onClick={() => changePage(savedPage)}
-                    className={`min-h-10 px-2.5 py-1 rounded-lg border text-xs font-mono tabular-nums font-bold transition-colors ${
+                    className={`min-h-8 px-2.5 py-0.5 rounded-lg border text-xs font-mono tabular-nums font-bold transition-colors ${
                       savedPage === page
                         ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)] border-[var(--wird-accent)]'
                         : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
@@ -915,324 +1156,132 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               </div>
             )}
           </div>
+        )}
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">الأجزاء:</span>
-            <HorizontalScrollRail ariaLabel="الانتقال السريع بين الأجزاء" activeKey={currentJuz}>
-              {Array.from({ length: 30 }, (_, index) => index + 1).map(juz => (
+        {/* Dropdown Panel 3: Unified Display & Layout Settings */}
+        {activeToolbarMenu === 'settings' && (
+          <div
+            role="group"
+            aria-label="إعدادات عرض المصحف"
+            className="pt-2.5 border-t border-[var(--wird-border)] space-y-3 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-[var(--wird-muted)]">طريقة العرض:</span>
+                <div role="group" aria-label="طريقة عرض المصحف" className="inline-flex rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] p-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={readerLayout === 'printed'}
+                    onClick={() => selectReaderLayout('printed')}
+                    className={`min-h-9 rounded-md px-3 py-1 text-xs font-bold transition-colors ${readerLayout === 'printed' ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'}`}
+                  >
+                    الصفحة المطبوعة
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={readerLayout === 'flow'}
+                    onClick={() => selectReaderLayout('flow')}
+                    className={`min-h-9 rounded-md px-3 py-1 text-xs font-bold transition-colors ${readerLayout === 'flow' ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'}`}
+                  >
+                    النص المرن
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setZenMode(prev => !prev)}
+                aria-pressed={zenMode}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
+                  zenMode
+                    ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                    : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                }`}
+              >
+                {zenMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />}
+                <span>{zenMode ? 'إنهاء القراءة الصافية' : 'قراءة صافية'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <label htmlFor="mushaf-ui-scale" className="text-xs font-bold text-[var(--wird-text)] whitespace-nowrap">
+                حجم واجهة المصحف
+              </label>
+              <input
+                id="mushaf-ui-scale"
+                aria-label="حجم واجهة المصحف"
+                type="range"
+                min={80}
+                max={115}
+                step={5}
+                value={uiScale}
+                aria-valuetext={`${uiScale}%`}
+                onChange={event => setUiScale(Number(event.target.value))}
+                className="min-h-10 w-full accent-[var(--wird-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-accent)]"
+              />
+              <output htmlFor="mushaf-ui-scale" className="text-xs font-mono tabular-nums text-[var(--wird-muted)] min-w-10 text-center">
+                {uiScale}%
+              </output>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--wird-border)]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold text-[var(--wird-muted)]">حجم النص:</span>
+                {([{ value: 'comfortable', label: 'مريح' }, { value: 'large', label: 'كبير' }, { value: 'extraLarge', label: 'أكبر' }] as const).map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={textScale === option.value}
+                    onClick={() => setTextScale(option.value)}
+                    className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${textScale === option.value ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <label className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-[var(--wird-muted)]">
+                  <span>تباعد الأسطر</span>
+                  <select
+                    aria-label="تباعد أسطر المصحف"
+                    value={lineSpacing}
+                    onChange={event => setLineSpacing(event.target.value as MushafLineSpacing)}
+                    className="min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 text-xs font-semibold text-[var(--wird-text)]"
+                  >
+                    <option value="compact">متقارب</option>
+                    <option value="normal">مريح</option>
+                    <option value="relaxed">متباعد</option>
+                  </select>
+                </label>
                 <button
-                  key={juz}
                   type="button"
-                  aria-pressed={currentJuz === juz}
-                  onClick={() => jumpToJuz(juz)}
-                  className={`min-h-10 shrink-0 snap-start px-3 py-1 rounded-lg border text-[11px] font-bold font-mono tabular-nums transition-colors ${
-                    currentJuz === juz
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                      : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-                  }`}
+                  aria-pressed={isWidePage}
+                  onClick={() => { setIsFullWidth(false); setIsWidePage(value => !value); }}
+                  className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${isWidePage ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'}`}
                 >
-                  ج {juz}
+                  {isWidePage ? 'تقليل عرض الصفحة' : 'توسيع مساحة القراءة'}
                 </button>
-              ))}
-            </HorizontalScrollRail>
-          </div>
-        </div>
-
-        {/* Display Layout Toggle (Printed Mushaf Primary + Flexible Flow Fallback) */}
-        <div className={`${zenMode ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2 border-t border-[var(--wird-border)] pt-3'}`}>
-          <span className="text-xs font-semibold text-[var(--wird-muted)]">طريقة عرض الصفحة</span>
-          <div role="group" aria-label="طريقة عرض المصحف" className="inline-flex rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] p-1">
-            <button
-              type="button"
-              aria-pressed={readerLayout === 'printed'}
-              onClick={() => selectReaderLayout('printed')}
-              className={`min-h-10 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${readerLayout === 'printed' ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'}`}
-            >
-              الصفحة المطبوعة
-            </button>
-            <button
-              type="button"
-              aria-pressed={readerLayout === 'flow'}
-              onClick={() => selectReaderLayout('flow')}
-              className={`min-h-10 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${readerLayout === 'flow' ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'}`}
-            >
-              النص المرن
-            </button>
-          </div>
-        </div>
-
-        {/* Top Navigation & Audio Controls Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--wird-border)] pt-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => changePage(stepSpreadPage(page, 'prev', isTwoPageSpreadActive, { isOppositeTafsirActive }))}
-              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors"
-            >
-              <ChevronRight className="h-4 w-4" /> الصفحة السابقة
-            </button>
-            <span aria-live="polite" aria-atomic="true" className="text-xs font-bold font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] px-3 py-1.5 rounded-lg border border-[var(--wird-border-gold)]">
-              {visibleSpreadPages.length === 2 ? `${visibleSpreadPages[0]}–${visibleSpreadPages[1]} / 604` : `${page} / 604`}
-            </span>
-            <button
-              type="button"
-              disabled={page >= 604}
-              onClick={() => changePage(stepSpreadPage(page, 'next', isTwoPageSpreadActive, { isOppositeTafsirActive }))}
-              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors"
-            >
-              الصفحة التالية <ChevronLeft className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Audio Player Controls */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-              <Volume2 className="h-4 w-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                {RECITERS.map(reciter => {
-                  const shortName = reciter.name.replace('الشيخ ', '').replace(' (مرتل)', '');
-                  return (
-                    <button
-                      key={reciter.id}
-                      type="button"
-                      aria-pressed={activeReciter === reciter.id}
-                      onClick={() => {
-                        stopAudio();
-                        const updated = savePreferredReciter(reciter.id);
-                        setActiveReciter(updated.preferredReciter);
-                      }}
-                      className={`min-h-10 shrink-0 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                        activeReciter === reciter.id
-                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                          : 'bg-[var(--wird-surface)] text-[var(--wird-muted)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] hover:text-[var(--wird-text)]'
-                      }`}
-                    >
-                      {shortName}
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  aria-pressed={isFullWidth}
+                  onClick={() => setIsFullWidth(value => !value)}
+                  className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${isFullWidth ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'}`}
+                >
+                  ملء الشاشة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setUiScale(100); setTextScale('large'); setLineSpacing('normal'); setIsWidePage(false); setIsFullWidth(false); }}
+                  className="min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)]"
+                >
+                  إعادة ضبط العرض
+                </button>
               </div>
             </div>
-
-            <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
-
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/75 px-2.5 py-1" dir="rtl">
-              <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-                <span className="font-bold">من</span>
-                <select
-                  aria-label="بداية المقطع الصوتي"
-                  value={segmentStartIndex}
-                  disabled={!audioAyahs.length}
-                  onChange={event => {
-                    const next = Number(event.target.value);
-                    setSegmentStartIndex(next);
-                    if (segmentEndIndex < next) setSegmentEndIndex(next);
-                  }}
-                  className="min-h-10 min-w-24 max-w-44 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2.5 text-xs font-semibold"
-                >
-                  {audioAyahs.map((ayah, index) => {
-                    const surah = hasMultipleSurahsOnPage ? ALL_SURAHS.find(item => item.number === ayah.surahNumber) : undefined;
-                    return (
-                      <option key={ayah.number} value={index}>
-                        {formatAyahRangeOptionLabel(ayah.numberInSurah, surah?.name, hasMultipleSurahsOnPage)}
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-
-              <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-                <span className="font-bold">إلى</span>
-                <select
-                  aria-label="نهاية المقطع الصوتي"
-                  value={segmentEndIndex}
-                  disabled={!audioAyahs.length}
-                  onChange={event => setSegmentEndIndex(Number(event.target.value))}
-                  className="min-h-10 min-w-24 max-w-44 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2.5 text-xs font-semibold"
-                >
-                  {audioAyahs.slice(segmentStartIndex).map((ayah, offset) => {
-                    const index = segmentStartIndex + offset;
-                    const surah = hasMultipleSurahsOnPage ? ALL_SURAHS.find(item => item.number === ayah.surahNumber) : undefined;
-                    return (
-                      <option key={ayah.number} value={index}>
-                        {formatAyahRangeOptionLabel(ayah.numberInSurah, surah?.name, hasMultipleSurahsOnPage)}
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-
-              {selectedStartAyah && selectedEndAyah && (
-                <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hidden sm:inline">
-                  من آية {selectedStartAyah.numberInSurah} إلى آية {selectedEndAyah.numberInSurah}
-                </span>
-              )}
-            </div>
-
-            <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-              <span>تكرار الآية</span>
-              <select
-                aria-label="عدد مرات تكرار كل آية في المصحف"
-                value={normalizeAyahSegmentRepeatCount(perAyahRepeatCount)}
-                onChange={event => {
-                  const next = saveAudioRepeatCount(Number(event.target.value));
-                  setPerAyahRepeatCount(next);
-                  audioQueueRef.current?.setAyahRepeatCount(normalizeAyahSegmentRepeatCount(next));
-                }}
-                className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
-              >
-                <option value={1}>مرة</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-              </select>
-            </label>
-
-            <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-              <span>تكرار المقطع</span>
-              <select
-                aria-label="عدد مرات تكرار المقطع الصوتي"
-                value={segmentRepeatCount}
-                onChange={event => {
-                  const next = saveSegmentRepeatCount(Number(event.target.value));
-                  setSegmentRepeatCount(next);
-                  audioQueueRef.current?.setRepeatCount(next === -1 ? null : next);
-                }}
-                className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
-              >
-                <option value={1}>مرة</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={-1}>مستمر</option>
-              </select>
-            </label>
-
-            <button
-              type="button"
-              onClick={togglePageAudio}
-              disabled={!audioAyahs.length || (readerLayout === 'flow' && isLoading)}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] px-4 py-1.5 text-xs font-bold transition-all shadow-xs disabled:opacity-50 ${
-                isPlaying
-                  ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
-                  : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
-              }`}
-            >
-              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              <span>{isPlaying ? 'إيقاف مؤقت' : isAudioPaused ? 'استئناف التلاوة' : 'استماع للمقطع'}</span>
-            </button>
-
-            {pageSegments.length > 0 && (
-              <InlineAudioOfflineBadgeButton
-                reciter={activeReciter}
-                scopeKind="range"
-                labelAr={`صفحة المصحف ${page}`}
-                ranges={pageSegments.map(seg => ({
-                  surahNumber: seg.surahNumber,
-                  startAyah: seg.startAyah,
-                  endAyah: seg.endAyah
-                }))}
-                compact
-              />
-            )}
-
-            {segmentPlaybackStatus && (
-              <span aria-live="polite" className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] px-2.5 py-1.5 rounded-lg border border-[var(--wird-border-gold)] tabular-nums">
-                آية {segmentPlaybackStatus.ayahNumber} · الآية {segmentPlaybackStatus.ayahIteration}/{normalizeAyahSegmentRepeatCount(perAyahRepeatCount)} · المقطع {segmentPlaybackStatus.cycle}{segmentRepeatCount === -1 ? ' (مستمر)' : `/${segmentRepeatCount}`}
-              </span>
-            )}
           </div>
-        </div>
+        )}
       </header>
-
-      {/* Collapsible Display Settings Menu for both Printed & Flexible Mushaf */}
-      <DisplaySettingsCollapsibleCard
-        title="إعدادات العرض"
-        defaultOpen={false}
-        storageKey="wird.quran.mushafDisplayMenuOpen.v1"
-        summaryText={`${uiScale}% · ${textScale === 'comfortable' ? 'نص مريح' : textScale === 'large' ? 'نص كبير' : 'نص أكبر'}`}
-      >
-        <div className="space-y-3" role="group" aria-label="إعدادات عرض المصحف">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-            <label htmlFor="mushaf-ui-scale" className="text-xs font-bold text-[var(--wird-text)] whitespace-nowrap">
-              حجم واجهة المصحف
-            </label>
-            <input
-              id="mushaf-ui-scale"
-              aria-label="حجم واجهة المصحف"
-              type="range"
-              min={80}
-              max={115}
-              step={5}
-              value={uiScale}
-              aria-valuetext={`${uiScale}%`}
-              onChange={event => setUiScale(Number(event.target.value))}
-              className="min-h-11 w-full accent-[var(--wird-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-accent)]"
-            />
-            <output htmlFor="mushaf-ui-scale" className="text-xs font-mono tabular-nums text-[var(--wird-muted)] min-w-12 text-center">
-              {uiScale}%
-            </output>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--wird-border)]">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-[var(--wird-muted)]">حجم النص</span>
-              {([{ value: 'comfortable', label: 'مريح' }, { value: 'large', label: 'كبير' }, { value: 'extraLarge', label: 'أكبر' }] as const).map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={textScale === option.value}
-                  onClick={() => setTextScale(option.value)}
-                  className={`min-h-10 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${textScale === option.value ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'}`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--wird-muted)]">
-                <span>تباعد الأسطر</span>
-                <select
-                  aria-label="تباعد أسطر المصحف"
-                  value={lineSpacing}
-                  onChange={event => setLineSpacing(event.target.value as MushafLineSpacing)}
-                  className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 text-xs font-semibold text-[var(--wird-text)]"
-                >
-                  <option value="compact">متقارب</option>
-                  <option value="normal">مريح</option>
-                  <option value="relaxed">متباعد</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                aria-pressed={isWidePage}
-                onClick={() => { setIsFullWidth(false); setIsWidePage(value => !value); }}
-                className={`min-h-10 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${isWidePage ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'}`}
-              >
-                {isWidePage ? 'تقليل عرض الصفحة' : 'توسيع مساحة القراءة'}
-              </button>
-              <button
-                type="button"
-                aria-pressed={isFullWidth}
-                onClick={() => setIsFullWidth(value => !value)}
-                className={`min-h-10 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${isFullWidth ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]' : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'}`}
-              >
-                ملء الشاشة
-              </button>
-              <button
-                type="button"
-                onClick={() => { setUiScale(100); setTextScale('large'); setLineSpacing('normal'); setIsWidePage(false); setIsFullWidth(false); }}
-                className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)]"
-              >
-                إعادة ضبط العرض
-              </button>
-            </div>
-          </div>
-        </div>
-      </DisplaySettingsCollapsibleCard>
 
       {/* Unified Reading Khatma Progress & Instant Save Bar */}
       {readingKhatma && !readingKhatma.completedAt && khatmaProgress && (
@@ -1380,7 +1429,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       {/* Responsive page-style reading surface */}
       <main
         ref={mushafStageRef}
-        key={readerLayout === 'printed' ? 'printed-mushaf-surface' : page}
+        key={readerLayout === 'printed' ? 'printed-mushaf-surface' : 'flow-mushaf-surface'}
         style={{ zoom: uiScale / 100 }}
         onTouchStart={event => {
           // Printed Mushaf delegates all pointer/touch turning exclusively to MushafPaperFlipStage.
@@ -1407,8 +1456,8 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
         data-mushaf-page-width={isFullWidth ? 'full' : isWidePage ? 'wide' : 'comfortable'}
         className={
           readerLayout === 'printed'
-            ? `mx-auto w-full scroll-mt-20 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'}`
-            : `mushaf-page-frame mx-auto scroll-mt-20 ${isFullWidth ? 'max-w-none' : isWidePage ? 'max-w-6xl' : 'max-w-4xl'} rounded-3xl px-6 py-8 md:px-14 md:py-12 shadow-lg transition-colors animate-mushaf-page-${pageTurnDirection}`
+            ? `mx-auto w-full min-h-[60vh] scroll-mt-20 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'}`
+            : `mushaf-page-frame mx-auto min-h-[60vh] scroll-mt-20 ${isFullWidth ? 'max-w-none' : isWidePage ? 'max-w-6xl' : 'max-w-4xl'} rounded-3xl px-6 py-8 md:px-14 md:py-12 shadow-lg transition-colors animate-mushaf-page-${pageTurnDirection}`
         }
       >
         {readerLayout === 'printed' ? (
@@ -1548,30 +1597,30 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
         )}
       </main>
 
-      {/* Bottom Page Navigation Bar (Eliminates scrolling back to the top to turn pages) */}
+      {/* Bottom Page Navigation Bar (Preserves exact scroll position when turning pages) */}
       <nav
         aria-label="التنقل السفلي بين صفحات المصحف"
-        className="wird-card rounded-[var(--wird-radius-card)] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        className="wird-card rounded-[var(--wird-radius-card)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={page <= 1}
-            onClick={() => changePage(stepSpreadPage(page, 'prev', isTwoPageSpreadActive, { isOppositeTafsirActive }), { scrollToStage: true })}
+            onClick={() => changePage(stepSpreadPage(page, 'prev', isTwoPageSpreadActive, { isOppositeTafsirActive }))}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-4 py-2 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors"
           >
             <ChevronRight className="h-4 w-4" />
             <span>الصفحة السابقة</span>
           </button>
 
-          <span className="text-xs font-bold font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] px-3.5 py-2 rounded-lg border border-[var(--wird-border-gold)]">
+          <span aria-live="polite" aria-atomic="true" className="text-xs font-bold font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] px-3.5 py-2 rounded-lg border border-[var(--wird-border-gold)]">
             {visibleSpreadPages.length === 2 ? `${visibleSpreadPages[0]}–${visibleSpreadPages[1]} / 604` : `${page} / 604`}
           </span>
 
           <button
             type="button"
             disabled={page >= 604}
-            onClick={() => changePage(stepSpreadPage(page, 'next', isTwoPageSpreadActive, { isOppositeTafsirActive }), { scrollToStage: true })}
+            onClick={() => changePage(stepSpreadPage(page, 'next', isTwoPageSpreadActive, { isOppositeTafsirActive }))}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-4 py-2 text-xs font-bold text-[var(--wird-primary-ink)] disabled:opacity-40 transition-colors"
           >
             <span>{isOppositeTafsirActive ? 'الصفحة المقابلة التالية' : 'الصفحة التالية'}</span>
@@ -1581,7 +1630,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           {isOppositeTafsirActive && page < 603 && (
             <button
               type="button"
-              onClick={() => changePage(stepSpreadPage(page, 'next', true, { isOppositeTafsirActive: false }), { scrollToStage: true })}
+              onClick={() => changePage(stepSpreadPage(page, 'next', true, { isOppositeTafsirActive: false }))}
               className="inline-flex min-h-11 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] px-3 py-2 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
             >
               <span>تخطي صفحتين</span>

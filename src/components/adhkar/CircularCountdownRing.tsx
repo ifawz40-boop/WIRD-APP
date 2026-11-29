@@ -102,21 +102,32 @@ export const CircularCountdownRing: React.FC<CircularCountdownRingProps> = ({
 interface LargeTasbihRingProps {
   currentCount: number;
   targetCount: number; // 0 = open / unlimited
-  onTap: () => void;
+  onTap: (e?: React.MouseEvent<HTMLButtonElement>) => void;
+  autoActive?: boolean;
+  autoProgressRatio?: number; // 0..1 elapsed toward next auto-tick
+  autoSecondsRemaining?: number;
 }
 
 /**
- * Large central tactile ring for the dedicated Electronic Tasbih Studio.
+ * Large tactile ring for the dedicated Electronic Tasbih Studio.
  */
 export const LargeTasbihRing: React.FC<LargeTasbihRingProps> = ({
   currentCount,
   targetCount,
-  onTap
+  onTap,
+  autoActive = false,
+  autoProgressRatio = 0,
+  autoSecondsRemaining = 0
 }) => {
   const size = 216;
   const strokeWidth = 10;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
+
+  const innerRadius = radius - 14;
+  const innerCircumference = 2 * Math.PI * innerRadius;
+  const clampedAutoRatio = Math.min(1, Math.max(0, autoProgressRatio));
+  const autoDashoffset = innerCircumference * (1 - clampedAutoRatio);
 
   const isUnlimited = targetCount === 0;
   const cycleCount = isUnlimited ? currentCount : currentCount % targetCount;
@@ -132,9 +143,16 @@ export const LargeTasbihRing: React.FC<LargeTasbihRingProps> = ({
   return (
     <button
       type="button"
-      onClick={onTap}
+      onClick={(e) => {
+        e.stopPropagation();
+        onTap(e);
+      }}
       aria-label={`تسبيحة جديدة — العدد الحالي ${currentCount}${!isUnlimited ? ` من هدف ${targetCount}` : ' (وضع مفتوح)'}`}
-      className="group relative inline-flex items-center justify-center w-[216px] h-[216px] rounded-full bg-[var(--wird-surface)] border border-[var(--wird-border-gold)] shadow-sm transition-transform duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--wird-bg)]"
+      className={`group relative inline-flex items-center justify-center w-[216px] h-[216px] shrink-0 rounded-full bg-[var(--wird-surface)] border shadow-sm transition-transform duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--wird-bg)] ${
+        autoActive
+          ? 'border-[var(--wird-accent)] ring-2 ring-[var(--wird-accent)]/25'
+          : 'border-[var(--wird-border-gold)]'
+      }`}
     >
       <svg
         width={size}
@@ -168,11 +186,38 @@ export const LargeTasbihRing: React.FC<LargeTasbihRingProps> = ({
               : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
           }`}
         />
+        {autoActive && (
+          <>
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={innerRadius}
+              fill="none"
+              stroke="var(--wird-border-strong)"
+              strokeOpacity={0.22}
+              strokeWidth={3.5}
+            />
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={innerRadius}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={3.5}
+              strokeLinecap="round"
+              strokeDasharray={innerCircumference}
+              strokeDashoffset={autoDashoffset}
+              className="text-[var(--wird-accent)] transition-[stroke-dashoffset] duration-100 linear"
+            />
+          </>
+        )}
       </svg>
 
-      <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 select-none">
-        <span className="text-xs font-semibold text-[var(--wird-muted)]">
-          اضغط للتسبيح
+      <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 select-none px-4">
+        <span className="text-xs font-semibold text-[var(--wird-muted)] tabular-nums">
+          {autoActive
+            ? `تلقائي · ${autoSecondsRemaining.toFixed(1)} ث`
+            : 'اضغط للتسبيح'}
         </span>
         <span className="font-mono text-5xl font-extrabold tabular-nums text-[var(--wird-text)] tracking-tight">
           {currentCount}
