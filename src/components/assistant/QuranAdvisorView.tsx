@@ -11,7 +11,9 @@ import {
   Copy,
   RotateCcw,
   RefreshCw,
-  Trash2
+  Trash2,
+  ChevronDown,
+  ListChecks
 } from 'lucide-react';
 import { UserProfile, MemorizationPlan, DailyLog } from '../../types/quran';
 import {
@@ -48,6 +50,7 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const [targetAjza, setTargetAjza] = useState<number>(3);
   const [dailyMinutesInput, setDailyMinutesInput] = useState<string>('30');
+  const [showQuickActions, setShowQuickActions] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const parsedDailyMinutes = Number(dailyMinutesInput);
@@ -311,22 +314,19 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      {/* 1. Calm Editorial Header & Navigation */}
-      <div className="wird-card rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* 1. Compact Editorial Header & Navigation */}
+      <div data-testid="advisor-top-toolbar" className="wird-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold text-[var(--wird-text)] flex items-center gap-2 font-editorial-ar">
+            <h2 className="text-lg sm:text-xl font-bold text-[var(--wird-text)] flex items-center gap-2 font-editorial-ar">
               <Compass className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
               <span>المستشار القرآني ومنهجيات الحفظ والتثبيت</span>
             </h2>
-            <p className="text-xs text-[var(--wird-muted)] mt-1">
-              تحليل منهجي مبني على بيانات حفظك الفعلية وخلاصة قواعد الإقراء والتكرار المتباعد
-            </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 text-xs font-semibold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
             <span>
-              {advisorStatus?.available ? 'متصل — Gemini 4 Hydrogen' : 'يعمل محلياً دون اتصال'}
+              {advisorStatus?.available ? 'متصل' : 'يعمل محلياً دون اتصال'}
             </span>
           </div>
         </div>
@@ -396,53 +396,71 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
       {/* VIEW 1: AI ADVISOR & PERSISTED CONVERSATION */}
       {selectedTopic === 'ai_advisor' && (
         <div className="space-y-4">
-          <p className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] px-4 py-2.5 text-[11px] leading-6 text-[var(--wird-text)]">
-            المستشار مخصص لتنظيم الحفظ والمراجعة فقط؛ لا تعتمد عليه في نقل نص القرآن أو تفسيره أو إصدار أحكام شرعية.
-          </p>
+          {/* Interactive Chat Workspace with Collapsible Quick Actions */}
+          <div className="wird-card rounded-2xl p-4 sm:p-5 flex flex-col min-h-[460px] max-h-[650px]">
+            <div className="space-y-3 pb-3 mb-3 border-b border-[var(--wird-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[var(--wird-text)]">
+                    سجل الاستشارة ({chatMessages.length})
+                  </span>
+                  <span className="hidden sm:inline text-[11px] text-[var(--wird-muted)]">
+                    · لتنظيم الحفظ والمراجعة فقط
+                  </span>
+                </div>
 
-          {/* Quick Action Capabilities */}
-          <div className="wird-card rounded-2xl p-5 space-y-3">
-            <div className="text-xs font-bold text-[var(--wird-text)] flex flex-wrap items-center justify-between gap-2">
-              <span>استشارات منهجية سريعة بنقرة واحدة</span>
-              <span className="text-[11px] font-normal text-[var(--wird-muted)]">تستند إلى مؤشراتك المحفوظة</span>
-            </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={showQuickActions}
+                    onClick={() => setShowQuickActions(prev => !prev)}
+                    className={`min-h-10 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      showQuickActions
+                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                        : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+                    }`}
+                  >
+                    <ListChecks className="w-3.5 h-3.5" />
+                    <span>استشارات سريعة</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showQuickActions ? 'rotate-180' : ''}`} />
+                  </button>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-              {quickActions.map(action => (
-                <button
-                  key={action.id}
-                  type="button"
-                  onClick={() => void handleRunQuickAction(action)}
-                  disabled={isLoading}
-                  className="min-h-11 p-3.5 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] rounded-xl border border-[var(--wird-border)] text-right transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                >
-                  <div className="font-bold text-xs text-[var(--wird-text)]">
-                    {action.title}
-                  </div>
-                  <div className="text-[11px] text-[var(--wird-muted)] mt-0.5">
-                    {action.desc}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
+                  {chatMessages.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleClearConversation}
+                      disabled={isLoading}
+                      className="min-h-10 px-3 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-strong)] text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>محادثة جديدة</span>
+                    </button>
+                  )}
+                </div>
+              </div>
 
-          {/* Interactive Chat Workspace */}
-          <div className="wird-card rounded-2xl p-4 sm:p-5 flex flex-col min-h-[440px] max-h-[620px]">
-            <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--wird-border)]">
-              <span className="text-xs font-bold text-[var(--wird-text)]">
-                سجل الاستشارة المحفوظ ({chatMessages.length})
-              </span>
-              {chatMessages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handleClearConversation}
-                  disabled={isLoading}
-                  className="min-h-9 px-3 py-1 rounded-lg bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-strong)] text-[11px] font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>محادثة جديدة</span>
-                </button>
+              {showQuickActions && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-2 border-t border-[var(--wird-border)]">
+                  {quickActions.map(action => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      onClick={() => {
+                        setShowQuickActions(false);
+                        void handleRunQuickAction(action);
+                      }}
+                      disabled={isLoading}
+                      className="min-h-11 p-3 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] rounded-xl border border-[var(--wird-border)] text-right transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                    >
+                      <div className="font-bold text-xs text-[var(--wird-text)]">
+                        {action.title}
+                      </div>
+                      <div className="text-[11px] text-[var(--wird-muted)] mt-0.5">
+                        {action.desc}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -487,8 +505,8 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
                         <div className="pt-2 border-t border-[var(--wird-border)] flex items-center justify-between gap-3 text-[10px] text-[var(--wird-muted)]">
                           <span>
                             {msg.isFallback
-                              ? 'تم التحليل عبر المحرك المنهجي المحلي'
-                              : 'تحليل سياقي عبر Gemini 4 Hydrogen'}
+                              ? 'تحليل عبر المحرك المنهجي المحلي'
+                              : 'تحليل سياقي للمستشار'}
                           </span>
                           <button
                             type="button"

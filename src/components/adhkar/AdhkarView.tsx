@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sun,
   Moon,
-  Sparkles,
   BookOpen,
   Heart,
   RotateCcw,
@@ -26,6 +25,7 @@ import {
   EyeOff,
   CheckCircle2,
   SlidersHorizontal,
+  ChevronDown,
   X
 } from 'lucide-react';
 import {
@@ -112,7 +112,7 @@ function renderCategoryIcon(categoryId: AdhkarCategory, className = 'w-5 h-5') {
     case 'waking_up':
       return <Sunrise className={className} />;
     case 'istighfar':
-      return <Sparkles className={className} />;
+      return <Heart className={className} />;
     case 'wudu_adhan':
       return <Droplets className={className} />;
     case 'mosque_prayer':
@@ -136,9 +136,9 @@ function renderCategoryIcon(categoryId: AdhkarCategory, className = 'w-5 h-5') {
     case 'prophetic_duas':
       return <Heart className={className} />;
     case 'istikhara_rizq':
-      return <Sparkles className={className} />;
+      return <Compass className={className} />;
     default:
-      return <Sparkles className={className} />;
+      return <BookOpen className={className} />;
   }
 }
 
@@ -159,6 +159,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<AdhkarCategory | null>(null);
   const [hubSearchQuery, setHubSearchQuery] = useState('');
   const [readerSearchQuery, setReaderSearchQuery] = useState('');
+  const [showDisplaySettingsMenu, setShowDisplaySettingsMenu] = useState(false);
   const [store, setStore] = useState<AdhkarProgressStore>(() => readAdhkarProgressStore());
 
   useEffect(() => {
@@ -319,6 +320,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       setActiveTab('adhkar');
     }
     setReaderSearchQuery('');
+    setShowDisplaySettingsMenu(false);
     setSelectedCategory(catId);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -330,6 +332,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     setActiveTab(tab);
     setSelectedCategory(null);
     setReaderSearchQuery('');
+    setShowDisplaySettingsMenu(false);
   };
 
   const handleTapCount = (item: AdhkarItem, listContext: AdhkarItem[], category?: AdhkarCategory) => {
@@ -561,94 +564,123 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     );
   };
 
-  const renderReadingToolbar = (showReciter: boolean, onResetAll?: () => void) => {
+  const renderDisplaySettingsDropdown = (
+    showReciter: boolean,
+    onResetAll?: () => void,
+    searchOptions?: { label: string; placeholder: string }
+  ) => {
+    if (!showDisplaySettingsMenu) return null;
     const scaleIdx = FONT_SCALE_ORDER.indexOf(store.readingPrefs.fontScale);
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--wird-border)]">
-        {/* Font Size Control + Virtue/Source Toggle */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="التحكم بحجم خط الذكر"
-            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
-          >
+      <div className="pt-3 border-t border-[var(--wird-border)] space-y-3">
+        {searchOptions && (
+          <div className="relative">
+            <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              aria-label={searchOptions.label}
+              value={readerSearchQuery}
+              onChange={e => setReaderSearchQuery(e.target.value)}
+              placeholder={searchOptions.placeholder}
+              className="w-full min-h-11 pr-10 pl-9 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+            />
+            {readerSearchQuery && (
+              <button
+                type="button"
+                aria-label="مسح البحث"
+                onClick={() => setReaderSearchQuery('')}
+                className="absolute left-2 top-1/2 -translate-y-1/2 min-h-8 min-w-8 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="التحكم بحجم خط الذكر"
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
+            >
+              <button
+                type="button"
+                onClick={() => handleStepFontScale(-1)}
+                disabled={scaleIdx <= 0}
+                aria-label="تصغير حجم خط الذكر"
+                className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
+              >
+                أ-
+              </button>
+              <span className="px-2 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
+                الخط: {FONT_SCALE_LABELS[store.readingPrefs.fontScale]}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleStepFontScale(1)}
+                disabled={scaleIdx >= FONT_SCALE_ORDER.length - 1}
+                aria-label="تكبير حجم خط الذكر"
+                className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
+              >
+                أ+
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => handleStepFontScale(-1)}
-              disabled={scaleIdx <= 0}
-              aria-label="تصغير حجم خط الذكر"
-              className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
+              aria-pressed={store.readingPrefs.showVirtueAndSource}
+              onClick={handleToggleVirtueAndSource}
+              className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                store.readingPrefs.showVirtueAndSource
+                  ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
+                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
+              }`}
             >
-              أ-
-            </button>
-            <span className="px-2 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
-              الخط: {FONT_SCALE_LABELS[store.readingPrefs.fontScale]}
-            </span>
-            <button
-              type="button"
-              onClick={() => handleStepFontScale(1)}
-              disabled={scaleIdx >= FONT_SCALE_ORDER.length - 1}
-              aria-label="تكبير حجم خط الذكر"
-              className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
-            >
-              أ+
+              {store.readingPrefs.showVirtueAndSource ? (
+                <Eye className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {store.readingPrefs.showVirtueAndSource ? 'إخفاء الفضل والتخريج' : 'إظهار الفضل والتخريج'}
+              </span>
             </button>
           </div>
 
-          <button
-            type="button"
-            aria-pressed={store.readingPrefs.showVirtueAndSource}
-            onClick={handleToggleVirtueAndSource}
-            className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              store.readingPrefs.showVirtueAndSource
-                ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
-                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
-            }`}
-          >
-            {store.readingPrefs.showVirtueAndSource ? (
-              <Eye className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            ) : (
-              <EyeOff className="w-3.5 h-3.5" />
+          <div className="flex flex-wrap items-center gap-2">
+            {showReciter && (
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
+                <span>القارئ:</span>
+                <select
+                  aria-label="اختيار قارئ الأذكار القرآنية"
+                  value={activeReciter}
+                  onChange={e => {
+                    const next = e.target.value as ReciterId;
+                    stopAdhkarAudio();
+                    setActiveReciter(next);
+                    savePreferredReciter(next);
+                  }}
+                  className="min-h-11 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)]"
+                >
+                  {RECITERS.map(r => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </select>
+              </label>
             )}
-            <span>
-              {store.readingPrefs.showVirtueAndSource ? 'إخفاء الفضل والتخريج' : 'إظهار الفضل والتخريج'}
-            </span>
-          </button>
-        </div>
 
-        {/* Secondary Controls: Reciter + Reset */}
-        <div className="flex flex-wrap items-center gap-2">
-          {showReciter && (
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
-              <span>القارئ:</span>
-              <select
-                aria-label="اختيار قارئ الأذكار القرآنية"
-                value={activeReciter}
-                onChange={e => {
-                  const next = e.target.value as ReciterId;
-                  stopAdhkarAudio();
-                  setActiveReciter(next);
-                  savePreferredReciter(next);
-                }}
-                className="min-h-11 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)]"
+            {onResetAll && (
+              <button
+                type="button"
+                onClick={onResetAll}
+                className="min-h-11 px-3.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                {RECITERS.map(r => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {onResetAll && (
-            <button
-              type="button"
-              onClick={onResetAll}
-              className="min-h-11 px-3.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>تصفير القسم</span>
-            </button>
-          )}
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>تصفير القسم</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -698,7 +730,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       {!selectedCategory && (
         <section
           aria-labelledby="adhkar-hero-title"
-          className="wird-hero-surface relative p-6 md:p-7 overflow-hidden"
+          className="wird-hero-surface relative p-5 md:p-6 overflow-hidden"
         >
           <WirdIslamicPattern opacity={0.05} variant="gold" />
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -819,21 +851,34 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       {/* 3B. FAVORITES TAB */}
       {activeTab === 'favorites' && (
         <section aria-label="الأذكار والأدعية المفضلة" className="space-y-4">
-          <div className="wird-card p-5 space-y-3">
+          <div data-testid="adhkar-favorites-toolbar" className="wird-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-lg font-bold font-quran text-[var(--wird-text)]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h3 className="text-base sm:text-lg font-bold font-quran text-[var(--wird-text)]">
                   المفضلة المحفوظة
                 </h3>
-                <p className="text-xs text-[var(--wird-muted)]">
-                  الأذكار والأدعية التي اخترتها للوصول السريع اليومي مع عدّادها التنازلي.
-                </p>
+                <span className="text-xs font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                  (<span className="font-mono">{favoriteItems.length}</span>)
+                </span>
               </div>
-              <span className="text-xs font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                <span className="font-mono">{favoriteItems.length}</span> محفوظات
-              </span>
+              {favoriteItems.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={showDisplaySettingsMenu}
+                  onClick={() => setShowDisplaySettingsMenu(prev => !prev)}
+                  className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    showDisplaySettingsMenu
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                      : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>إعدادات العرض</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDisplaySettingsMenu ? 'rotate-180' : ''}`} />
+                </button>
+              )}
             </div>
-            {favoriteItems.length > 0 && renderReadingToolbar(favoriteItems.some(i => i.kind === 'quran'))}
+            {favoriteItems.length > 0 && renderDisplaySettingsDropdown(favoriteItems.some(i => i.kind === 'quran'))}
           </div>
 
           {favoriteItems.length > 0 ? (
@@ -857,59 +902,83 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       {/* 3C. FOCUSED CATEGORY READER (When a category is selected inside Adhkar or Duas) */}
       {(activeTab === 'adhkar' || activeTab === 'duas') && selectedCategory && selectedCategoryMeta && selectedCategorySummary && (
         <section aria-labelledby="focused-category-heading" className="space-y-5">
-          {/* Focused Reader Header & Reading Controls */}
-          <div className="wird-card p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-              <div className="flex items-center justify-between sm:justify-start gap-3">
+          {/* Compact Focused Reader Top Toolbar */}
+          <div data-testid="adhkar-reader-toolbar" className="wird-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => {
                     stopAdhkarAudio();
                     setSelectedCategory(null);
                     setReaderSearchQuery('');
+                    setShowDisplaySettingsMenu(false);
                   }}
-                  className="min-h-11 px-3.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+                  className="min-h-11 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
                 >
                   <ArrowRight className="w-4 h-4" />
                   <span>الفهرس</span>
                 </button>
 
-                <div className="sm:hidden text-xs font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
-                  <span className="font-mono">
-                    {selectedCategorySummary.completedItems} / {selectedCategorySummary.totalItems}
-                  </span>{' '}
-                  مكتمل (<span className="font-mono">{selectedCategorySummary.percent}%</span>)
+                <div className="min-w-0">
+                  <h3
+                    id="focused-category-heading"
+                    className="text-base sm:text-lg font-extrabold font-quran text-[var(--wird-text)] leading-snug truncate"
+                  >
+                    {selectedCategoryMeta.label}
+                  </h3>
+                  <p className="text-[11px] text-[var(--wird-muted)] truncate">
+                    {selectedCategoryMeta.recommendedTimeAr}
+                  </p>
                 </div>
               </div>
 
-              <div className="space-y-1 min-w-0 flex-1">
-                <h3
-                  id="focused-category-heading"
-                  className="text-xl md:text-2xl font-extrabold font-quran text-[var(--wird-text)] leading-snug"
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  aria-label="التبديل بين أقسام الأذكار"
+                  value={selectedCategory}
+                  onChange={e => handleOpenCategory(e.target.value as AdhkarCategory)}
+                  className="min-h-11 max-w-[180px] px-2.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
                 >
-                  {selectedCategoryMeta.label}
-                </h3>
-                <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
-                  {selectedCategoryMeta.recommendedTimeAr}
-                </p>
-              </div>
+                  {ADHKAR_CATEGORIES.map(cat => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
 
-              <div className="hidden sm:block text-left text-xs sm:text-sm font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
-                <span className="font-mono">
-                  {selectedCategorySummary.completedItems} / {selectedCategorySummary.totalItems}
-                </span>{' '}
-                مكتمل (<span className="font-mono">{selectedCategorySummary.percent}%</span>)
+                <span className="text-xs font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] px-1 whitespace-nowrap">
+                  <span className="font-mono">
+                    {selectedCategorySummary.completedItems}/{selectedCategorySummary.totalItems}
+                  </span>{' '}
+                  (<span className="font-mono">{selectedCategorySummary.percent}%</span>)
+                </span>
+
+                <button
+                  type="button"
+                  aria-expanded={showDisplaySettingsMenu}
+                  onClick={() => setShowDisplaySettingsMenu(prev => !prev)}
+                  className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    showDisplaySettingsMenu
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                      : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>إعدادات العرض</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDisplaySettingsMenu ? 'rotate-180' : ''}`} />
+                </button>
               </div>
             </div>
 
-            {/* Category Progress Bar */}
+            {/* Slim Category Progress Bar */}
             <div
               role="progressbar"
               aria-label={`تقدم ${selectedCategoryMeta.label}`}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={selectedCategorySummary.percent}
-              className="w-full h-2 rounded-full bg-[var(--wird-surface-muted)] overflow-hidden"
+              className="w-full h-1.5 rounded-full bg-[var(--wird-surface-muted)] overflow-hidden"
             >
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
@@ -921,36 +990,20 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
               />
             </div>
 
-            {/* Search inside category (helpful for 25+ Morning/Evening adhkar) */}
-            {selectedCategorySummary.totalItems > 8 && (
-              <div className="relative">
-                <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  aria-label={`البحث داخل ${selectedCategoryMeta.label}`}
-                  value={readerSearchQuery}
-                  onChange={e => setReaderSearchQuery(e.target.value)}
-                  placeholder={`ابحث داخل ${selectedCategoryMeta.label}...`}
-                  className="w-full min-h-11 pr-10 pl-9 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-                />
-                {readerSearchQuery && (
-                  <button
-                    type="button"
-                    aria-label="مسح البحث"
-                    onClick={() => setReaderSearchQuery('')}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 min-h-8 min-w-8 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+            {/* Collapsible Display Settings, Search, Reciter & Reset */}
+            {renderDisplaySettingsDropdown(
+              readerHasQuranItems,
+              () => {
+                setStore(resetAdhkarCategoryCounts(selectedCategory, todayStr));
+                onToast?.(`تمت إعادة ضبط عدّاد «${selectedCategoryMeta.label}» لليوم.`, 'info');
+              },
+              selectedCategorySummary.totalItems > 8
+                ? {
+                    label: `البحث داخل ${selectedCategoryMeta.label}`,
+                    placeholder: `ابحث داخل ${selectedCategoryMeta.label}...`
+                  }
+                : undefined
             )}
-
-            {/* Font size, Virtue/Source visibility, Reciter & Category Reset */}
-            {renderReadingToolbar(readerHasQuranItems, () => {
-              setStore(resetAdhkarCategoryCounts(selectedCategory, todayStr));
-              onToast?.(`تمت إعادة ضبط عدّاد «${selectedCategoryMeta.label}» لليوم.`, 'info');
-            })}
           </div>
 
           {/* Interactive Countdown Cards List */}

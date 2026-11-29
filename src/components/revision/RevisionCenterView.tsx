@@ -20,7 +20,9 @@ import {
   Search,
   BookmarkCheck,
   HelpCircle,
-  BarChart2
+  BarChart2,
+  SlidersHorizontal,
+  ChevronDown
 } from 'lucide-react';
 import { 
   PortionStatusRecord, 
@@ -41,7 +43,7 @@ import type { RevisionRatedEvent, WeakVerseFailedEvent, WeakVerseResolvedEvent }
 
 import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { SurahPickerControl } from '../shared/SurahPickerControl';
-import { ReadingDisplaySettingsMenu, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
+import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
 import { READING_PAGE_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
 
 interface RevisionCenterViewProps {
@@ -80,6 +82,7 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
     resetPreferences: resetDisplayPreferences,
   } = useReadingDisplayPreferences('revision');
   const [activeTab, setActiveTab] = useState<RevisionTab>('daily_queue');
+  const [showDisplaySettings, setShowDisplaySettings] = useState(false);
   const [portions, setPortions] = useState<PortionStatusRecord[]>(() => RetentionService.getPortions());
   const [weakVerses, setWeakVerses] = useState<WeakVerseItem[]>(() => {
     try { return RetentionService.getWeakVerses(); } catch { return []; }
@@ -737,17 +740,14 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
     <div
       className={`space-y-6 ${READING_PAGE_WIDTH_CLASSES[displayPreferences.pageWidth]} mx-auto transition-all`}
     >
-      {/* 1. Header Banner */}
-      <div className="wird-card rounded-3xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-[var(--wird-text)] flex items-center gap-2">
-              <Repeat className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              مركز المراجعة ومنظومة قياس جودة الرسوخ
+      {/* 1. Compact Header Toolbar */}
+      <div data-testid="revision-top-toolbar" className="wird-card rounded-3xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-[var(--wird-text)] flex items-center gap-2">
+              <Repeat className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <span>مركز المراجعة ومنظومة قياس جودة الرسوخ</span>
             </h2>
-            <p className="text-xs text-[var(--wird-muted)] mt-1">
-              خوارزمية التكرار المتباعد التكيفية لمتابعة محفوظك القرآني وتثبيت المتشابهات والمتفلتات
-            </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -755,7 +755,7 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
               ref={addWeakVerseTriggerRef}
               type="button"
               onClick={() => setIsAddWeakVerseModalOpen(true)}
-              className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-accent-soft)] text-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] rounded-xl text-xs font-bold border border-[var(--wird-border-gold)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+              className="flex min-h-11 items-center gap-1.5 px-3 py-2 bg-[var(--wird-accent-soft)] text-[var(--wird-accent)] rounded-xl text-xs font-bold border border-[var(--wird-border-gold)] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
             >
               <AlertTriangle className="w-3.5 h-3.5" />
               <span>تسجيل آية ملتبسة</span>
@@ -765,10 +765,25 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
               ref={addPortionTriggerRef}
               type="button"
               onClick={() => setIsAddPortionModalOpen(true)}
-              className="flex min-h-11 items-center gap-1.5 px-4 py-2 bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] rounded-xl text-xs font-bold transition-all shadow-xs border border-[var(--wird-border-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+              className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] rounded-xl text-xs font-bold transition-all shadow-xs border border-[var(--wird-border-gold)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
             >
               <Plus className="w-4 h-4 text-[var(--wird-accent)]" />
-              <span>إضافة مقطع متابعة جديد</span>
+              <span>إضافة مقطع جديد</span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={showDisplaySettings}
+              onClick={() => setShowDisplaySettings(prev => !prev)}
+              className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                showDisplaySettings
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>إعدادات العرض</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDisplaySettings ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
@@ -792,20 +807,25 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
           </div>
         )}
 
-        <ReadingDisplaySettingsMenu
-          viewLabel="مركز المراجعة"
-          preferences={displayPreferences}
-          onUpdate={updateDisplayPreferences}
-          onReset={resetDisplayPreferences}
-          fontLabel="حجم خط الآيات"
-        />
+        {showDisplaySettings && (
+          <div className="border-t border-[var(--wird-border)] pt-3">
+            <DisplaySettingsPanelContent
+              embedded
+              viewLabel="مركز المراجعة"
+              preferences={displayPreferences}
+              onUpdate={updateDisplayPreferences}
+              onReset={resetDisplayPreferences}
+              fontLabel="حجم خط الآيات"
+            />
+          </div>
+        )}
 
         {/* Navigation Tabs (5 Views) with smooth horizontal scroll */}
         <HorizontalScrollRail
           ariaLabel="أقسام مركز المراجعة"
           activeKey={activeTab}
-          className="border-t border-[var(--wird-border)] pt-3"
-          contentClassName="gap-2"
+          className="border-t border-[var(--wird-border)] pt-2.5"
+          contentClassName="gap-1.5"
         >
           <button
             type="button"

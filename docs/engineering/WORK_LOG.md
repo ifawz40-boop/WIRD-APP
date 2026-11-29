@@ -1290,4 +1290,22 @@ Reviewed full PR #371 codec source and tests. Confirmed canonical JSON validatio
 - `npm run test:firestore-rules`: **BLOCKED** locally (`java` absent).
 - Protected files (`completeQuranData.json`, `src/data/sources/`, `firestore.rules`, `bun.lock`, Vercel env vars/flags): **UNTOUCHED**.
 
+---
 
+## 2026-11-29 (AI Studio Workspace) — App-Wide Compact Deduplicated Toolbars & Collapsible Settings Across All Remaining Views
+
+### Owner Request Implemented
+Extended the Mushaf compact top-toolbar and collapsible dropdown settings architecture across all remaining WIRD views to eliminate duplicate controls, standalone stacked settings panels, and visual crowding:
+- Shared primitive & pure state helpers: `src/components/shared/DisplaySettingsMenu.tsx` (`DisplaySettingsPanelContent`), `src/services/toolbarMenuState.ts`, `src/tests/toolbarMenuState.test.ts`.
+- Reading & worship views: `src/components/library/QuranLibraryView.tsx`, `src/components/ruqyah/RuqyahView.tsx`, `src/components/adhkar/AdhkarView.tsx`.
+- Memorization, revision, analytics & plans: `src/components/tests/MemorizationTestsView.tsx`, `src/components/revision/RevisionCenterView.tsx`, `src/components/progress/ProgressAnalyticsView.tsx`, `src/components/plans/MemorizationPlansView.tsx`.
+- Knowledge, video series & advisor: `src/components/seerah/SeerahBookLanding.tsx`, `src/components/seerah/SeerahChapterReader.tsx`, `src/components/series/VideoSeriesView.tsx`, `src/components/assistant/QuranAdvisorView.tsx`.
+- Visual polish pass after screenshot inspection: widened `MemorizationTestsView` to `READING_PAGE_WIDTH_CLASSES` so all 5 test-mode tabs and Row-1 controls fit cleanly on desktop without clipping; preserved full Quran-only audio disclosure inside `RuqyahView` settings dropdown and compact segmented zoom control in `ProgressAnalyticsView`.
+
+### Verification Executed (2026-11-29, AI Studio Workspace)
+- `npm test` (`76` suites incl. `ruqyahViewAudioLock.test.ts` and `mobileErgonomics.test.ts`): **PASS** (`861 PASSED | 0 FAILED`).
+- `npx --yes tsx --test src/tests/toolbarMenuState.test.ts`: **PASS** (`3/3`).
+- Live headless Chromium Playwright CLI verification on `http://localhost:3000`: **PASS** across Desktop (`1440×900`) and Mobile (`390×844`) for all 10 views (`0` horizontal overflow, `0` console/page errors, visual screenshots inspected).
+- `compile_applet` & `lint_applet`: verified together in final build check.
+- `npm run test:firestore-rules`: **BLOCKED** locally (`java` absent).
+- Protected files (`completeQuranData.json`, `src/data/sources/`, `firestore.rules`, `bun.lock`, Vercel env vars/flags): **UNTOUCHED**.

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Sparkles,
+  Target,
   Trash2,
   Play,
   Layers,
@@ -110,20 +110,25 @@ export const MemorizationPlansView: React.FC<MemorizationPlansViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Segmented Control */}
-      <div role="group" aria-label="طرق إدارة خطط الحفظ" className="wird-card p-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-bold">
+      {/* Compact Top Segmented Control */}
+      <div
+        data-testid="plans-top-toolbar"
+        role="group"
+        aria-label="طرق إدارة خطط الحفظ"
+        className="wird-card p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs font-bold"
+      >
         <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={() => setActiveTab('engine')}
             aria-pressed={activeTab === 'engine'}
-            className={`flex w-full min-h-11 items-center justify-center gap-2 px-4 py-2 rounded-[var(--wird-radius-control)] text-center whitespace-nowrap transition-all sm:w-auto ${
+            className={`flex w-full min-h-11 items-center justify-center gap-2 px-4 py-2 rounded-xl text-center whitespace-nowrap transition-all sm:w-auto ${
               activeTab === 'engine'
                 ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border border-[var(--wird-accent)] shadow-xs'
                 : 'text-[var(--wird-muted)] hover:bg-[var(--wird-surface-muted)] hover:text-[var(--wird-text)]'
             }`}
           >
-            <Sparkles className={`w-4 h-4 ${activeTab === 'engine' ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-accent)]'}`} />
+            <Target className="w-4 h-4 text-[var(--wird-accent)]" />
             <span>الخطط الذكية المخصصة</span>
           </button>
 

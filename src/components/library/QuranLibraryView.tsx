@@ -8,6 +8,7 @@ import {
   BookMarked,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Filter,
   CheckCircle2,
   Bookmark,
@@ -80,8 +81,9 @@ import { QuranBasmala } from '../shared/QuranBasmala';
 import { QuranTypographyLab } from './QuranTypographyLab';
 import { WirdIslamicPattern } from '../brand/WirdPattern';
 import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
-import { ReadingDisplaySettingsMenu, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
+import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
 import { READING_PAGE_WIDTH_CLASSES, formatAyahRangeOptionLabel } from '../../services/readingDisplayPreferences';
+import { toggleExclusiveToolbarMenu } from '../../services/toolbarMenuState';
 
 interface QuranLibraryViewProps {
   onStartSession: (surahNumber: number, startAyah?: number, endAyah?: number) => void;
@@ -141,6 +143,8 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
   const [showMushafReader, setShowMushafReader] = useState(false);
   const [studyLayout, setStudyLayout] = useState<StudyLayout>('ayah-cards');
   const [showTypographyLab, setShowTypographyLab] = useState(false);
+  const [activeLibraryMenu, setActiveLibraryMenu] = useState<'audio' | 'display' | null>(null);
+  const [showStudySegmentMenu, setShowStudySegmentMenu] = useState(false);
   const [lastReadingPosition, setLastReadingPosition] = useState<QuranReadingPosition | null>(readLastReadingPosition);
   const [resumeTarget, setResumeTarget] = useState<QuranReadingPosition | null>(null);
   const [mushafInitialPage, setMushafInitialPage] = useState<number | undefined>(undefined);
@@ -830,92 +834,146 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
         onContinue={page => handleOpenMushafPage(page)}
       />
 
-      {/* 2. Top Segmented Navigation Tabs + Direct Reciter Rail + Speed */}
-      <div className="space-y-3 border-b border-[var(--wird-border)] pb-3">
-        <HorizontalScrollRail ariaLabel="أقسام تصفح القرآن" activeKey={activeTab}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('surahs')}
-            aria-pressed={activeTab === 'surahs'}
-            className={`min-h-11 shrink-0 snap-start px-4 py-2 rounded-[var(--wird-radius-control)] text-xs font-bold border transition-all ${
-              activeTab === 'surahs'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-            }`}
+      {/* 2. Unified Compact Library Toolbar (Tabs + Inline Filter + Audio & Display Dropdowns) */}
+      <div
+        data-testid="library-top-toolbar"
+        className="wird-card rounded-2xl px-3 py-2.5 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {/* Primary Section Tabs */}
+          <div
+            role="group"
+            aria-label="أقسام تصفح القرآن"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
           >
-            السور ({filteredSurahs.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('juz')}
-            aria-pressed={activeTab === 'juz'}
-            className={`min-h-11 shrink-0 snap-start px-4 py-2 rounded-[var(--wird-radius-control)] text-xs font-bold border transition-all ${
-              activeTab === 'juz'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            الأجزاء (30 جزء)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('study')}
-            aria-pressed={activeTab === 'study'}
-            className={`min-h-11 shrink-0 snap-start px-4 py-2 rounded-[var(--wird-radius-control)] text-xs font-bold border transition-all flex items-center gap-1.5 ${
-              activeTab === 'study'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span className="whitespace-nowrap">تلاوة ودراسة: سورة {selectedSurah.name}</span>
-          </button>
-        </HorizontalScrollRail>
-
-        {/* Global Controls: Direct Reciter Buttons + Audio Speed */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1.5 font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
-              <Volume2 className="w-4 h-4" />
-              <span>القارئ:</span>
-            </span>
-            <HorizontalScrollRail ariaLabel="اختيار القارئ" activeKey={activeReciter}>
-              {RECITERS.map(r => {
-                const isReciterActive = activeReciter === r.id;
-                const shortName = r.name.replace('الشيخ ', '').replace(' (مرتل)', '');
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    aria-pressed={isReciterActive}
-                    onClick={() => {
-                      handleStopAudio();
-                      savePreferredReciter(r.id);
-                      setActiveReciter(r.id);
-                    }}
-                    className={`min-h-10 shrink-0 snap-start px-3 py-1.5 rounded-[var(--wird-radius-control)] border text-xs font-bold transition-all whitespace-nowrap ${
-                      isReciterActive
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                        : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-                    }`}
-                  >
-                    {shortName}
-                  </button>
-                );
-              })}
-            </HorizontalScrollRail>
+            <button
+              type="button"
+              onClick={() => setActiveTab('surahs')}
+              aria-pressed={activeTab === 'surahs'}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                activeTab === 'surahs'
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
+                  : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+              }`}
+            >
+              السور ({filteredSurahs.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('juz')}
+              aria-pressed={activeTab === 'juz'}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                activeTab === 'juz'
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
+                  : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+              }`}
+            >
+              الأجزاء (30)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('study')}
+              aria-pressed={activeTab === 'study'}
+              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'study'
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
+                  : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-[140px] sm:max-w-[200px]">سورة {selectedSurah.name}</span>
+            </button>
           </div>
 
-          <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
+          {/* Right Controls: Revelation Select (Surahs) + Audio Dropdown + Display Dropdown */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeTab === 'surahs' && (
+              <select
+                aria-label="تصنيف النزول"
+                value={revelationFilter}
+                onChange={(e) => setRevelationFilter(e.target.value as 'all' | 'مكية' | 'مدنية')}
+                className="min-h-10 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+              >
+                <option value="all">جميع السور (114)</option>
+                <option value="مكية">السور المكية</option>
+                <option value="مدنية">السور المدنية</option>
+              </select>
+            )}
+
+            <button
+              type="button"
+              aria-expanded={activeLibraryMenu === 'audio'}
+              onClick={() => setActiveLibraryMenu(prev => toggleExclusiveToolbarMenu(prev, 'audio'))}
+              className={`min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeLibraryMenu === 'audio'
+                  ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                  : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span className="hidden sm:inline max-w-[120px] truncate">{activeReciterName.replace('الشيخ ', '').replace(' (مرتل)', '')}</span>
+              <span className="sm:hidden">التلاوة</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${activeLibraryMenu === 'audio' ? 'rotate-180' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={activeLibraryMenu === 'display'}
+              onClick={() => setActiveLibraryMenu(prev => toggleExclusiveToolbarMenu(prev, 'display'))}
+              className={`min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                activeLibraryMenu === 'display'
+                  ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                  : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span>إعدادات العرض</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${activeLibraryMenu === 'display' ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
         </div>
 
-        <ReadingDisplaySettingsMenu
-          viewLabel="القرآن والتلاوة"
-          preferences={displayPreferences}
-          onUpdate={updateDisplayPreferences}
-          onReset={resetDisplayPreferences}
-          fontLabel="حجم خط الآيات"
-        />
+        {/* Dropdown Panel 1: Reciter & Speed */}
+        {activeLibraryMenu === 'audio' && (
+          <div
+            role="region"
+            aria-label="إعدادات القارئ وسرعة التلاوة"
+            className="pt-2.5 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <label className="inline-flex items-center gap-2 text-[var(--wird-muted)]">
+              <span className="font-bold whitespace-nowrap">القارئ المفضل:</span>
+              <select
+                aria-label="اختيار القارئ"
+                value={activeReciter}
+                onChange={(e) => {
+                  const next = e.target.value as ReciterId;
+                  handleStopAudio();
+                  savePreferredReciter(next);
+                  setActiveReciter(next);
+                }}
+                className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 text-xs font-bold text-[var(--wird-text)]"
+              >
+                {RECITERS.map(r => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </select>
+            </label>
+
+            <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
+          </div>
+        )}
+
+        {/* Dropdown Panel 2: Unified Display Settings */}
+        {activeLibraryMenu === 'display' && (
+          <DisplaySettingsPanelContent
+            viewLabel="القرآن والتلاوة"
+            preferences={displayPreferences}
+            onUpdate={updateDisplayPreferences}
+            onReset={resetDisplayPreferences}
+            fontLabel="حجم خط الآيات"
+            embedded
+          />
+        )}
       </div>
 
       {/* Scaled Reading Stage (settings menu & fixed audio bar stay crisp at 100%) */}
@@ -923,33 +981,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
 
       {/* 3. TAB 1: SURAHS DIRECTORY GRID */}
       {activeTab === 'surahs' && (
-        <div className="space-y-5">
-          {/* Revelation Filters */}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-[var(--wird-muted)] font-semibold">تصنيف النزول:</span>
-              <div className="inline-flex p-1 bg-[var(--wird-surface-muted)] rounded-[var(--wird-radius-control)] border border-[var(--wird-border)]">
-                {(['all', 'مكية', 'مدنية'] as const).map(filter => (
-                  <button
-                    key={filter}
-                    type="button"
-                    onClick={() => setRevelationFilter(filter)}
-                    className={`min-h-9 px-3.5 py-1 rounded-lg font-bold transition-colors ${
-                      revelationFilter === filter
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
-                        : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                    }`}
-                  >
-                    {filter === 'all' ? 'الكل' : filter}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="text-[var(--wird-muted)] text-xs tabular-nums font-medium">
-              عرض {filteredSurahs.length} من أصل 114 سورة
-            </div>
-          </div>
+        <div className="space-y-4">
 
           {/* 3-Column Responsive Surahs Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1228,111 +1260,127 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
 
           {!isLoadingSurah && !surahLoadError && currentAyahs.length > 0 && (
             <div className="space-y-4">
-              <div className="wird-card space-y-3 rounded-2xl p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm font-bold text-[var(--wird-text)]">طريقة عرض الآيات</p>
+              <div className="wird-card rounded-2xl px-3.5 py-2.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
-                  <div role="group" aria-label="طريقة عرض آيات السورة" className="inline-flex rounded-xl bg-[var(--wird-surface-muted)] p-1 dark:bg-[var(--wird-surface-muted)]">
-                    <button type="button" aria-pressed={studyLayout === 'ayah-cards'} onClick={() => setStudyLayout('ayah-cards')} className={`min-h-11 rounded-lg px-3 text-sm font-bold transition-colors ${studyLayout === 'ayah-cards' ? 'bg-[var(--wird-primary)] text-white shadow-xs' : 'text-[var(--wird-muted)]'}`}>
-                      آية آية
-                    </button>
-                    <button type="button" aria-pressed={studyLayout === 'continuous'} onClick={() => setStudyLayout('continuous')} className={`min-h-11 rounded-lg px-3 text-sm font-bold transition-colors ${studyLayout === 'continuous' ? 'bg-[var(--wird-primary)] text-white shadow-xs' : 'text-[var(--wird-muted)]'}`}>
-                      قراءة متصلة
-                    </button>
-                  </div>
-                  <button type="button" aria-expanded={showTypographyLab} onClick={() => setShowTypographyLab(value => !value)} className="min-h-11 rounded-xl border border-[var(--wird-border)] px-3 text-sm font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-surface-muted)] transition-colors">
-                    {showTypographyLab ? 'إخفاء مختبر الخطوط' : 'مختبر الخطوط'}
-                  </button>
-                  </div>
-                </div>
-
-                {/* Study Segment Audio Range + Dual Loop Repetition */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--wird-border)] text-xs">
-                  <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-bg)]/70 dark:bg-[var(--wird-surface-muted)] px-2.5 py-1" dir="rtl">
-                    <span className="font-bold text-[var(--wird-text)]">المقطع الصوتي</span>
-                    <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-                      <span className="font-bold">من</span>
-                      <select
-                        aria-label="بداية المقطع الصوتي في الدراسة"
-                        value={segmentStartIndex}
-                        onChange={event => {
-                          const next = Number(event.target.value);
-                          setSegmentStartIndex(next);
-                          if (segmentEndIndex < next) setSegmentEndIndex(next);
-                        }}
-                        className="min-h-11 min-w-24 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2.5 text-xs font-semibold"
-                      >
-                        {currentAyahs.map((ayah, index) => (
-                          <option key={ayah.number} value={index}>{formatAyahRangeOptionLabel(ayah.numberInSurah)}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-                      <span className="font-bold">إلى</span>
-                      <select
-                        aria-label="نهاية المقطع الصوتي في الدراسة"
-                        value={segmentEndIndex}
-                        onChange={event => setSegmentEndIndex(Number(event.target.value))}
-                        className="min-h-11 min-w-24 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2.5 text-xs font-semibold"
-                      >
-                        {currentAyahs.slice(segmentStartIndex).map((ayah, offset) => (
-                          <option key={ayah.number} value={segmentStartIndex + offset}>{formatAyahRangeOptionLabel(ayah.numberInSurah)}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {currentAyahs[segmentStartIndex] && currentAyahs[segmentEndIndex] && (
-                      <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                        من آية {currentAyahs[segmentStartIndex].numberInSurah} إلى آية {currentAyahs[segmentEndIndex].numberInSurah}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-                      <span className="font-semibold">تكرار كل آية</span>
-                      <select
-                        aria-label="عدد مرات تكرار الآية في الدراسة"
-                        value={normalizeAyahSegmentRepeatCount(repeatTarget)}
-                        onChange={event => handleRepeatTargetChange(Number(event.target.value) as AudioRepeatCount)}
-                        className="min-h-11 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2.5 text-xs font-semibold"
-                      >
-                        <option value={1}>مرة واحدة</option>
-                        <option value={2}>مرتان</option>
-                        <option value={3}>3 مرات</option>
-                        <option value={5}>5 مرات</option>
-                        <option value={10}>10 مرات</option>
-                      </select>
-                    </label>
-
-                    <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
-                      <span className="font-semibold">تكرار المقطع</span>
-                      <select
-                        aria-label="عدد مرات تكرار المقطع في الدراسة"
-                        value={segmentRepeatCount}
-                        onChange={event => handleSegmentRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
-                        className="min-h-11 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2.5 text-xs font-semibold"
-                      >
-                        <option value={1}>مرة واحدة</option>
-                        <option value={2}>مرتان</option>
-                        <option value={3}>3 مرات</option>
-                        <option value={5}>5 مرات</option>
-                        <option value={10}>10 مرات</option>
-                        <option value={-1}>مستمر</option>
-                      </select>
-                    </label>
+                    <div role="group" aria-label="طريقة عرض آيات السورة" className="inline-flex rounded-xl bg-[var(--wird-surface-muted)] p-1 border border-[var(--wird-border)]">
+                      <button type="button" aria-pressed={studyLayout === 'ayah-cards'} onClick={() => setStudyLayout('ayah-cards')} className={`min-h-9 rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap ${studyLayout === 'ayah-cards' ? 'bg-[var(--wird-primary)] text-white shadow-xs' : 'text-[var(--wird-muted)]'}`}>
+                        آية آية
+                      </button>
+                      <button type="button" aria-pressed={studyLayout === 'continuous'} onClick={() => setStudyLayout('continuous')} className={`min-h-9 rounded-lg px-3 text-xs font-bold transition-colors whitespace-nowrap ${studyLayout === 'continuous' ? 'bg-[var(--wird-primary)] text-white shadow-xs' : 'text-[var(--wird-muted)]'}`}>
+                        قراءة متصلة
+                      </button>
+                    </div>
 
                     <button
                       type="button"
                       onClick={handleToggleStudySegmentAudio}
-                      className={`min-h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition-colors ${
-                        isSegmentPlaying ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]' : 'bg-[var(--wird-primary)] text-white hover:bg-[#143D36]'
+                      className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                        isSegmentPlaying ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]' : 'bg-[var(--wird-primary)] text-white hover:bg-[var(--wird-primary-hover)]'
                       }`}
                     >
                       {isSegmentPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      <span>{isSegmentPlaying ? 'إيقاف مؤقت للمقطع' : isSegmentPaused ? 'استئناف المقطع' : 'تشغيل المقطع المحدد'}</span>
+                      <span>{isSegmentPlaying ? 'إيقاف مؤقت' : isSegmentPaused ? 'استئناف المقطع' : 'تشغيل المقطع المحدد'}</span>
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    aria-expanded={showStudySegmentMenu}
+                    onClick={() => setShowStudySegmentMenu(prev => !prev)}
+                    className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                      showStudySegmentMenu
+                        ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                        : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>تخصيص المقطع والتكرار</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showStudySegmentMenu ? 'rotate-180' : ''}`} />
+                  </button>
                 </div>
+
+                {showStudySegmentMenu && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--wird-border)] text-xs">
+                    <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-bg)]/70 dark:bg-[var(--wird-surface-muted)] px-2.5 py-1" dir="rtl">
+                      <span className="font-bold text-[var(--wird-text)]">المقطع الصوتي</span>
+                      <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                        <span className="font-bold">من</span>
+                        <select
+                          aria-label="بداية المقطع الصوتي في الدراسة"
+                          value={segmentStartIndex}
+                          onChange={event => {
+                            const next = Number(event.target.value);
+                            setSegmentStartIndex(next);
+                            if (segmentEndIndex < next) setSegmentEndIndex(next);
+                          }}
+                          className="min-h-9 min-w-24 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                        >
+                          {currentAyahs.map((ayah, index) => (
+                            <option key={ayah.number} value={index}>{formatAyahRangeOptionLabel(ayah.numberInSurah)}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                        <span className="font-bold">إلى</span>
+                        <select
+                          aria-label="نهاية المقطع الصوتي في الدراسة"
+                          value={segmentEndIndex}
+                          onChange={event => setSegmentEndIndex(Number(event.target.value))}
+                          className="min-h-9 min-w-24 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                        >
+                          {currentAyahs.slice(segmentStartIndex).map((ayah, offset) => (
+                            <option key={ayah.number} value={segmentStartIndex + offset}>{formatAyahRangeOptionLabel(ayah.numberInSurah)}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                        <span className="font-semibold">تكرار الآية</span>
+                        <select
+                          aria-label="عدد مرات تكرار الآية في الدراسة"
+                          value={normalizeAyahSegmentRepeatCount(repeatTarget)}
+                          onChange={event => handleRepeatTargetChange(Number(event.target.value) as AudioRepeatCount)}
+                          className="min-h-9 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                        >
+                          <option value={1}>مرة</option>
+                          <option value={2}>2</option>
+                          <option value={3}>3</option>
+                          <option value={5}>5</option>
+                          <option value={10}>10</option>
+                        </select>
+                      </label>
+
+                      <label className="inline-flex items-center gap-1.5 text-[var(--wird-muted)]">
+                        <span className="font-semibold">تكرار المقطع</span>
+                        <select
+                          aria-label="عدد مرات تكرار المقطع في الدراسة"
+                          value={segmentRepeatCount}
+                          onChange={event => handleSegmentRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
+                          className="min-h-9 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] px-2 text-xs font-semibold"
+                        >
+                          <option value={1}>مرة</option>
+                          <option value={2}>2</option>
+                          <option value={3}>3</option>
+                          <option value={5}>5</option>
+                          <option value={10}>10</option>
+                          <option value={-1}>مستمر</option>
+                        </select>
+                      </label>
+
+                      <button
+                        type="button"
+                        aria-expanded={showTypographyLab}
+                        onClick={() => setShowTypographyLab(value => !value)}
+                        className="min-h-9 rounded-lg border border-[var(--wird-border)] px-2.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-surface-muted)] transition-colors whitespace-nowrap"
+                      >
+                        {showTypographyLab ? 'إخفاء مختبر الخطوط' : 'مختبر الخطوط'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {segmentStatus && (
                   <p aria-live="polite" className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">

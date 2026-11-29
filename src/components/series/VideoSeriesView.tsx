@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   ChevronRight,
   ChevronLeft,
@@ -46,7 +45,6 @@ import {
   type LessonWatchStatus,
   type VideoSeriesStoreV1,
 } from '../../services/videoSeriesService';
-import { WirdIslamicPattern } from '../brand/WirdPattern';
 import {
   WirdButton,
   WirdCard,
@@ -321,174 +319,93 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
   const isFeatured = store.featuredSeriesId === activeSeries.id;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* 1. Editorial Hero Header */}
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* 1. Compact Unified Video Series Top Toolbar */}
       <section
+        data-testid="series-top-toolbar"
         aria-labelledby="series-hero-title"
-        className="wird-hero-surface relative rounded-[var(--wird-radius-card)] p-5 sm:p-6 overflow-hidden"
+        className="wird-card p-4 sm:p-5 space-y-3"
       >
-        <WirdIslamicPattern opacity={0.055} variant="gold" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-3xl text-right">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#F6F1E6]/90">
-              <span>مكتبة السلاسل المرئية والدروس العلمية</span>
-              <span aria-hidden="true" className="opacity-50">·</span>
-              <span className="tabular-nums">{allSeries.length} {allSeries.length === 1 ? 'سلسلة متاحة' : 'سلاسل متاحة'}</span>
-              <span aria-hidden="true" className="opacity-50">·</span>
-              <span className="tabular-nums">إنجاز السلسلة الحالية: {activeSummary.completedCount} / {activeSummary.totalCount}</span>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <h2
               id="series-hero-title"
-              className="text-xl sm:text-2xl font-extrabold text-[#F9F6EE] leading-snug wird-headline-balance"
+              className="text-lg sm:text-xl font-extrabold text-[var(--wird-text)] flex items-center gap-2 truncate"
             >
-              {activeSeries.title}
+              <Tv className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <span className="truncate">{activeSeries.title}</span>
             </h2>
-            {activeSeries.sourceType !== 'custom' && activeSeries.description && (
-              <p className="text-xs sm:text-sm text-[#F6F1E6]/88 leading-relaxed">
-                {activeSeries.description}
-              </p>
-            )}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--wird-muted)]">
+              <span>{activeSeries.speaker}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{activeSeries.videos.length} دروس</span>
+              <span aria-hidden="true">·</span>
+              <span>{formatTotalSeriesDurationAr(activeSeries.videos)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">
+                {activeSummary.completedCount}/{activeSummary.totalCount} ({activeSummary.percent}%)
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {!isFeatured && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              aria-label="اختيار السلسلة المرئية"
+              value={activeSeries.id}
+              onChange={(e) => {
+                const chosen = allSeries.find((s) => s.id === e.target.value);
+                if (chosen) handleSelectSeries(chosen);
+              }}
+              className="min-h-11 max-w-[260px] px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+            >
+              {allSeries.map((series) => {
+                const summary = getSeriesProgressSummary(series, store);
+                return (
+                  <option key={series.id} value={series.id}>
+                    {series.title} ({summary.completedCount}/{summary.totalCount})
+                  </option>
+                );
+              })}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => handleSetAsFeatured(activeSeries.id)}
+              disabled={isFeatured}
+              className={`min-h-11 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                isFeatured
+                  ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)] cursor-default'
+                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${isFeatured ? 'text-[var(--wird-accent)] fill-current' : 'text-[var(--wird-muted)]'}`} />
+              <span>{isFeatured ? 'معروضة بالرئيسية' : 'تعيين للرئيسية'}</span>
+            </button>
+
+            {activeSeries.sourceType === 'custom' && (
               <button
                 type="button"
-                onClick={() => handleSetAsFeatured(activeSeries.id)}
-                className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-[var(--wird-radius-control)] bg-white/12 hover:bg-white/20 border border-white/20 text-[#F9F6EE] text-xs font-bold transition-colors whitespace-nowrap"
+                onClick={() => handleRemoveSeries(activeSeries)}
+                aria-label={`حذف سلسلة ${activeSeries.title}`}
+                className="min-h-11 min-w-11 px-2.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-rose-600 hover:border-rose-300 flex items-center justify-center transition-colors"
+                title="حذف السلسلة"
               >
-                <Star className="w-4 h-4 text-[#E6B85C]" />
-                <span>اعتماد للاقتراح اليومي</span>
+                <Trash2 className="w-4 h-4" />
               </button>
             )}
+
             <button
               type="button"
               onClick={() => {
                 setFetchError(null);
                 setIsAddSheetOpen(true);
               }}
-              className="wird-btn-accent min-h-11 inline-flex items-center gap-2 px-4 py-2 text-xs font-bold whitespace-nowrap"
+              className="wird-btn-primary min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>إضافة سلسلة جديدة</span>
+              <span>إضافة سلسلة</span>
             </button>
           </div>
-        </div>
-      </section>
-
-      {/* 2. Multi-Series Switcher Strip (Extensible Catalog) */}
-      <section aria-label="السلاسل المتاحة" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[var(--wird-text)]">
-            السلاسل المسجلة ({allSeries.length})
-          </h3>
-          <span className="text-xs text-[var(--wird-muted)]">
-            اختر أي سلسلة للمتابعة أو أضف قوائم تشغيل يوتيوب جديدة لبناء مكتبتك
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {allSeries.map((series) => {
-            const summary = getSeriesProgressSummary(series, store);
-            const selected = series.id === activeSeries.id;
-            const featured = store.featuredSeriesId === series.id;
-
-            return (
-              <div
-                key={series.id}
-                className={`rounded-[var(--wird-radius-card)] border p-4 transition-colors flex flex-col justify-between gap-3 ${
-                  selected
-                    ? 'bg-[var(--wird-surface)] border-[var(--wird-accent)] shadow-[var(--wird-shadow)]'
-                    : 'bg-[var(--wird-surface)]/80 border-[var(--wird-border)] hover:border-[var(--wird-border-strong)]'
-                }`}
-              >
-                <div className="space-y-1.5 text-right">
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectSeries(series)}
-                      className="text-right font-bold text-sm text-[var(--wird-text)] hover:text-[var(--wird-primary)] dark:hover:text-[var(--wird-accent)] transition-colors line-clamp-1 wird-focus-ring rounded"
-                    >
-                      {series.title}
-                    </button>
-                    {series.sourceType === 'custom' && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSeries(series)}
-                        aria-label={`حذف سلسلة ${series.title}`}
-                        className="p-1.5 text-[var(--wird-muted)] hover:text-rose-600 rounded-lg transition-colors shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <WirdMetadataRow
-                    items={[
-                      series.speaker,
-                      `${series.videos.length} دروس`,
-                      formatTotalSeriesDurationAr(series.videos),
-                    ]}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] tabular-nums">
-                    <span className="text-[var(--wird-muted)]">
-                      {featured ? 'معروضة في اقتراح الرئيسية' : series.categoryLabelAr}
-                    </span>
-                    <span className="font-mono font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                      {summary.completedCount}/{summary.totalCount} ({summary.percent}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-[var(--wird-surface-muted)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)] transition-all"
-                      style={{ width: `${summary.percent}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <WirdButton
-                      variant={selected ? 'primary' : 'secondary'}
-                      size="sm"
-                      onClick={() => handleSelectSeries(series)}
-                    >
-                      {selected ? 'السلسلة المفتوحة' : 'عرض الدروس'}
-                    </WirdButton>
-                    {!featured && (
-                      <button
-                        type="button"
-                        onClick={() => handleSetAsFeatured(series.id)}
-                        className="text-[11px] font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-primary)] dark:hover:text-[var(--wird-accent)] transition-colors"
-                      >
-                        تعيين للرئيسية
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-
-          {/* Add New Series Card Slot */}
-          <button
-            type="button"
-            onClick={() => {
-              setFetchError(null);
-              setIsAddSheetOpen(true);
-            }}
-            className="min-h-36 rounded-[var(--wird-radius-card)] border border-dashed border-[var(--wird-border-strong)] hover:border-[var(--wird-accent)] bg-[var(--wird-surface-muted)]/50 hover:bg-[var(--wird-surface-muted)] p-4 flex flex-col items-center justify-center gap-2 text-center transition-colors wird-focus-ring"
-          >
-            <div className="w-10 h-10 rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] flex items-center justify-center">
-              <Plus className="w-5 h-5" />
-            </div>
-            <div className="text-xs font-bold text-[var(--wird-text)]">
-              أضف سلسلة جديدة من يوتيوب
-            </div>
-            <p className="text-[11px] text-[var(--wird-muted)] max-w-[220px]">
-              الصق رابط أي قائمة تشغيل عامة لتتبع دروسها يومياً
-            </p>
-          </button>
         </div>
       </section>
 
@@ -770,7 +687,7 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
             {/* Episodes List */}
             {filteredLessons.length === 0 ? (
               <WirdEmptyState
-                icon={Sparkles}
+                icon={Tv}
                 title="لا توجد دروس مطابقة للتصفية"
                 description="جرّب تغيير الفلتر أو مسح نص البحث لعرض جميع دروس السلسلة."
                 action={

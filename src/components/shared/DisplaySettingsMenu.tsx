@@ -111,6 +111,156 @@ export function useReadingDisplayPreferences(viewId: ReadingViewId) {
   return { preferences, updatePreferences, resetPreferences };
 }
 
+export interface DisplaySettingsPanelContentProps {
+  viewLabel: string;
+  preferences: ReadingDisplayPreferences;
+  onUpdate: (updates: Partial<ReadingDisplayPreferences>) => void;
+  onReset: () => void;
+  fontLabel?: string;
+  id?: string;
+  extraContent?: React.ReactNode;
+  embedded?: boolean;
+}
+
+/**
+ * Reusable inner display-settings panel for compact view toolbars.
+ * Renders font size, UI scale, spacing, page width, and reset controls inside
+ * any unified toolbar dropdown without adding an extra stacked card row.
+ */
+export const DisplaySettingsPanelContent: React.FC<DisplaySettingsPanelContentProps> = ({
+  viewLabel,
+  preferences,
+  onUpdate,
+  onReset,
+  fontLabel = 'حجم خط الآيات والنصوص',
+  id,
+  extraContent,
+  embedded = false,
+}) => {
+  const uiScaleId = useId();
+  const fontSizeId = useId();
+
+  return (
+    <section
+      id={id}
+      aria-label={`إعدادات عرض ${viewLabel}`}
+      dir="rtl"
+      className={
+        embedded
+          ? 'pt-3 border-t border-[var(--wird-border)] space-y-3'
+          : 'wird-card rounded-2xl p-4 border border-[var(--wird-border-gold)] space-y-4 shadow-xs'
+      }
+    >
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="flex items-center gap-3">
+          <label htmlFor={uiScaleId} className="text-xs font-bold text-[var(--wird-text)] whitespace-nowrap">
+            حجم الواجهة
+          </label>
+          <input
+            id={uiScaleId}
+            aria-label={`حجم واجهة ${viewLabel}`}
+            type="range"
+            min={85}
+            max={115}
+            step={5}
+            value={preferences.uiScale}
+            aria-valuetext={`${preferences.uiScale}%`}
+            onChange={e => onUpdate({ uiScale: Number(e.target.value) })}
+            className="min-h-10 w-full accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
+          />
+          <output htmlFor={uiScaleId} className="text-xs font-mono tabular-nums text-[var(--wird-muted)] min-w-11 text-center">
+            {preferences.uiScale}%
+          </output>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <label htmlFor={fontSizeId} className="text-xs font-bold text-[var(--wird-text)] whitespace-nowrap">
+            {fontLabel}
+          </label>
+          <input
+            id={fontSizeId}
+            aria-label={`${fontLabel} في ${viewLabel}`}
+            type="range"
+            min={18}
+            max={40}
+            step={2}
+            value={preferences.fontSize}
+            aria-valuetext={`${preferences.fontSize} بكسل`}
+            onChange={e => onUpdate({ fontSize: Number(e.target.value) })}
+            className="min-h-10 w-full accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
+          />
+          <output htmlFor={fontSizeId} className="text-xs font-mono tabular-nums text-[var(--wird-muted)] min-w-11 text-center">
+            {preferences.fontSize}px
+          </output>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--wird-border)]">
+        <div role="group" aria-label={`المسافات في ${viewLabel}`} className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-semibold text-[var(--wird-muted)] ml-1">المسافات:</span>
+          {([
+            { value: 'compact', label: 'متقاربة' },
+            { value: 'comfortable', label: 'مريحة' },
+            { value: 'relaxed', label: 'واسعة' },
+          ] as const).map(opt => (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={preferences.spacing === opt.value}
+              onClick={() => onUpdate({ spacing: opt.value as ReadingSpacing })}
+              className={`min-h-10 px-2.5 py-1 rounded-xl text-xs font-bold border transition-colors ${
+                preferences.spacing === opt.value
+                  ? 'bg-[var(--wird-primary)] text-white border-[var(--wird-border-gold)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div role="group" aria-label={`عرض مساحة ${viewLabel}`} className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-semibold text-[var(--wird-muted)] ml-1">عرض الصفحة:</span>
+          {([
+            { value: 'comfortable', label: 'مريح' },
+            { value: 'wide', label: 'واسع' },
+            { value: 'full', label: 'ملء العرض' },
+          ] as const).map(opt => (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={preferences.pageWidth === opt.value}
+              onClick={() => onUpdate({ pageWidth: opt.value as ReadingPageWidth })}
+              className={`min-h-10 px-2.5 py-1 rounded-xl text-xs font-bold border transition-colors ${
+                preferences.pageWidth === opt.value
+                  ? 'bg-[var(--wird-primary)] text-white border-[var(--wird-border-gold)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={onReset}
+          className="min-h-10 inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-gold)] transition-colors whitespace-nowrap"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>إعادة ضبط العرض</span>
+        </button>
+      </div>
+
+      {extraContent && (
+        <div className="pt-2.5 border-t border-[var(--wird-border)]">
+          {extraContent}
+        </div>
+      )}
+    </section>
+  );
+};
+
 interface ReadingDisplaySettingsBarProps {
   viewLabel: string;
   preferences: ReadingDisplayPreferences;
@@ -132,8 +282,6 @@ export const ReadingDisplaySettingsMenu: React.FC<ReadingDisplaySettingsBarProps
 }) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const panelId = useId();
-  const uiScaleId = useId();
-  const fontSizeId = useId();
 
   return (
     <div className="space-y-3" dir="rtl">
@@ -163,112 +311,14 @@ export const ReadingDisplaySettingsMenu: React.FC<ReadingDisplaySettingsBarProps
       </div>
 
       {isOpen && (
-        <section
+        <DisplaySettingsPanelContent
           id={panelId}
-          aria-label={`إعدادات عرض ${viewLabel}`}
-          className="wird-card rounded-2xl p-4 border border-[var(--wird-border-gold)] space-y-4 shadow-xs"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex items-center gap-3">
-              <label htmlFor={uiScaleId} className="text-xs font-bold text-[var(--wird-text)] whitespace-nowrap">
-                حجم الواجهة
-              </label>
-              <input
-                id={uiScaleId}
-                aria-label={`حجم واجهة ${viewLabel}`}
-                type="range"
-                min={85}
-                max={115}
-                step={5}
-                value={preferences.uiScale}
-                aria-valuetext={`${preferences.uiScale}%`}
-                onChange={e => onUpdate({ uiScale: Number(e.target.value) })}
-                className="min-h-11 w-full accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
-              />
-              <output htmlFor={uiScaleId} className="text-xs font-mono tabular-nums text-[var(--wird-muted)] min-w-11 text-center">
-                {preferences.uiScale}%
-              </output>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <label htmlFor={fontSizeId} className="text-xs font-bold text-[var(--wird-text)] whitespace-nowrap">
-                {fontLabel}
-              </label>
-              <input
-                id={fontSizeId}
-                aria-label={`${fontLabel} في ${viewLabel}`}
-                type="range"
-                min={18}
-                max={40}
-                step={2}
-                value={preferences.fontSize}
-                aria-valuetext={`${preferences.fontSize} بكسل`}
-                onChange={e => onUpdate({ fontSize: Number(e.target.value) })}
-                className="min-h-11 w-full accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
-              />
-              <output htmlFor={fontSizeId} className="text-xs font-mono tabular-nums text-[var(--wird-muted)] min-w-11 text-center">
-                {preferences.fontSize}px
-              </output>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--wird-border)]">
-            <div role="group" aria-label={`المسافات في ${viewLabel}`} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-semibold text-[var(--wird-muted)] ml-1">المسافات:</span>
-              {([
-                { value: 'compact', label: 'متقاربة' },
-                { value: 'comfortable', label: 'مريحة' },
-                { value: 'relaxed', label: 'واسعة' },
-              ] as const).map(opt => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={preferences.spacing === opt.value}
-                  onClick={() => onUpdate({ spacing: opt.value as ReadingSpacing })}
-                  className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                    preferences.spacing === opt.value
-                      ? 'bg-[var(--wird-primary)] text-white border-[var(--wird-border-gold)]'
-                      : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <div role="group" aria-label={`عرض مساحة ${viewLabel}`} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-semibold text-[var(--wird-muted)] ml-1">عرض الصفحة:</span>
-              {([
-                { value: 'comfortable', label: 'مريح' },
-                { value: 'wide', label: 'واسع' },
-                { value: 'full', label: 'ملء العرض' },
-              ] as const).map(opt => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={preferences.pageWidth === opt.value}
-                  onClick={() => onUpdate({ pageWidth: opt.value as ReadingPageWidth })}
-                  className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                    preferences.pageWidth === opt.value
-                      ? 'bg-[var(--wird-primary)] text-white border-[var(--wird-border-gold)]'
-                      : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={onReset}
-              className="min-h-11 inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-gold)] transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>إعادة ضبط العرض</span>
-            </button>
-          </div>
-        </section>
+          viewLabel={viewLabel}
+          preferences={preferences}
+          onUpdate={onUpdate}
+          onReset={onReset}
+          fontLabel={fontLabel}
+        />
       )}
     </div>
   );

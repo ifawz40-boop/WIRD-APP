@@ -2,12 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
-  ChevronLeft,
   Circle,
   Clock,
   Layers,
   Search,
-  Sparkles,
   Users,
   X
 } from 'lucide-react';
@@ -80,17 +78,17 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
   );
 
   return (
-    <div id="seerah-book-landing" className="max-w-5xl mx-auto space-y-8">
+    <div id="seerah-book-landing" className="max-w-5xl mx-auto space-y-6">
       {/* 1. Calm Digital Book Hero & Progress */}
       <section
         aria-labelledby="seerah-book-hero-title"
-        className="wird-hero-surface relative p-6 sm:p-8 md:p-10 overflow-hidden"
+        className="wird-hero-surface relative p-5 sm:p-6 md:p-7 overflow-hidden"
       >
         <WirdIslamicPattern opacity={0.05} variant="gold" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 wird-section-badge">
-              <Sparkles className="w-3.5 h-3.5" />
+              <BookOpen className="w-3.5 h-3.5" />
               <span>
                 كتاب السيرة النبوية الشريفة · {manifest.totalSections} قسماً · {manifest.totalChapters} فصلاً متصلاً
               </span>
@@ -98,7 +96,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
 
             <h1
               id="seerah-book-hero-title"
-              className="text-2xl sm:text-3xl md:text-4xl font-extrabold font-quran text-[#F5F1E8] leading-snug"
+              className="text-2xl sm:text-3xl font-extrabold font-quran text-[#F5F1E8] leading-snug"
             >
               {manifest.title}
             </h1>
@@ -108,7 +106,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 self-start lg:self-center">
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-center">
             {resumeChapter && (
               <button
                 type="button"
@@ -120,7 +118,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                       : undefined
                   )
                 }
-                className="wird-btn-accent min-h-12 px-5 py-3 text-xs sm:text-sm font-bold inline-flex items-center gap-2"
+                className="wird-btn-accent min-h-11 px-4 py-2.5 text-xs sm:text-sm font-bold inline-flex items-center gap-2"
               >
                 <BookOpen className="w-4 h-4" />
                 <span>
@@ -133,8 +131,8 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="relative z-10 mt-7 pt-5 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#F2EDE2]">
+        {/* Slim Progress Bar */}
+        <div className="relative z-10 mt-5 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#F2EDE2]">
           <div>
             تقدمك في قراءة السيرة:{' '}
             <strong className="font-mono">
@@ -147,7 +145,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={summary.percent}
-            className="w-full sm:w-64 h-2 rounded-full bg-white/15 overflow-hidden"
+            className="w-full sm:w-64 h-1.5 rounded-full bg-white/15 overflow-hidden"
           >
             <div
               className="h-full rounded-full bg-gradient-to-l from-[#F6D78B] to-[#C59B27] transition-all duration-300"
@@ -157,66 +155,59 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
         </div>
       </section>
 
-      {/* 2. Dedicated Character Directory Entry + Search & Era Filter */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* 2. Unified Compact Search, Era Filter & Character Directory Toolbar */}
+      <div
+        data-testid="seerah-top-toolbar"
+        className="wird-card p-3.5 sm:p-4 flex flex-wrap items-center gap-2.5"
+      >
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="ابحث في فصول وشخصيات السيرة النبوية"
+            value={searchQuery}
+            onFocus={onEnsureSearchIndex}
+            onChange={(e) => {
+              onEnsureSearchIndex();
+              setSearchQuery(e.target.value);
+            }}
+            placeholder="ابحث عن حدث، غزوة، فصل، أو شخصية..."
+            className="w-full min-h-11 pr-10 pl-8 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs sm:text-sm text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="مسح البحث"
+              onClick={() => setSearchQuery('')}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <select
+          aria-label="تصفية حسب العصر التاريخي"
+          value={selectedEraId}
+          onChange={(e) => setSelectedEraId(e.target.value)}
+          className="min-h-11 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+        >
+          <option value="all">جميع العصور ({manifest.totalEras})</option>
+          {manifest.eras.map((era) => (
+            <option key={era.id} value={era.id}>
+              {era.title}
+            </option>
+          ))}
+        </select>
+
         <button
           type="button"
           onClick={onOpenCharacterDirectory}
-          className="lg:col-span-5 wird-card p-5 text-right hover:border-[var(--wird-border-gold)] transition-all flex items-center justify-between gap-4"
+          className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
         >
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-sm font-extrabold font-quran text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-              <Users className="w-4 h-4" />
-              <span>دليل شخصيات السيرة ({manifest.totalCharacters} شخصية)</span>
-            </div>
-            <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
-              حكايات سردية متصلة للصحابة وأمهات المؤمنين وآل البيت مرتبطة بمواضعهم في السيرة.
-            </p>
-          </div>
-          <ChevronLeft className="w-5 h-5 text-[var(--wird-accent)] shrink-0" />
+          <Users className="w-4 h-4 shrink-0" />
+          <span>دليل الشخصيات ({manifest.totalCharacters})</span>
         </button>
-
-        <div className="lg:col-span-7 wird-card p-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              aria-label="ابحث في فصول وشخصيات السيرة النبوية"
-              value={searchQuery}
-              onFocus={onEnsureSearchIndex}
-              onChange={(e) => {
-                onEnsureSearchIndex();
-                setSearchQuery(e.target.value);
-              }}
-              placeholder="ابحث عن حدث، غزوة، فصل، أو شخصية..."
-              className="w-full min-h-11 pr-10 pl-8 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs sm:text-sm text-[var(--wird-text)]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="مسح البحث"
-                onClick={() => setSearchQuery('')}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <select
-            aria-label="تصفية حسب العصر التاريخي"
-            value={selectedEraId}
-            onChange={(e) => setSelectedEraId(e.target.value)}
-            className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)]"
-          >
-            <option value="all">جميع العصور ({manifest.totalEras} عصور)</option>
-            {manifest.eras.map((era) => (
-              <option key={era.id} value={era.id}>
-                {era.title}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       {/* Instant Search Results Panel */}

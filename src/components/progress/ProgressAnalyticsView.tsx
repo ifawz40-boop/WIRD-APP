@@ -1,22 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  BarChart3, 
-  BookOpen, 
-  Download, 
-  Upload, 
-  CheckCircle2, 
-  Flame, 
-  Trophy, 
-  Calendar,
+  BarChart3,
+  Download,
+  Upload,
   Layers,
-  Sparkles,
-  Filter,
-  Check,
   X,
   Play,
-  RotateCcw,
-  Eye,
-  Info
+  ChevronDown,
+  Settings2
 } from 'lucide-react';
 import { TOTAL_QURAN_VERSES, TOTAL_QURAN_PAGES, JUZ_NAMES, ALL_SURAHS } from '../../data/quranMeta';
 import { DailyLog, UserProfile, PortionMemorizationStatus, PortionStatusRecord } from '../../types/quran';
@@ -67,6 +58,7 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   const [pageGridZoom, setPageGridZoom] = useState<PageGridZoom>('normal');
   const [selectedJuz, setSelectedJuz] = useState<number>(30); // Default Juz Amma
   const [statusFilter, setStatusFilter] = useState<PortionMemorizationStatus | 'all'>('all');
+  const [showBackupMenu, setShowBackupMenu] = useState(false);
   const [isExportSuccess, setIsExportSuccess] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [portions, setPortions] = useState<PortionStatusRecord[]>(() => RetentionService.getPortions());
@@ -261,51 +253,70 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Header with Export/Import */}
-      <div className="wird-card rounded-[var(--wird-radius-card)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-[var(--wird-text)] flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            المصحف البصري التفاعلي وخريطة الحفظ
-          </h2>
-          <p className="text-xs text-[var(--wird-muted)] mt-1">
-            خريطة إلكترونية تفاعلية لـ 604 صفحة و 30 جزء بالترميز اللوني الدقيق للحالات الست
-          </p>
-        </div>
+      {/* 1. Compact Header with Collapsible Backup Dropdown */}
+      <div data-testid="progress-top-toolbar" className="wird-card rounded-[var(--wird-radius-card)] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-[var(--wird-text)] flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <span>المصحف البصري التفاعلي وخريطة الحفظ</span>
+            </h2>
+            <p className="text-xs text-[var(--wird-muted)] mt-0.5">
+              خريطة إلكترونية تفاعلية لـ 604 صفحة و 30 جزء بالترميز اللوني للحالات الست
+            </p>
+          </div>
 
-        {/* Backup export/import */}
-        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={handleExportBackup}
-            className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-primary)] hover:text-[var(--wird-primary-ink)] text-[var(--wird-text)] rounded-[var(--wird-radius-control)] text-xs font-bold border border-[var(--wird-border)] transition-colors"
+            aria-expanded={showBackupMenu}
+            onClick={() => setShowBackupMenu(prev => !prev)}
+            className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+              showBackupMenu
+                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+            }`}
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{isExportSuccess ? 'تم التصدير!' : 'تصدير نسخة احتياطية'}</span>
+            <span>{isExportSuccess ? 'تم التصدير!' : 'النسخ الاحتياطي'}</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showBackupMenu ? 'rotate-180' : ''}`} />
           </button>
+        </div>
 
-          <label className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-primary)] hover:text-[var(--wird-primary-ink)] text-[var(--wird-text)] rounded-[var(--wird-radius-control)] text-xs font-bold border border-[var(--wird-border)] transition-colors cursor-pointer">
-            <Upload className="w-3.5 h-3.5" />
-            <span>{isImporting ? 'جارٍ الاستيراد...' : 'استيراد بيانات'}</span>
-            <input 
-              type="file" 
-              accept=".json" 
-              onChange={handleImportBackup}
-              disabled={isImporting}
-              className="hidden" 
-            />
-          </label>
-
-          {onOpenSettings && (
+        {showBackupMenu && (
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--wird-border)]">
             <button
               type="button"
-              onClick={onOpenSettings}
-              className="flex min-h-11 items-center gap-1.5 px-3 py-2 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:underline"
+              onClick={handleExportBackup}
+              className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-primary)] hover:text-[var(--wird-primary-ink)] text-[var(--wird-text)] rounded-xl text-xs font-bold border border-[var(--wird-border)] transition-colors whitespace-nowrap"
             >
-              <span>مركز النسخ بالإعدادات</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>{isExportSuccess ? 'تم التصدير!' : 'تصدير نسخة احتياطية'}</span>
             </button>
-          )}
-        </div>
+
+            <label className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-primary)] hover:text-[var(--wird-primary-ink)] text-[var(--wird-text)] rounded-xl text-xs font-bold border border-[var(--wird-border)] transition-colors cursor-pointer whitespace-nowrap">
+              <Upload className="w-3.5 h-3.5" />
+              <span>{isImporting ? 'جارٍ الاستيراد...' : 'استيراد بيانات'}</span>
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleImportBackup}
+                disabled={isImporting}
+                className="hidden"
+              />
+            </label>
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--wird-accent-soft)] border border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
+              >
+                <Settings2 className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
+                <span>مركز النسخ بالإعدادات</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. Key Metrics Summary Grid (Strict 5-Metric Separation) */}
@@ -352,108 +363,113 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
       </div>
 
       {/* 3. Interactive Visual Quran Map Control Bar */}
-      <div className="wird-card rounded-[var(--wird-radius-card)] p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h3 className="font-bold text-base text-[var(--wird-text)] flex items-center gap-2">
-              <Layers className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              <span>خريطة المصحف البصرية التفاعلية</span>
+      <div className="wird-card rounded-[var(--wird-radius-card)] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[var(--wird-border)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <Layers className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+            <h3 className="font-bold text-base text-[var(--wird-text)] truncate">
+              خريطة المصحف البصرية
             </h3>
-            <p className="text-xs text-[var(--wird-muted)] mt-0.5">
-              انقر على أي صفحة لتفقد حالتها، وتغيير تصنيفها، أو بدء جلسة تسميع وتكرار لها
-            </p>
           </div>
 
-          {/* Toggle between 30 Juz and 604 Pages */}
-          <div className="flex items-center gap-2">
-            <div className="wird-segmented-track flex text-xs font-bold">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Mode Toggle: 604 Pages | 30 Juz */}
+            <div className="wird-segmented-track inline-flex text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setMapMode('pages')}
                 aria-pressed={mapMode === 'pages'}
-                className={`min-h-11 px-3.5 py-1.5 rounded-lg transition-colors ${
+                className={`min-h-11 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
                   mapMode === 'pages'
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs border border-[var(--wird-accent)]'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                 }`}
               >
-                صفحات المصحف (604)
+                604 صفحة
               </button>
               <button
                 type="button"
                 onClick={() => setMapMode('juz')}
                 aria-pressed={mapMode === 'juz'}
-                className={`min-h-11 px-3.5 py-1.5 rounded-lg transition-colors ${
+                className={`min-h-11 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
                   mapMode === 'juz'
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs border border-[var(--wird-accent)]'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                 }`}
               >
-                أجزاء القرآن (30)
+                30 جزء
               </button>
             </div>
-          </div>
-        </div>
 
-        {/* Status Legend & Filter inside HorizontalScrollRail */}
-        <div className="space-y-2 border-y border-[var(--wird-border)] py-3">
-          <span className="text-[11px] text-[var(--wird-muted)] font-bold block">تصفية العرض حسب الحالة:</span>
-          <HorizontalScrollRail
-            ariaLabel="تصفية خريطة المصحف حسب الحالة"
-            activeKey={statusFilter}
-            contentClassName="gap-2 text-xs"
-          >
-            <button
-              type="button"
-              onClick={() => setStatusFilter('all')}
-              aria-pressed={statusFilter === 'all'}
-              className={`min-h-11 shrink-0 snap-start px-3 py-1.5 rounded-[var(--wird-radius-control)] transition-all border ${
-                statusFilter === 'all'
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] font-bold shadow-xs'
-                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-transparent hover:border-[var(--wird-border-strong)]'
-              }`}
+            {/* Compact Status Filter Dropdown */}
+            <select
+              aria-label="تصفية خريطة المصحف حسب الحالة"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value as PortionMemorizationStatus | 'all')}
+              className="min-h-11 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
             >
-              الكل (604)
-            </button>
+              <option value="all">الحالة: الكل (604)</option>
+              {(Object.keys(STATUS_CONFIG) as PortionMemorizationStatus[]).map(statusKey => (
+                <option key={statusKey} value={statusKey}>
+                  {STATUS_CONFIG[statusKey].label} ({pageStats[statusKey]})
+                </option>
+              ))}
+            </select>
 
-            {(Object.keys(STATUS_CONFIG) as PortionMemorizationStatus[]).map(statusKey => {
-              const cfg = STATUS_CONFIG[statusKey];
-              const count = pageStats[statusKey];
-              const isSelected = statusFilter === statusKey;
-              return (
+            {/* Compact Grid Zoom Segmented Control */}
+            {mapMode === 'pages' && (
+              <div
+                role="group"
+                aria-label="تكبير خريطة الصفحات"
+                className="wird-segmented-track inline-flex items-center gap-0.5 text-xs font-bold"
+              >
                 <button
-                  key={statusKey}
                   type="button"
-                  onClick={() => setStatusFilter(statusKey)}
-                  aria-pressed={isSelected}
-                  className={`flex min-h-11 shrink-0 snap-start items-center gap-1.5 px-3 py-1.5 rounded-[var(--wird-radius-control)] border transition-all ${
-                    isSelected 
-                      ? 'ring-2 ring-[var(--wird-ring)] font-bold' 
-                      : 'hover:border-[var(--wird-accent)]'
-                  } ${cfg.bg} ${cfg.border} ${cfg.text}`}
+                  aria-pressed={pageGridZoom === 'compact'}
+                  onClick={() => setPageGridZoom('compact')}
+                  className={`min-h-11 px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    pageGridZoom === 'compact'
+                      ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-xs'
+                      : 'text-[var(--wird-muted)]'
+                  }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${cfg.dotColor}`} />
-                  <span className="whitespace-nowrap">{cfg.label}</span>
-                  <span className="font-mono tabular-nums text-[10px] opacity-80">({count})</span>
+                  أصغر
                 </button>
-              );
-            })}
-          </HorizontalScrollRail>
+                <button
+                  type="button"
+                  aria-pressed={pageGridZoom === 'normal'}
+                  onClick={() => setPageGridZoom('normal')}
+                  className={`min-h-11 px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    pageGridZoom === 'normal'
+                      ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-xs'
+                      : 'text-[var(--wird-muted)]'
+                  }`}
+                >
+                  متوسط
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={pageGridZoom === 'large'}
+                  onClick={() => setPageGridZoom('large')}
+                  className={`min-h-11 px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    pageGridZoom === 'large'
+                      ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-xs'
+                      : 'text-[var(--wird-muted)]'
+                  }`}
+                >
+                  أكبر
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* MAP VIEW: 604 PAGES GRID */}
         {mapMode === 'pages' && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--wird-muted)]">
-              <span>انقر على رقم أي صفحة للتعديل أو المراجعة:</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[11px] tabular-nums">مصحف المدينة المنورة (604 صفحة)</span>
-                <div role="group" aria-label="تكبير خريطة الصفحات" className="wird-segmented-track inline-flex items-center gap-1">
-                  <button type="button" aria-pressed={pageGridZoom === 'compact'} onClick={() => setPageGridZoom('compact')} className={`min-h-11 px-2.5 py-1.5 rounded-lg font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${pageGridZoom === 'compact' ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-xs' : 'text-[var(--wird-muted)]'}`}>أصغر</button>
-                  <button type="button" aria-pressed={pageGridZoom === 'normal'} onClick={() => setPageGridZoom('normal')} className={`min-h-11 px-2.5 py-1.5 rounded-lg font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${pageGridZoom === 'normal' ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-xs' : 'text-[var(--wird-muted)]'}`}>متوسط</button>
-                  <button type="button" aria-pressed={pageGridZoom === 'large'} onClick={() => setPageGridZoom('large')} className={`min-h-11 px-2.5 py-1.5 rounded-lg font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${pageGridZoom === 'large' ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-xs' : 'text-[var(--wird-muted)]'}`}>أكبر</button>
-                </div>
-              </div>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--wird-muted)]">
+              <span>انقر على رقم أي صفحة للتفقد أو تحديث حالة الحفظ</span>
+              <span className="font-mono tabular-nums">مصحف المدينة المنورة (604 صفحة)</span>
             </div>
 
             <div className={`grid ${PAGE_GRID_ZOOM_CLASSES[pageGridZoom]} gap-2 max-h-[600px] overflow-y-auto overscroll-contain touch-pan-y p-2.5 bg-[var(--wird-bg)] rounded-2xl border border-[var(--wird-border)]`}>

@@ -10,6 +10,7 @@ import {
   FileText,
   Loader2,
   MapPin,
+  SlidersHorizontal,
   Type,
   Users,
   Volume2
@@ -79,6 +80,7 @@ export const SeerahChapterReader: React.FC<SeerahChapterReaderProps> = ({
   onSceneFocus,
 }) => {
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
+  const [showDisplaySettings, setShowDisplaySettings] = useState(false);
   const [activeAudioDomId, setActiveAudioDomId] = useState<string | null>(null);
   const jumpToSceneAudioRef = useRef<((sceneId: string) => void) | null>(null);
 
@@ -185,58 +187,98 @@ export const SeerahChapterReader: React.FC<SeerahChapterReaderProps> = ({
 
   return (
     <div id="seerah-chapter-reader" className="max-w-4xl mx-auto space-y-6">
-      {/* Top Calm Book Navigation & Reading Controls */}
+      {/* Compact Top Book Navigation & Collapsible Reading Controls */}
       <nav
+        data-testid="seerah-reader-toolbar"
         aria-label="شريط التحكم بالقراءة"
-        className="wird-card px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        className="wird-card p-3.5 sm:p-4 space-y-3"
       >
-        <button
-          type="button"
-          onClick={onBackToIndex}
-          className="min-h-10 px-3.5 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-gold)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-2 transition-colors"
-        >
-          <ArrowRight className="w-4 h-4 text-[var(--wird-accent)]" />
-          <span>فهرس فصول السيرة</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={onBackToIndex}
+              className="min-h-11 px-3 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-gold)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+            >
+              <ArrowRight className="w-4 h-4 text-[var(--wird-accent)]" />
+              <span>فهرس الفصول</span>
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="حجم خط القراءة"
-            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
-          >
-            <Type className="w-3.5 h-3.5 text-[var(--wird-muted)] mx-1" />
-            {(['sm', 'md', 'lg', 'xl'] as SeerahFontSize[]).map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                aria-pressed={fontSize === sz}
-                onClick={() => onChangeFontSize(sz)}
-                className={`min-h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors ${
-                  fontSize === sz
-                    ? 'bg-[var(--wird-primary)] text-white'
-                    : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                }`}
-              >
-                {FONT_SIZE_LABELS[sz]}
-              </button>
-            ))}
+            <select
+              aria-label="الانتقال إلى فصل"
+              value={chapter.id}
+              onChange={(e) => onOpenChapter(e.target.value)}
+              className="min-h-11 max-w-[260px] flex-1 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+            >
+              {manifest.chapters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.order}. {c.title}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <button
-            type="button"
-            aria-pressed={isCompleted}
-            onClick={() => onToggleCompleted(chapter.id)}
-            className={`min-h-10 px-4 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-              isCompleted
-                ? 'bg-emerald-700 text-white'
-                : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{isCompleted ? 'مقروء (إلغاء التحديد)' : 'تحديد الفصل كمقروء'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-expanded={showDisplaySettings}
+              onClick={() => setShowDisplaySettings((prev) => !prev)}
+              className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                showDisplaySettings
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>إعدادات العرض</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDisplaySettings ? 'rotate-180' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={isCompleted}
+              onClick={() => onToggleCompleted(chapter.id)}
+              className={`min-h-11 px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                isCompleted
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{isCompleted ? 'مقروء' : 'تحديد كمقروء'}</span>
+            </button>
+          </div>
         </div>
+
+        {showDisplaySettings && (
+          <div className="pt-3 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-2.5">
+            <span className="text-xs font-bold text-[var(--wird-muted)] inline-flex items-center gap-1.5">
+              <Type className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
+              <span>حجم خط القراءة:</span>
+            </span>
+            <div
+              role="group"
+              aria-label="حجم خط القراءة"
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
+            >
+              {(['sm', 'md', 'lg', 'xl'] as SeerahFontSize[]).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  aria-pressed={fontSize === sz}
+                  onClick={() => onChangeFontSize(sz)}
+                  className={`min-h-9 px-3 rounded-lg text-xs font-bold transition-colors ${
+                    fontSize === sz
+                      ? 'bg-[var(--wird-primary)] text-white'
+                      : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                  }`}
+                >
+                  {FONT_SIZE_LABELS[sz]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* Realistic Classical Arabic Audio Narrator + Qari Interleaving */}

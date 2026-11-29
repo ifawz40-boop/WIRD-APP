@@ -52,7 +52,9 @@ import {
   CloudMoon,
   Shield,
   Download,
-  Loader2
+  Loader2,
+  ChevronDown,
+  SlidersHorizontal
 } from 'lucide-react';
 import {
   AUDIO_RUQYAH_SESSIONS,
@@ -63,8 +65,9 @@ import {
   getRuqyahItemsByCategory
 } from '../../data/ruqyahData';
 import type { RuqyahAudioSession, RuqyahCategory, RuqyahItem } from '../../data/ruqyahData';
-import { WirdIslamicPattern, WirdMihrabArch } from '../brand/WirdPattern';
-import { ReadingDisplaySettingsMenu, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
+import { WirdIslamicPattern } from '../brand/WirdPattern';
+import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
+import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { READING_PAGE_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
 
 interface RuqyahViewProps {
@@ -163,6 +166,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   const [progressCorrupt, setProgressCorrupt] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState<boolean>(true);
   const [showResetConfirmation, setShowResetConfirmation] = useState(false);
+  const [showRuqyahSettingsMenu, setShowRuqyahSettingsMenu] = useState(false);
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Audio state (shared across Interactive Reader & Audio Ruqyah Studio through ONE managed <audio> element)
@@ -1207,51 +1211,27 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
         </div>
       )}
 
-      {/* 1. Compact Architectural Hero Header */}
-      <section className="relative overflow-hidden wird-hero-surface rounded-3xl p-5 sm:p-6 md:p-7">
-        <WirdIslamicPattern opacity={0.06} variant="gold" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-2 max-w-2xl min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[#F2EDE2]/85">
-              <span className="text-[#E9C176] font-bold">الرقية من القرآن والسنة</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{RECITATION_CATEGORIES.length} أقسام مقروءة</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{RUQYAH_ITEMS.length} آية ودعاءً موثقاً</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{AUDIO_RUQYAH_SESSIONS.length} جلسات صوتية</span>
-            </div>
-
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold font-quran leading-snug text-[#F5F1E8]">
-              الرقية الشرعية الكاملة من القرآن والسنة
-            </h1>
-
-            <p className="text-xs md:text-sm text-[#E8DFC9]/90 leading-relaxed font-sans">
-              آيات من القرآن وأدعية ثابتة من السنة مع عدّاد دائري تفاعلي ورقية صوتية مسموعة بمدد مختلفة. التقسيمات المختصرة والمتوسطة والمطولة تنظيمية للتيسير، وليست ترتيبًا نبويًا أو عددًا لازمًا.
-            </p>
+      {/* 1. Compact Architectural Hero Header (No Duplicate Mode CTA) */}
+      <section className="relative overflow-hidden wird-hero-surface rounded-2xl p-4 sm:p-5">
+        <WirdIslamicPattern opacity={0.055} variant="gold" />
+        <div className="relative z-10 space-y-1.5 max-w-3xl min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[#F2EDE2]/85">
+            <span className="text-[#E9C176] font-bold">الرقية من القرآن والسنة</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{RECITATION_CATEGORIES.length} أقسام مقروءة</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{RUQYAH_ITEMS.length} آية ودعاءً</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{AUDIO_RUQYAH_SESSIONS.length} جلسات صوتية</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 self-start lg:self-center">
-            <button
-              type="button"
-              onClick={() => handleSwitchMode(viewMode === 'audio_studio' ? 'interactive' : 'audio_studio')}
-              className="min-h-12 px-5 py-2.5 rounded-xl bg-[var(--wird-accent)] hover:bg-[var(--wird-accent-hover)] text-[var(--wird-accent-ink)] text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-colors whitespace-nowrap shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E9C176]"
-            >
-              {viewMode === 'audio_studio' ? (
-                <>
-                  <BookOpen className="w-4 h-4" />
-                  <span>العودة للقراءة والعداد</span>
-                </>
-              ) : (
-                <>
-                  <Headphones className="w-4 h-4" />
-                  <span>استمع للرقية المسموعة</span>
-                </>
-              )}
-            </button>
+          <h1 className="text-xl sm:text-2xl font-extrabold font-quran leading-snug text-[#F5F1E8]">
+            الرقية الشرعية الكاملة من القرآن والسنة
+          </h1>
 
-            <WirdMihrabArch size={72} variant="gold" className="hidden xl:block shrink-0" />
-          </div>
+          <p className="text-xs text-[#E8DFC9]/88 leading-relaxed font-sans">
+            آيات من القرآن وأدعية ثابتة من السنة مع عدّاد تفاعلي ورقية صوتية مسموعة. التقسيمات تنظيمية للتيسير وليست عدداً لازماً.
+          </p>
         </div>
       </section>
 
@@ -1400,36 +1380,26 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
             }
           }}
         >
-          {/* Category Cards Hub Directory */}
-          <section aria-label="تصنيفات الرقية" className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold font-quran text-[var(--wird-text)]">
-                  أقسام الرقية المقروءة
-                </h2>
-                <p className="text-xs text-[var(--wird-muted)]">
-                  اختر القسم المناسب لقراءته مع العدّاد الدائري التفاعلي وتلاوة الآيات القرآنية
-                </p>
-              </div>
-              <span className="text-xs font-semibold tabular-nums text-[var(--wird-muted)]">
-                <span className="font-mono">{RECITATION_CATEGORIES.length}</span> أقسام
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Compact Single-Row Category Switcher Strip */}
+          <section aria-label="تصنيفات الرقية">
+            <HorizontalScrollRail
+              ariaLabel="أقسام الرقية المقروءة"
+              activeKey={activeCategory}
+              contentClassName="gap-2"
+            >
               {RECITATION_CATEGORIES.map(cat => {
                 const isActive = activeCategory === cat.id;
                 const catItems = getRuqyahItemsByCategory(cat.id);
                 const catCompleted = catItems.filter(i =>
                   i.repeatTarget === null ? (counts[i.id] || 0) > 0 : (counts[i.id] || 0) >= i.repeatTarget
                 ).length;
-                const catPercent = catItems.length > 0 ? Math.round((catCompleted / catItems.length) * 100) : 0;
 
                 return (
                   <button
                     key={cat.id}
                     type="button"
                     aria-pressed={isActive}
+                    aria-label={cat.label}
                     onClick={() => {
                       stopRuqyahAudio();
                       setShowResetConfirmation(false);
@@ -1437,429 +1407,337 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                       setSourceFilter('all');
                       setActiveCategory(cat.id);
                     }}
-                    className={`min-h-12 text-right p-4 rounded-2xl border transition-all duration-150 flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    className={`min-h-12 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
                       isActive
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-sm'
-                        : 'wird-card text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
+                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-xs'
+                        : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2 w-full">
-                      <span
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                          isActive
-                            ? 'bg-white/15 text-[#E9C176]'
-                            : 'bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border border-[var(--wird-border)]'
-                        }`}
-                      >
-                        {renderCategoryIcon(cat.id, 'w-4 h-4')}
-                      </span>
-                      <span
-                        className={`text-[11px] font-mono tabular-nums font-bold ${
-                          isActive ? 'opacity-85' : 'text-[var(--wird-muted)]'
-                        }`}
-                      >
-                        {catCompleted}/{catItems.length}
-                      </span>
-                    </div>
-
-                    <div className="space-y-0.5 w-full">
-                      <span className="block text-sm font-extrabold font-quran leading-snug">
-                        {cat.label}
-                      </span>
-                      <span
-                        className={`block text-[11px] leading-snug line-clamp-1 ${
-                          isActive ? 'opacity-80' : 'text-[var(--wird-muted)]'
-                        }`}
-                      >
-                        {cat.focusHint}
-                      </span>
-                    </div>
-
-                    <div className={`w-full h-1.5 rounded-full overflow-hidden ${isActive ? 'bg-white/20' : 'bg-[var(--wird-surface-muted)]'}`}>
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isActive ? 'bg-[#E9C176]' : 'bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)]'
-                        }`}
-                        style={{ width: `${catPercent}%` }}
-                      />
-                    </div>
+                    <span className={isActive ? 'text-[#E9C176]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}>
+                      {renderCategoryIcon(cat.id, 'w-4 h-4')}
+                    </span>
+                    <span>{cat.label}</span>
+                    <span className={`text-[11px] font-mono tabular-nums ${isActive ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
+                      ({catCompleted}/{catItems.length})
+                    </span>
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollRail>
           </section>
 
-          {/* Compact Source Disclosure & Display Settings */}
-          <div className="wird-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl p-4">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-[var(--wird-text)]">مصدر الآيات والتلاوة</p>
-              <p className="text-xs text-[var(--wird-muted)] mt-0.5">
-                نصوص الآيات من مصحف وِرد المعتمد، والتلاوة الصوتية تُحمّل من خدمة القرآن المحددة داخل المشغل.
-              </p>
-            </div>
-            <div
-              className="sm:min-w-52 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2 text-xs text-[var(--wird-muted)]"
-              role="status"
+          {/* Unified Compact Ruqyah Audio, Filter & Display Settings Toolbar */}
+          {activeCategory !== 'guidelines' && (
+            <section
+              data-testid="ruqyah-top-toolbar"
+              aria-label="مشغل تلاوة آيات الرقية"
+              className="wird-card rounded-2xl border border-[var(--wird-border)] px-3.5 py-2.5 space-y-2.5"
             >
-              المتاح هنا تلاوة الآيات القرآنية فقط، وليس تسجيلًا كاملًا يضم الأدعية
-            </div>
-          </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                {/* Start: Category Title + Compact Progress + Source Filter */}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <h2 className="text-sm sm:text-base font-extrabold font-quran text-[var(--wird-text)] whitespace-nowrap">
+                    {activeCategoryMeta.label}
+                  </h2>
+                  <span className="text-[11px] font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] whitespace-nowrap">
+                    {completedCount}/{trackedItems.length} ({progressPercent}%)
+                  </span>
 
-          <ReadingDisplaySettingsMenu
-            viewLabel="الرقية الشرعية"
-            preferences={displayPreferences}
-            onUpdate={updateDisplayPreferences}
-            onReset={resetDisplayPreferences}
-            fontLabel="حجم خط الآيات والأدعية"
-          />
-
-          <div className="space-y-5" style={{ zoom: displayPreferences.uiScale / 100 }}>
-            {/* Section Audio Player (Preserves all exact audio lock & E2E contracts) */}
-            {activeCategory !== 'guidelines' && (
-              <section
-                aria-label="مشغل تلاوة آيات الرقية"
-                className="wird-card rounded-2xl border border-[var(--wird-border)] p-4 md:p-5 space-y-4"
-              >
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-extrabold text-[var(--wird-text)]">تلاوة آيات الرقية</h2>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--wird-muted)]">
-                      تشغيل متتابع للآيات القرآنية المعروضة، مع إبقاء نص المصحف من نسخة وِرد المعتمدة. لا تُحتسب التلاوة تلقائيًا ضمن عدادات القراءة.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--wird-text)] min-w-0 flex-1 sm:flex-initial">
-                      <span>القارئ</span>
-                      <select
-                        aria-label="اختيار قارئ الرقية"
-                        value={selectedReciterId}
-                        onChange={event => handleAudioReciterChange(event.target.value)}
-                        className="min-h-11 w-full sm:min-w-48 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2 text-xs text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                      >
-                        {reciters.map(reciter => (
-                          <option key={reciter.id} value={reciter.id}>
-                            {reciter.arabicName}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => startRuqyahAudio()}
-                      disabled={audioIsLoading || !currentItems.some(item => item.type === 'quran')}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-4 py-2.5 text-xs font-bold text-[var(--wird-primary-ink)] disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                  {categoryQuranCount > 0 && categoryDuaCount > 0 && (
+                    <select
+                      aria-label="تصفية الرقية حسب المصدر الشرعي"
+                      value={sourceFilter}
+                      onChange={e => setSourceFilter(e.target.value as RuqyahSourceFilter)}
+                      className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-bold text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
                     >
-                      <Play className="w-4 h-4" />
-                      <span>تشغيل آيات القسم</span>
-                    </button>
-                    {categoryOfflineSummary.total > 0 && !categoryOfflineSummary.isReady && (
+                      <option value="all">القرآن والسنة ({currentItems.length})</option>
+                      <option value="quran">القرآن الكريم ({categoryQuranCount})</option>
+                      <option value="dua">السنة النبوية ({categoryDuaCount})</option>
+                    </select>
+                  )}
+                </div>
+
+                {/* End: Reciter Select + Play/Stop + Collapsible Display & Reading Settings */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    aria-label="اختيار قارئ الرقية"
+                    value={selectedReciterId}
+                    onChange={event => handleAudioReciterChange(event.target.value)}
+                    className="min-h-11 max-w-[180px] rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                  >
+                    {reciters.map(reciter => (
+                      <option key={reciter.id} value={reciter.id}>
+                        {reciter.arabicName}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => startRuqyahAudio()}
+                    disabled={audioIsLoading || !currentItems.some(item => item.type === 'quran')}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3.5 py-2 text-xs font-bold text-[var(--wird-primary-ink)] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>تشغيل آيات القسم</span>
+                  </button>
+
+                  {audioQueueLength > 0 && !activeAudioSessionId && (
+                    <>
                       <button
                         type="button"
-                        onClick={() => void handleDownloadCategoryOffline()}
-                        disabled={Boolean(categoryDownloadState?.isDownloading)}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] px-3.5 py-2.5 text-xs font-bold text-[var(--wird-text)] disabled:opacity-50 transition-colors"
+                        onClick={toggleAudioPlayback}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
                       >
-                        {categoryDownloadState?.isDownloading ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>
-                              تنزيل ({categoryDownloadState.completedItems}/{categoryDownloadState.totalItems})
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-                            <span>حفظ تلاوة القسم بدون إنترنت</span>
-                          </>
-                        )}
+                        {audioIsPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        <span>{audioIsPlaying ? 'إيقاف مؤقت' : 'استكمال'}</span>
                       </button>
-                    )}
-                    {categoryOfflineSummary.isReady && (
-                      <span className="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>التلاوة محفوظة دون إنترنت</span>
-                      </span>
-                    )}
-                    {audioQueueLength > 0 && !activeAudioSessionId && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={toggleAudioPlayback}
-                          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2.5 text-xs font-bold text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                        >
-                          {audioIsPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                          <span>{audioIsPlaying ? 'إيقاف مؤقت' : 'استكمال'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={stopRuqyahAudio}
-                          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2.5 text-xs font-bold text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                        >
-                          <Square className="w-3.5 h-3.5" />
-                          <span>إيقاف</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
+                      <button
+                        type="button"
+                        onClick={stopRuqyahAudio}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                      >
+                        <Square className="w-3.5 h-3.5" />
+                        <span>إيقاف</span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-expanded={showRuqyahSettingsMenu}
+                    onClick={() => setShowRuqyahSettingsMenu(prev => !prev)}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                      showRuqyahSettingsMenu
+                        ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                        : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                    <span>إعدادات العرض</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showRuqyahSettingsMenu ? 'rotate-180' : ''}`} />
+                  </button>
                 </div>
-                {audioQueueLength > 0 && !activeAudioSessionId && (
-                  <div className="space-y-2.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <p role="status" aria-live="polite" className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                        {audioIsLoading
-                          ? 'جارٍ تحميل التلاوة...'
-                          : audioIsPlaying
-                          ? 'يتم التشغيل: ' + audioCurrentItemTitle
-                          : 'متوقف مؤقتًا: ' + audioCurrentItemTitle}
-                      </p>
-                      <span className="font-mono tabular-nums text-[var(--wird-muted)]">
-                        {audioQueuePosition} / {audioQueueRef.current.length} — {audioQueueLabel}
-                      </span>
-                    </div>
+              </div>
+
+              {/* Slim Section Completion Hairline */}
+              <div
+                role="progressbar"
+                aria-label="نسبة إنجاز رقية القسم الحالي"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent}
+                className="w-full bg-[var(--wird-surface-muted)] h-1.5 rounded-full overflow-hidden"
+              >
+                <div
+                  className={`h-full transition-all duration-500 rounded-full ${
+                    progressPercent === 100
+                      ? 'bg-emerald-600 dark:bg-emerald-400'
+                      : 'bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)]'
+                  }`}
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+
+              {/* Active Audio Playback Progress Strip (Shown only while playing/loaded) */}
+              {audioQueueLength > 0 && !activeAudioSessionId && (
+                <div className="space-y-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <p role="status" aria-live="polite" className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                      {audioIsLoading
+                        ? 'جارٍ تحميل التلاوة...'
+                        : audioIsPlaying
+                        ? 'يتم التشغيل: ' + audioCurrentItemTitle
+                        : 'متوقف مؤقتًا: ' + audioCurrentItemTitle}
+                    </p>
+                    <span className="font-mono tabular-nums text-[var(--wird-muted)]">
+                      {audioQueuePosition} / {audioQueueRef.current.length} — {audioQueueLabel}
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="تقدم قائمة التلاوة"
+                    aria-valuemin={0}
+                    aria-valuemax={audioQueueRef.current.length}
+                    aria-valuenow={audioQueuePosition}
+                    aria-valuetext={`الآية ${audioQueuePosition} من ${audioQueueRef.current.length}`}
+                    className="h-2 overflow-hidden rounded-full bg-[var(--wird-border)]"
+                  >
                     <div
-                      role="progressbar"
-                      aria-label="تقدم قائمة التلاوة"
-                      aria-valuemin={0}
-                      aria-valuemax={audioQueueRef.current.length}
-                      aria-valuenow={audioQueuePosition}
-                      aria-valuetext={`الآية ${audioQueuePosition} من ${audioQueueRef.current.length}`}
-                      className="h-2 overflow-hidden rounded-full bg-[var(--wird-border)]"
-                    >
-                      <div
-                        className="h-full rounded-full bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)] transition-[width]"
-                        style={{
-                          width: `${audioQueueLength ? (audioQueuePosition / audioQueueRef.current.length) * 100 : 0}%`
-                        }}
-                      />
-                    </div>
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      className="h-full rounded-full bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)] transition-[width]"
+                      style={{
+                        width: `${audioQueueLength ? (audioQueuePosition / audioQueueRef.current.length) * 100 : 0}%`
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <input
+                      type="range"
+                      min="0"
+                      max={audioDuration || 0}
+                      step="0.1"
+                      value={Math.min(audioCurrentTime, audioDuration || 0)}
+                      disabled={!audioDuration}
+                      aria-label="موضع التلاوة الصوتية"
+                      onChange={event => {
+                        const nextTime = Number(event.target.value);
+                        setAudioCurrentTime(nextTime);
+                        if (audioRef.current) audioRef.current.currentTime = nextTime;
+                      }}
+                      className="min-h-11 w-full accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)] disabled:opacity-50"
+                    />
+                    <span className="shrink-0 font-mono tabular-nums text-[11px] text-[var(--wird-muted)]">
+                      {formatAudioTime(audioCurrentTime)} / {formatAudioTime(audioDuration)}
+                    </span>
+                    <label className="flex shrink-0 items-center gap-2 text-[11px] text-[var(--wird-muted)]">
+                      <Volume2 className="w-4 h-4" />
+                      <span>الصوت</span>
                       <input
                         type="range"
                         min="0"
-                        max={audioDuration || 0}
-                        step="0.1"
-                        value={Math.min(audioCurrentTime, audioDuration || 0)}
-                        disabled={!audioDuration}
-                        aria-label="موضع التلاوة الصوتية"
-                        onChange={event => {
-                          const nextTime = Number(event.target.value);
-                          setAudioCurrentTime(nextTime);
-                          if (audioRef.current) audioRef.current.currentTime = nextTime;
-                        }}
-                        className="min-h-11 w-full accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)] disabled:opacity-50"
+                        max="1"
+                        step="0.05"
+                        value={audioVolume}
+                        aria-label="مستوى صوت التلاوة"
+                        onChange={event => setAudioVolume(Number(event.target.value))}
+                        className="min-h-11 w-20 accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
                       />
-                      <span className="shrink-0 font-mono tabular-nums text-[11px] text-[var(--wird-muted)]">
-                        {formatAudioTime(audioCurrentTime)} / {formatAudioTime(audioDuration)}
-                      </span>
-                      <label className="flex shrink-0 items-center gap-2 text-[11px] text-[var(--wird-muted)]">
-                        <Volume2 className="w-4 h-4" />
-                        <span>الصوت</span>
-                        <input
-                          type="range"
-                          min="0"
-                          max="1"
-                          step="0.05"
-                          value={audioVolume}
-                          aria-label="مستوى صوت التلاوة"
-                          onChange={event => setAudioVolume(Number(event.target.value))}
-                          className="min-h-11 w-20 accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                )}
-                {audioError && !activeAudioSessionId && (
-                  <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
-                    {audioError}
-                  </p>
-                )}
-                {audioStatusMessage && !activeAudioSessionId && (
-                  <p role="status" className="text-xs text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                    {audioStatusMessage}
-                  </p>
-                )}
-                <p className="text-[10px] text-[var(--wird-muted)]">
-                  المصدر الصوتي: Al Quran Cloud — تلاوات الآيات من القراء المعتمدين في القائمة. التسجيلات الكاملة التي تتضمن الأدعية لا تزال قيد التحقق.
-                </p>
-              </section>
-            )}
-
-            {/* Focused Category Progress & Reading Ergonomics Toolbar (Matching Adhkar Redesign) */}
-            {activeCategory !== 'guidelines' && (
-              <div className="wird-card rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <h3 className="text-lg font-extrabold font-quran text-[var(--wird-text)]">
-                      {activeCategoryMeta.label}
-                    </h3>
-                    <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
-                      {activeCategoryMeta.description}
-                    </p>
-                  </div>
-                  <div className="text-xs sm:text-sm font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
-                    <span className="font-mono">
-                      {completedCount} / {trackedItems.length}
-                    </span>{' '}
-                    مكتمل (<span className="font-mono">{progressPercent}%</span>)
-                  </div>
-                </div>
-
-                <div
-                  role="progressbar"
-                  aria-label="نسبة إنجاز رقية القسم الحالي"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progressPercent}
-                  className="w-full bg-[var(--wird-surface-muted)] h-2 rounded-full overflow-hidden"
-                >
-                  <div
-                    className={`h-full transition-all duration-500 rounded-full ${
-                      progressPercent === 100
-                        ? 'bg-emerald-600 dark:bg-emerald-400'
-                        : 'bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)]'
-                    }`}
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
-
-                {/* Explicit Quran vs Authenticated Sunnah Source Filter */}
-                {categoryQuranCount > 0 && categoryDuaCount > 0 && (
-                  <div
-                    role="group"
-                    aria-label="تصفية الرقية حسب المصدر الشرعي"
-                    className="flex flex-wrap items-center gap-1.5 pt-1"
-                  >
-                    {([
-                      { id: 'all' as const, label: 'الكل (القرآن والسنة)', count: currentItems.length },
-                      { id: 'quran' as const, label: 'من القرآن الكريم', count: categoryQuranCount },
-                      { id: 'dua' as const, label: 'من السنة النبوية الصحيحة', count: categoryDuaCount }
-                    ]).map(opt => {
-                      const active = sourceFilter === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setSourceFilter(opt.id)}
-                          className={`min-h-10 px-3.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-                            active
-                              ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-transparent'
-                              : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                          }`}
-                        >
-                          <span>{opt.label}</span>
-                          <span className="font-mono text-[11px] tabular-nums opacity-80">({opt.count})</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Search inside category */}
-                {currentItems.length > 8 && (
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      aria-label={`البحث داخل ${activeCategoryMeta.label}`}
-                      value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
-                      placeholder={`ابحث داخل ${activeCategoryMeta.label} (مثل: الكرسي، الشفاء، الفلق)...`}
-                      className="w-full min-h-11 pr-10 pl-9 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        aria-label="مسح البحث"
-                        onClick={() => setSearchQuery('')}
-                        className="absolute left-2 top-1/2 -translate-y-1/2 min-h-8 min-w-8 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Reading Controls Row: Font Size Stepper + Show/Hide Explanation & Source + Auto Advance + Reset */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--wird-border)]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div
-                      role="group"
-                      aria-label="التحكم بحجم خط الرقية"
-                      className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleStepFontSize(-2)}
-                        disabled={displayPreferences.fontSize <= 18}
-                        aria-label="تصغير حجم خط الرقية"
-                        className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
-                      >
-                        أ-
-                      </button>
-                      <span className="px-2 text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap tabular-nums">
-                        الخط: <span className="font-mono">{displayPreferences.fontSize}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleStepFontSize(2)}
-                        disabled={displayPreferences.fontSize >= 34}
-                        aria-label="تكبير حجم خط الرقية"
-                        className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
-                      >
-                        أ+
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      aria-pressed={showExplanationAndSource}
-                      onClick={handleToggleExplanationAndSource}
-                      className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                        showExplanationAndSource
-                          ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
-                          : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
-                      }`}
-                    >
-                      {showExplanationAndSource ? (
-                        <Eye className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {showExplanationAndSource ? 'إخفاء البيان والتخريج' : 'إظهار البيان والتخريج'}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2 text-xs font-medium text-[var(--wird-muted)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={autoAdvance}
-                        onChange={e => setAutoAdvance(e.target.checked)}
-                        className="w-4 h-4 rounded text-[var(--wird-primary)] dark:text-[var(--wird-accent)] focus:ring-[var(--wird-accent)]"
-                      />
-                      <span>الانتقال التلقائي</span>
                     </label>
-
-                    <button
-                      type="button"
-                      ref={resetTriggerRef}
-                      onClick={() => setShowResetConfirmation(true)}
-                      disabled={!progressHydrated || progressCorrupt || !progressDeviceId}
-                      aria-expanded={showResetConfirmation}
-                      aria-controls="ruqyah-reset-confirmation"
-                      className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-gold)] disabled:opacity-50 disabled:cursor-not-allowed text-[var(--wird-text)] rounded-xl text-xs font-semibold transition-colors border border-[var(--wird-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                      title={progressCorrupt ? 'أعد ضبط سجل الرقية التالف من رسالة الاسترداد أعلاه' : 'إعادة ضبط عداد القسم'}
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>إعادة الضبط</span>
-                    </button>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+
+              {audioError && !activeAudioSessionId && (
+                <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                  {audioError}
+                </p>
+              )}
+              {audioStatusMessage && !activeAudioSessionId && (
+                <p role="status" className="text-xs text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                  {audioStatusMessage}
+                </p>
+              )}
+
+              {/* Collapsible Unified Settings & Tools Panel (Eliminates Duplicate Font Stepper & Stacked Cards) */}
+              {showRuqyahSettingsMenu && (
+                <DisplaySettingsPanelContent
+                  viewLabel="الرقية الشرعية"
+                  preferences={displayPreferences}
+                  onUpdate={updateDisplayPreferences}
+                  onReset={resetDisplayPreferences}
+                  fontLabel="حجم خط الآيات والأدعية"
+                  embedded
+                  extraContent={
+                    <div className="space-y-3 text-xs">
+                      {currentItems.length > 6 && (
+                        <div className="relative">
+                          <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="search"
+                            aria-label={`البحث داخل ${activeCategoryMeta.label}`}
+                            value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)}
+                            placeholder={`ابحث داخل ${activeCategoryMeta.label} (مثل: الكرسي، الشفاء، الفلق)...`}
+                            className="w-full min-h-10 pr-9 pl-8 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+                          />
+                          {searchQuery && (
+                            <button
+                              type="button"
+                              aria-label="مسح البحث"
+                              onClick={() => setSearchQuery('')}
+                              className="absolute left-2 top-1/2 -translate-y-1/2 min-h-8 min-w-8 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            aria-pressed={showExplanationAndSource}
+                            onClick={handleToggleExplanationAndSource}
+                            className={`min-h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                              showExplanationAndSource
+                                ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
+                                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
+                            }`}
+                          >
+                            {showExplanationAndSource ? (
+                              <Eye className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                            <span>{showExplanationAndSource ? 'إخفاء البيان والتخريج' : 'إظهار البيان والتخريج'}</span>
+                          </button>
+
+                          <label className="inline-flex min-h-10 items-center gap-2 px-2.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-xs font-medium text-[var(--wird-text)] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={autoAdvance}
+                              onChange={e => setAutoAdvance(e.target.checked)}
+                              className="w-4 h-4 rounded text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
+                            />
+                            <span>الانتقال التلقائي</span>
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {categoryOfflineSummary.total > 0 && !categoryOfflineSummary.isReady && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadCategoryOffline()}
+                              disabled={Boolean(categoryDownloadState?.isDownloading)}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] disabled:opacity-50 transition-colors whitespace-nowrap"
+                            >
+                              {categoryDownloadState?.isDownloading ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>تنزيل ({categoryDownloadState.completedItems}/{categoryDownloadState.totalItems})</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                                  <span>حفظ التلاوة دون إنترنت</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                          {categoryOfflineSummary.isReady && (
+                            <span className="inline-flex min-h-10 items-center gap-1.5 px-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>محفوظة دون إنترنت</span>
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            ref={resetTriggerRef}
+                            onClick={() => setShowResetConfirmation(true)}
+                            disabled={!progressHydrated || progressCorrupt || !progressDeviceId}
+                            aria-expanded={showResetConfirmation}
+                            aria-controls="ruqyah-reset-confirmation"
+                            className="inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-gold)] disabled:opacity-50 text-[var(--wird-text)] rounded-xl text-xs font-semibold transition-colors border border-[var(--wird-border)] whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>إعادة الضبط</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
+                        نصوص الآيات من مصحف وِرد المعتمد. المتاح هنا تلاوة الآيات القرآنية فقط، وليس تسجيلًا كاملًا يضم الأدعية (عبر Al Quran Cloud) ولا تُحتسب تلقائياً ضمن عدادات القراءة؛ التسجيلات الكاملة التي تتضمن الأدعية لا تزال قيد التحقق.
+                      </p>
+                    </div>
+                  }
+                />
+              )}
+            </section>
+          )}
+
+          <div className="space-y-5" style={{ zoom: displayPreferences.uiScale / 100 }}>
 
             {showResetConfirmation && (
               <div

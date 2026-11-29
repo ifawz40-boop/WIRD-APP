@@ -1,12 +1,40 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-11-29 (Compact Deduplicated Mushaf Toolbar & Scroll Preservation + Canonical Adhkar Ordering + Tablet-Ergonomic & Auto-Counter Tasbih + Multi-Method Cumulative Memorization Studio)  
+**Last reconciled:** 2026-11-29 (App-Wide Compact Deduplicated Toolbars & Collapsible Settings Across All Remaining Views)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Compact Mushaf Controls, Scroll Preservation, Canonical Adhkar, Auto-Tasbih & Multi-Method Cumulative Memorization (2026-11-29)
+## Active Checkpoint — App-Wide Compact Deduplicated Toolbars & Settings Cleanup (2026-11-29)
+
+Applied the same compact, uncluttered, dropdown-based toolbar pattern from the Mushaf header across all remaining application views to eliminate stacked banners, duplicate controls, and visual crowding:
+
+1. **Shared Embedded Settings Primitive & Pure Helper (`src/components/shared/DisplaySettingsMenu.tsx`, `src/services/toolbarMenuState.ts`, `src/tests/toolbarMenuState.test.ts`):**
+   - Exported reusable `DisplaySettingsPanelContent` so views embed display controls directly inside compact collapsible `إعدادات العرض` dropdowns instead of stacking a separate standalone card above content.
+   - Added pure tested utilities (`toggleExclusiveToolbarMenu`, `formatCompactDisplaySummary`, `formatCompactCompletionText`) verified via `node:test` (`3/3` PASS).
+2. **Reading & Worship Views (`src/components/library/QuranLibraryView.tsx`, `src/components/ruqyah/RuqyahView.tsx`, `src/components/adhkar/AdhkarView.tsx`):**
+   - **`QuranLibraryView`:** Consolidated browse mode (`السور`/`الأجزاء`), Surah filter `<select>`, Reciter `<select>`, and collapsible `إعدادات العرض` into one compact `72px` toolbar (`data-testid="library-top-toolbar"`), and replaced stacked Surah-study controls with a single bar featuring `التلاوة` and `إعدادات العرض` dropdowns.
+   - **`RuqyahView`:** Slimmed the hero banner, replaced the 3-row audio/filter/settings stack with a single compact `75px` toolbar (`data-testid="ruqyah-top-toolbar"`) combining progress, source filter `<select>`, Qari `<select>`, Play, and collapsible `إعدادات العرض` (preserving honest Quran-only audio disclosure inside the panel).
+   - **`AdhkarView`:** Unified the focused category reader and favorites headers into a single compact toolbar (`data-testid="adhkar-reader-toolbar"`) with quick category `<select>`, progress badge, and collapsible `إعدادات العرض` panel (font size, display toggles, reset); replaced decorative `Sparkles` icons with `BookOpen`.
+3. **Memorization, Revision, Progress & Plans Views (`src/components/tests/MemorizationTestsView.tsx`, `src/components/revision/RevisionCenterView.tsx`, `src/components/progress/ProgressAnalyticsView.tsx`, `src/components/plans/MemorizationPlansView.tsx`):**
+   - **`MemorizationTestsView`:** Unified header + scope `<select>` + reset + collapsible `إعدادات العرض` on Row 1 and all 5 test modes unclipped on Row 2 (`READING_PAGE_WIDTH_CLASSES`, `data-testid="tests-top-toolbar"`, `157px` total).
+   - **`RevisionCenterView`:** Embedded `DisplaySettingsPanelContent` directly behind an inline `إعدادات العرض` dropdown trigger in the top header (`data-testid="revision-top-toolbar"`).
+   - **`ProgressAnalyticsView`:** Tucked Backup/Import/Export into a collapsible `النسخ الاحتياطي` dropdown in the header and unified the Interactive Visual Quran Map controls (604-page/30-Juz toggle, status `<select>`, and compact segmented zoom control) into a single horizontal bar (`data-testid="progress-map-toolbar"`).
+   - **`MemorizationPlansView`:** Replaced `Sparkles` icon with `Target` and aligned top toolbar styling (`data-testid="plans-top-toolbar"`).
+4. **Knowledge, Seerah, Video Series & Advisor Views (`src/components/seerah/SeerahBookLanding.tsx`, `src/components/seerah/SeerahChapterReader.tsx`, `src/components/series/VideoSeriesView.tsx`, `src/components/assistant/QuranAdvisorView.tsx`):**
+   - **`SeerahBookLanding` & `SeerahChapterReader`:** Slimmed the Seerah hero, merged Search + Era `<select>` + `دليل الشخصيات (32)` into one single-row toolbar (`data-testid="seerah-top-toolbar"`), replaced `Sparkles` with `BookOpen`, and added a quick chapter `<select>` + collapsible `إعدادات العرض` dropdown in the chapter reader.
+   - **`VideoSeriesView`:** Collapsed the tall hero, multi-series card grid, and duplicate Add button into one single compact `82px` top bar (`data-testid="series-top-toolbar"`) with series `<select>`, featured toggle, and `+ إضافة سلسلة` so the video player sits fully above the fold.
+   - **`QuranAdvisorView`:** Compacted the header, removed raw internal model labels (`Gemini`), and tucked quick prompts into a collapsible `استشارات سريعة` dropdown inside the chat header.
+5. **Local Verification (AI Studio Workspace, 2026-11-29):**
+   - `npm test`: **PASS** (`861 PASSED | 0 FAILED`).
+   - `npx --yes tsx --test src/tests/toolbarMenuState.test.ts`: **PASS** (`3/3`).
+   - `compile_applet` & `lint_applet` (`tsc --noEmit` + Tanzil validation + 114 Surah split): **PASS** (`0` errors).
+   - Live Headless Chromium Playwright CLI verification on `http://localhost:3000`: **PASS** across Desktop (`1440×900`) and Mobile (`390×844`) covering Library, Ruqyah, Tests, Revision, Progress, Series, Adhkar reader, Seerah, Plans, and Advisor (`0` horizontal overflow, `0` console/page errors, visual screenshot inspection confirmed clean above-the-fold layout and unclipped tabs). Quran corpus, `firestore.rules`, `bun.lock`, and Production sync flags **UNTOUCHED**.
+
+---
+
+## Prior Checkpoint — Compact Mushaf Controls, Scroll Preservation, Canonical Adhkar, Auto-Tasbih & Multi-Method Cumulative Memorization (2026-11-29 — Historical)
 
 1. **Compact, Deduplicated Mushaf Top Settings Across All Views (`src/components/library/QuranMushafReader.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/session/MemorizationSessionView.tsx`):**
    - Collapsed the stacked multi-row Mushaf top controls + standalone display settings card into a single compact toolbar (`data-testid="mushaf-top-toolbar"`, `68px` height on Desktop `1440×900`, `210px` on Mobile `390×844` with zero horizontal overflow) with 3 mutually exclusive collapsible dropdown panels (`التلاوة`, `الفواصل`, `الإعدادات`), compact Juz/Surah/page controls, and 1-tap play/pause.

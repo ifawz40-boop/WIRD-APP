@@ -3,7 +3,6 @@ import {
   CheckCircle,
   RotateCcw,
   Award,
-  Sparkles,
   Check,
   X,
   ArrowLeft,
@@ -11,7 +10,9 @@ import {
   Shuffle,
   ArrowUpDown,
   AlertTriangle,
-  ListFilter
+  ListFilter,
+  SlidersHorizontal,
+  ChevronDown
 } from 'lucide-react';
 import { TestResult, WirdPortion } from '../../types/quran';
 import { ALL_SURAHS } from '../../data/quranMeta';
@@ -25,8 +26,9 @@ import type {
   TestMode,
   TestScope
 } from '../../services/testQuestionGenerator';
-import { ReadingDisplaySettingsMenu, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
-import { NARROW_READING_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
+import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
+import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
+import { READING_PAGE_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
 
 interface MemorizationTestsViewProps {
   onSaveTestResult: (result: TestResult) => boolean | Promise<boolean>;
@@ -48,6 +50,7 @@ export const MemorizationTestsView: React.FC<MemorizationTestsViewProps> = ({
   } = useReadingDisplayPreferences('tests');
   const [selectedTestType, setSelectedTestType] = useState<TestType>('complete_verse');
   const [scope, setScope] = useState<TestScope>('all');
+  const [showDisplaySettings, setShowDisplaySettings] = useState(false);
   const [scopeSurahNumber, setScopeSurahNumber] = useState<number>(() => {
     const portions = RetentionService.getPortions();
     return portions[0]?.surahNumber || 67;
@@ -373,138 +376,31 @@ export const MemorizationTestsView: React.FC<MemorizationTestsViewProps> = ({
 
   return (
     <div
-      className={`space-y-6 ${NARROW_READING_WIDTH_CLASSES[displayPreferences.pageWidth]} mx-auto transition-all`}
+      className={`space-y-6 ${READING_PAGE_WIDTH_CLASSES[displayPreferences.pageWidth]} mx-auto transition-all`}
     >
-      {/* 1. Header & Test Mode Switcher */}
-      <div className="wird-card p-6 space-y-4">
-        <div>
-          <h2 className="text-xl font-bold text-[var(--wird-text)] flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span>اختبارات الحفظ والتقييم الذاتي المتقدمة</span>
-          </h2>
-          <p className="text-xs text-[var(--wird-muted)] mt-1">
-            امتحانات قرآنية تفاعلية دقيقة: إكمال الآيات، الاسترجاع العكسي، المتشابهات اللفظية، وسحب عشوائي من المحفوظ
-          </p>
-        </div>
-
-        {/* Test Type 5 Tabs */}
-        <div role="group" aria-label="نوع الاختبار" className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 text-xs font-semibold">
-          <button
-            type="button"
-            aria-pressed={selectedTestType === 'complete_verse'}
-            onClick={() => handleSwitchTestType('complete_verse')}
-            className={`min-h-11 p-3 rounded-[var(--wird-radius-control)] border text-center transition-all flex flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-              selectedTestType === 'complete_verse'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            <BookOpen className={`w-4 h-4 ${selectedTestType === 'complete_verse' ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`} />
-            <div className="font-bold text-xs">أكمل الآية التالية</div>
-            <div className={`text-[10px] font-normal ${selectedTestType === 'complete_verse' ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
-              التسلسل الأمامي
-            </div>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={selectedTestType === 'bidirectional_recall'}
-            onClick={() => handleSwitchTestType('bidirectional_recall')}
-            className={`min-h-11 p-3 rounded-[var(--wird-radius-control)] border text-center transition-all flex flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-              selectedTestType === 'bidirectional_recall'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            <ArrowUpDown className="w-4 h-4 text-[var(--wird-accent)]" />
-            <div className="font-bold text-xs">الآية السابقة والتالية</div>
-            <div className={`text-[10px] font-normal ${selectedTestType === 'bidirectional_recall' ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
-              الاسترجاع الثنائي
-            </div>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={selectedTestType === 'fill_blank_words'}
-            onClick={() => handleSwitchTestType('fill_blank_words')}
-            className={`min-h-11 p-3 rounded-[var(--wird-radius-control)] border text-center transition-all flex flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-              selectedTestType === 'fill_blank_words'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            <ListFilter className={`w-4 h-4 ${selectedTestType === 'fill_blank_words' ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`} />
-            <div className="font-bold text-xs">إكمال الكلمات المفقودة</div>
-            <div className={`text-[10px] font-normal ${selectedTestType === 'fill_blank_words' ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
-              تثبيت المواضع
-            </div>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={selectedTestType === 'random_recall'}
-            onClick={() => handleSwitchTestType('random_recall')}
-            className={`min-h-11 p-3 rounded-[var(--wird-radius-control)] border text-center transition-all flex flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-              selectedTestType === 'random_recall'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            <Shuffle className={`w-4 h-4 ${selectedTestType === 'random_recall' ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`} />
-            <div className="font-bold text-xs">عشوائي من المحفوظ</div>
-            <div className={`text-[10px] font-normal ${selectedTestType === 'random_recall' ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
-              اختبار المفاجأة
-            </div>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={selectedTestType === 'mutashabihat'}
-            onClick={() => handleSwitchTestType('mutashabihat')}
-            className={`min-h-11 p-3 rounded-[var(--wird-radius-control)] border text-center transition-all flex flex-col items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-              selectedTestType === 'mutashabihat'
-                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-[var(--wird-accent)]" />
-            <div className="font-bold text-xs">المتشابهات اللفظية</div>
-            <div className={`text-[10px] font-normal ${selectedTestType === 'mutashabihat' ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
-              الضوابط القرآنية
-            </div>
-          </button>
-        </div>
-
-        {/* Scope Selector Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-[var(--wird-muted)]">نطاق الأسئلة:</span>
-            <div role="group" aria-label="نطاق أسئلة الاختبار" className="inline-flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'all' as const, label: 'كل المحفوظ' },
-                { id: 'surah' as const, label: 'سورة محددة' },
-                { id: 'weak_priority' as const, label: 'أولوية المتعثرة' }
-              ].map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={scope === item.id}
-                  onClick={() => handleSwitchScope(item.id)}
-                  className={`min-h-11 px-3 py-1.5 rounded-[var(--wird-radius-control)] font-bold border transition-colors whitespace-nowrap ${
-                    scope === item.id
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                      : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+      {/* 1. Compact Header & Test Mode Switcher */}
+      <div data-testid="tests-top-toolbar" className="wird-card p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-[var(--wird-text)] flex items-center gap-2">
+              <CheckCircle className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <span>اختبارات الحفظ والتقييم الذاتي المتقدمة</span>
+            </h2>
           </div>
 
-          {scope === 'surah' && (
-            <label className="flex items-center gap-2">
-              <span className="font-semibold text-[var(--wird-muted)] whitespace-nowrap">السورة:</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="نطاق أسئلة الاختبار"
+              value={scope}
+              onChange={e => handleSwitchScope(e.target.value as TestScope)}
+              className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+            >
+              <option value="all">النطاق: كل المحفوظ</option>
+              <option value="surah">النطاق: سورة محددة</option>
+              <option value="weak_priority">النطاق: أولوية المتعثرة</option>
+            </select>
+
+            {scope === 'surah' && (
               <select
                 aria-label="اختيار سورة نطاق الاختبار"
                 value={scopeSurahNumber}
@@ -512,7 +408,7 @@ export const MemorizationTestsView: React.FC<MemorizationTestsViewProps> = ({
                   setScopeSurahNumber(Number(e.target.value));
                   resetQuizState(false);
                 }}
-                className="min-h-11 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+                className="min-h-11 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
               >
                 {ALL_SURAHS.map(s => (
                   <option key={s.number} value={s.number}>
@@ -520,17 +416,84 @@ export const MemorizationTestsView: React.FC<MemorizationTestsViewProps> = ({
                   </option>
                 ))}
               </select>
-            </label>
-          )}
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetTest}
+              aria-label="توليد أسئلة جديدة"
+              className="min-h-11 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-xs font-bold text-[var(--wird-text)] flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">إعادة</span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={showDisplaySettings}
+              onClick={() => setShowDisplaySettings(prev => !prev)}
+              className={`min-h-11 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                showDisplaySettings
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>إعدادات العرض</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDisplaySettings ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
         </div>
 
-        <ReadingDisplaySettingsMenu
-          viewLabel="اختبارات الحفظ"
-          preferences={displayPreferences}
-          onUpdate={updateDisplayPreferences}
-          onReset={resetDisplayPreferences}
-          fontLabel="حجم خط الأسئلة"
-        />
+        {/* Compact Single-Line Test Type Strip (5 Modes) */}
+        <HorizontalScrollRail
+          ariaLabel="شريط أنواع الاختبارات"
+          activeKey={selectedTestType}
+          className="border-t border-[var(--wird-border)] pt-2.5"
+          contentClassName="gap-1.5"
+        >
+          <div role="group" aria-label="نوع الاختبار" className="flex items-center gap-1.5 text-xs font-semibold">
+            {[
+              { id: 'complete_verse' as const, label: 'أكمل الآية التالية', icon: BookOpen },
+              { id: 'bidirectional_recall' as const, label: 'الآية السابقة والتالية', icon: ArrowUpDown },
+              { id: 'fill_blank_words' as const, label: 'إكمال الكلمات المفقودة', icon: ListFilter },
+              { id: 'random_recall' as const, label: 'عشوائي من المحفوظ', icon: Shuffle },
+              { id: 'mutashabihat' as const, label: 'المتشابهات اللفظية', icon: BookOpen }
+            ].map(mode => {
+              const Icon = mode.icon;
+              const isSelected = selectedTestType === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleSwitchTestType(mode.id)}
+                  className={`min-h-11 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    isSelected
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
+                      : 'bg-[var(--wird-surface-muted)] border-transparent text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`} />
+                  <span>{mode.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </HorizontalScrollRail>
+
+        {showDisplaySettings && (
+          <div className="border-t border-[var(--wird-border)] pt-3">
+            <DisplaySettingsPanelContent
+              embedded
+              viewLabel="اختبارات الحفظ"
+              preferences={displayPreferences}
+              onUpdate={updateDisplayPreferences}
+              onReset={resetDisplayPreferences}
+              fontLabel="حجم خط الأسئلة"
+            />
+          </div>
+        )}
       </div>
 
       {/* 2. Finished Test Result Card / Question Body */}
