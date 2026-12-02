@@ -693,20 +693,31 @@ export class CloudSyncCoordinator {
       const preVault = await this.reconcileAccountVaultV4(uid, false);
       assertActiveSyncScope(uid);
 
-      // Wake any outbox mutations hidden behind earlier exponential backoff timers.
+      // Quarantine any unprojectable historical head event in STORE_EVENTS so one broken
+      // event never blocks subsequent local saves or cloud sync.
+      await LocalSyncOutbox.healUnprojectableJournalHead(uid).catch(() => 0);
+      assertActiveSyncScope(uid);
+
+      // Wake any outbox mutations hidden behind earlier exponential backoff timers, and
+      // coalesce superseded older full-snapshot mutations for the same document.
       if (options?.manual || preVault.converged) {
         await LocalSyncOutbox.resetPendingBackoff(Date.now(), uid).catch(() => 0);
         assertActiveSyncScope(uid);
       }
-
-      const existingOutbox = await LocalSyncOutbox.listReadyEntries(Date.now(), 1, uid);
+      const coalescedBeforeDrain = await LocalSyncOutbox.coalesceSupersededSnapshotOutbox(
+        Date.now(),
+        uid
+      ).catch(() => 0);
       assertActiveSyncScope(uid);
-      if (existingOutbox.length === 0) {
-        await this.pullRemoteReconciliation(uid, preVault.converged, false);
-        assertActiveSyncScope(uid);
-      }
+
+      // Pull & project remote events non-blockingly across all collections without pending
+      // local edits (a pending local edit in one collection never blocks other collections).
+      await this.pullRemoteReconciliation(uid, preVault.converged, false);
+      assertActiveSyncScope(uid);
 
       await flushAuxiliaryCloudSyncNow().catch(() => undefined);
+      await LocalSyncOutbox.coalesceSupersededSnapshotOutbox(Date.now(), uid).catch(() => 0);
+      assertActiveSyncScope(uid);
       let hasMore = true;
       let firstPushError: string | null = null;
       const deferredVaultSuperseded: Array<{
@@ -798,10 +809,17 @@ export class CloudSyncCoordinator {
             assertActiveSyncScope(uid);
 
             const errMessage = typeof writeError?.message === 'string' ? writeError.message : '';
+            const rawErrCode = typeof writeError?.code === 'string' ? writeError.code : '';
+            const isPermissionRejectedSingleEnvelope =
+              currentUser.emailVerified &&
+              (rawErrCode === 'permission-denied' ||
+                rawErrCode === 'firestore/permission-denied' ||
+                errMessage.includes('Missing or insufficient permissions'));
             const isRevisionOrEnvelopeConflict =
               errMessage === 'REMOTE_REVISION_CONFLICT' ||
               errMessage === 'REMOTE_EVENT_ID_COLLISION' ||
-              errMessage === 'INVALID_REVISIONED_MUTATION';
+              errMessage === 'INVALID_REVISIONED_MUTATION' ||
+              isPermissionRejectedSingleEnvelope;
 
             if (isRevisionOrEnvelopeConflict) {
               let resolvedRev: number | undefined;
@@ -923,7 +941,8 @@ export class CloudSyncCoordinator {
       assertActiveSyncScope(uid);
 
       this.lastReconcileSummary = {
-        acknowledgedCount: ackedByVault + this.lastReconcileSummary.acknowledgedCount,
+        acknowledgedCount:
+          coalescedBeforeDrain + ackedByVault + this.lastReconcileSummary.acknowledgedCount,
         inboxAdvancedCount: this.lastReconcileSummary.inboxAdvancedCount,
         resolvedConflictCount: this.lastReconcileSummary.resolvedConflictCount,
       };
@@ -1062,7 +1081,25 @@ export class CloudSyncCoordinator {
         assertActiveSyncScope(uid);
         if (snapshot.empty) break;
         const remoteEvents = snapshot.docs.map((item) => item.data()) as unknown as RemoteInboxEventInput[];
-        await LocalSyncOutbox.importRemotePage(remoteEvents, uid);
+        const highestObservedSeq = remoteEvents.reduce(
+          (max, item) =>
+            item && Number.isSafeInteger(item.serverSequence) && item.serverSequence > max
+              ? item.serverSequence
+              : max,
+          cursor
+        );
+        try {
+          await LocalSyncOutbox.importRemotePage(remoteEvents, uid);
+        } catch (pageImportErr) {
+          if (isSyncScopeChanged(pageImportErr)) throw pageImportErr;
+          // Non-blocking fallback: skip any malformed/legacy V1 event or sequence gap so
+          // a single invalid historical event never freezes `remoteCursor` or blocks newer events.
+          await LocalSyncOutbox.importRemoteEventsNonBlocking(
+            remoteEvents,
+            highestObservedSeq,
+            uid
+          );
+        }
         assertActiveSyncScope(uid);
         if (snapshot.size < 100) break;
       }
@@ -1084,12 +1121,16 @@ export class CloudSyncCoordinator {
       }
 
       assertActiveSyncScope(uid);
-      let projection = await projectRemoteInboxBatch(100);
+      let projection = await projectRemoteInboxBatch(100, undefined, { continueOnBlocked: true });
       assertActiveSyncScope(uid);
       let batchPages = 1;
-      while (!projection.reason && projection.projectedCount === 100 && batchPages < 15) {
+      while (
+        !projection.reason &&
+        projection.projectedCount + (projection.skippedBlockedCount ?? 0) === 100 &&
+        batchPages < 15
+      ) {
         batchPages++;
-        projection = await projectRemoteInboxBatch(100);
+        projection = await projectRemoteInboxBatch(100, undefined, { continueOnBlocked: true });
         assertActiveSyncScope(uid);
       }
 

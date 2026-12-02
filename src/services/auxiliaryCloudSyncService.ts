@@ -1,8 +1,10 @@
 import {
   AUXILIARY_SYNC_DOCUMENT_ID,
   captureAuxiliaryDomainSnapshot,
+  isValidAuxiliaryDomainSnapshot,
 } from './auxiliaryDomainsSchema';
 import { persistJournaledSnapshot } from './journaledSnapshotService';
+import { LocalSyncOutbox } from './localSyncOutbox';
 import { StorageService } from './storageService';
 import { isApplyingRemoteSync } from './syncTombstoneRegistry';
 
@@ -60,13 +62,16 @@ export async function flushAuxiliaryCloudSyncNow(): Promise<boolean> {
 
   const expectedScope = StorageService.getStorageScope();
   const snapshot = captureAuxiliaryDomainSnapshot((key) => StorageService.getRawItem(key), Date.now());
+  if (!isValidAuxiliaryDomainSnapshot(snapshot)) {
+    return false;
+  }
   const contentFingerprint = computeAuxiliaryFingerprint(snapshot);
 
   if (lastEnqueuedByScope.get(expectedScope) === contentFingerprint) {
     return true;
   }
 
-  const result = await persistJournaledSnapshot(
+  let result = await persistJournaledSnapshot(
     {
       collection: 'syncMeta',
       documentId: AUXILIARY_SYNC_DOCUMENT_ID,
@@ -75,6 +80,21 @@ export async function flushAuxiliaryCloudSyncNow(): Promise<boolean> {
     () => true,
     { expectedStorageScope: expectedScope }
   );
+
+  if (!result.success && result.recoveryBlocked && !result.recoveredPriorEvents) {
+    const healed = await LocalSyncOutbox.healUnprojectableJournalHead().catch(() => 0);
+    if (healed > 0 && StorageService.getStorageScope() === expectedScope) {
+      result = await persistJournaledSnapshot(
+        {
+          collection: 'syncMeta',
+          documentId: AUXILIARY_SYNC_DOCUMENT_ID,
+          payload: { auxiliarySnapshot: snapshot },
+        },
+        () => true,
+        { expectedStorageScope: expectedScope }
+      );
+    }
+  }
 
   if (result.success) {
     lastEnqueuedByScope.set(expectedScope, contentFingerprint);

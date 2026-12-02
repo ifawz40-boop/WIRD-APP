@@ -29,8 +29,18 @@ const MAX_ENGINE_PLAN_MUTATION_PAYLOAD_BYTES = 450_000;
 const maxMutationPayloadBytes = (collection: string, payload?: Record<string, unknown>) => {
   if (collection === 'enginePlans') return MAX_ENGINE_PLAN_MUTATION_PAYLOAD_BYTES;
   // Session completion may atomically carry the full engine-plan snapshot
-  // inside a grouped syncMeta transaction.
+  // inside a grouped syncMeta transaction, and auxiliaryDomainsV1 / accountCloudVaultV4
+  // carry multi-domain worship state bounded well within Firestore's 1 MiB limit.
   if (collection === 'syncMeta') {
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      !Array.isArray(payload) &&
+      ((payload.auxiliarySnapshot && typeof payload.auxiliarySnapshot === 'object') ||
+        (payload.vaultBundle && typeof payload.vaultBundle === 'object'))
+    ) {
+      return MAX_ENGINE_PLAN_MUTATION_PAYLOAD_BYTES;
+    }
     const transaction = payload?.transaction;
     if (transaction && typeof transaction === 'object' && !Array.isArray(transaction)) {
       const operations = (transaction as Record<string, unknown>).operations;
@@ -3898,6 +3908,491 @@ export class IndexedDbSyncJournal {
             transaction.error || new Error('Vault converged state reconciliation aborted.')
           )
         );
+    });
+  }
+
+  /**
+   * Quarantine unprojectable poison head events (or heal sequence gaps) in `STORE_EVENTS`
+   * so one malformed historical event never blocks subsequent valid events or new writes.
+   * Any matching `STORE_OUTBOX` entry for the quarantined event is acknowledged and removed
+   * so invalid bytes are never uploaded to Firestore.
+   */
+  async quarantineUnprojectableHeadEvents(
+    canApply: (event: JournalEvent) => boolean,
+    nowMs: number = Date.now()
+  ): Promise<number> {
+    const uid = activeUid();
+    if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
+      throw new Error('وقت عزل الحدث التالف غير صالح.');
+    }
+    let quarantinedCount = 0;
+
+    for (let pass = 0; pass < 50; pass++) {
+      const cursor = await this.getProjectionCursor();
+      const nextEvents = await this.listEventsAfter(cursor, 1);
+      const head = nextEvents[0];
+      if (!head) break;
+
+      const hasSequenceGap = head.sequence > cursor + 1;
+      let shouldQuarantineHead = false;
+      if (!hasSequenceGap) {
+        if (head.projectionRequired === false) {
+          break;
+        }
+        try {
+          if (canApply(head)) {
+            break;
+          }
+          shouldQuarantineHead = true;
+        } catch {
+          shouldQuarantineHead = true;
+        }
+      }
+
+      if (!hasSequenceGap && !shouldQuarantineHead) break;
+
+      const database = await this.openDatabase();
+      const stepped = await new Promise<boolean>((resolve, reject) => {
+        const transaction = database.transaction(
+          [STORE_EVENTS, STORE_OUTBOX, STORE_ACKNOWLEDGEMENTS, STORE_METADATA],
+          'readwrite'
+        );
+        const eventsStore = transaction.objectStore(STORE_EVENTS);
+        const outboxStore = transaction.objectStore(STORE_OUTBOX);
+        const ackStore = transaction.objectStore(STORE_ACKNOWLEDGEMENTS);
+        const metadataStore = transaction.objectStore(STORE_METADATA);
+
+        const metaReq = metadataStore.get(uid);
+        const eventReq = eventsStore.get(head.key);
+        const outboxReq = outboxStore.get(head.key);
+        let metadata: DeviceMetadata | undefined;
+        let currentEvent: JournalEvent | undefined;
+        let outboxEntry: JournalOutboxEntry | undefined;
+        let readsRemaining = 3;
+        let changed = false;
+
+        const finish = () => {
+          readsRemaining--;
+          if (readsRemaining !== 0) return;
+          const liveCursor = metadata?.lastProjectedSequence ?? 0;
+          if (liveCursor !== cursor || !currentEvent) return;
+
+          if (hasSequenceGap && head.sequence > liveCursor + 1) {
+            metadataStore.put({
+              ...(metadata || {
+                uid,
+                deviceId: createSecureId(),
+                schemaVersion: 1,
+                nextSequence: head.sequence + 1,
+                lastProjectedSequence: 0,
+              }),
+              lastProjectedSequence: head.sequence - 1,
+            } satisfies DeviceMetadata);
+            changed = true;
+            return;
+          }
+
+          if (shouldQuarantineHead && currentEvent.sequence === liveCursor + 1) {
+            eventsStore.put({
+              ...currentEvent,
+              projectionRequired: false,
+            } satisfies JournalEvent);
+            if (outboxEntry) {
+              ackStore.put({
+                key: outboxEntry.key,
+                uid,
+                mutationId: outboxEntry.mutationId,
+                fingerprint: outboxEntry.fingerprint,
+                acknowledgedAtMs: nowMs,
+              } satisfies AcknowledgementRecord);
+              outboxStore.delete(outboxEntry.key);
+            }
+            metadataStore.put({
+              ...(metadata || {
+                uid,
+                deviceId: currentEvent.deviceId || createSecureId(),
+                schemaVersion: 1,
+                nextSequence: currentEvent.sequence + 1,
+                lastProjectedSequence: 0,
+              }),
+              lastProjectedSequence: currentEvent.sequence,
+            } satisfies DeviceMetadata);
+            changed = true;
+          }
+        };
+
+        metaReq.onsuccess = () => {
+          metadata = metaReq.result as DeviceMetadata | undefined;
+          finish();
+        };
+        eventReq.onsuccess = () => {
+          currentEvent = eventReq.result as JournalEvent | undefined;
+          finish();
+        };
+        outboxReq.onsuccess = () => {
+          outboxEntry = outboxReq.result as JournalOutboxEntry | undefined;
+          finish();
+        };
+        transaction.oncomplete = () => resolve(changed);
+        transaction.onabort = () =>
+          reject(normalizeError(transaction.error || new Error('Quarantine head event aborted.')));
+      });
+
+      if (!stepped) break;
+      if (shouldQuarantineHead) quarantinedCount++;
+    }
+
+    return quarantinedCount;
+  }
+
+  /**
+   * Coalesce older superseded full-snapshot `upsert` mutations in `STORE_OUTBOX` when a newer
+   * full-snapshot `upsert` for the exact same single-document target is already queued.
+   * Prevents an older stale/oversize snapshot from blocking newer updates for that collection.
+   */
+  async coalesceSupersededSnapshotOutbox(nowMs: number = Date.now()): Promise<number> {
+    const uid = activeUid();
+    if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
+      throw new Error('وقت دمج عمليات المزامنة المتتالية غير صالح.');
+    }
+    const coalescibleTargets = new Set([
+      'profile:main',
+      'plans:snapshot',
+      'enginePlans:snapshot',
+      'portions:snapshot',
+      'weakVerses:snapshot',
+      'ruqyahProgress:snapshot',
+      'syncMeta:auxiliaryDomainsV1',
+      'syncMeta:accountCloudVaultV4',
+    ]);
+
+    const database = await this.openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(
+        [STORE_OUTBOX, STORE_ACKNOWLEDGEMENTS],
+        'readwrite'
+      );
+      const outbox = transaction.objectStore(STORE_OUTBOX);
+      const acknowledgements = transaction.objectStore(STORE_ACKNOWLEDGEMENTS);
+      const outboxReq = outbox.index('uid').getAll(IDBKeyRange.only(uid));
+      let coalescedCount = 0;
+
+      outboxReq.onsuccess = () => {
+        const entries = (outboxReq.result as JournalOutboxEntry[]) || [];
+        const groups = new Map<string, JournalOutboxEntry[]>();
+        for (const entry of entries) {
+          if (entry.operation !== 'upsert') continue;
+          const targetKey = `${entry.collection}:${entry.documentId}`;
+          if (!coalescibleTargets.has(targetKey)) continue;
+          const list = groups.get(targetKey) || [];
+          list.push(entry);
+          groups.set(targetKey, list);
+        }
+
+        for (const list of groups.values()) {
+          if (list.length <= 1) continue;
+          list.sort(
+            (a, b) =>
+              a.sequence - b.sequence ||
+              a.queuedAtMs - b.queuedAtMs ||
+              a.mutationId.localeCompare(b.mutationId)
+          );
+          const older = list.slice(0, -1);
+          for (const item of older) {
+            acknowledgements.put({
+              key: item.key,
+              uid,
+              mutationId: item.mutationId,
+              fingerprint: item.fingerprint,
+              acknowledgedAtMs: nowMs,
+            } satisfies AcknowledgementRecord);
+            outbox.delete(item.key);
+            coalescedCount++;
+          }
+        }
+      };
+
+      transaction.oncomplete = () => resolve(coalescedCount);
+      transaction.onabort = () =>
+        reject(normalizeError(transaction.error || new Error('Outbox coalescing aborted.')));
+    });
+  }
+
+  /**
+   * Non-blocking fallback for `importRemotePage`: imports every valid `schemaVersion: 2`
+   * event while skipping individual legacy (`schemaVersion: 1`), malformed, or sequence-gap
+   * events so one bad event in Firestore `users/{uid}/events` never freezes `remoteCursor`.
+   */
+  async importRemoteEventsNonBlocking(
+    events: unknown[],
+    highestObservedSequence: number = 0
+  ): Promise<{ importedCount: number; skippedCount: number; cursor: number }> {
+    const uid = activeUid();
+    if (!Array.isArray(events) || events.length > 100) {
+      throw new Error('حجم صفحة الأحداث السحابية غير صالح.');
+    }
+    const validEvents: RemoteInboxEvent[] = [];
+    let skippedCount = 0;
+    let maxObserved = Number.isSafeInteger(highestObservedSequence) && highestObservedSequence > 0
+      ? highestObservedSequence
+      : 0;
+
+    for (const raw of events) {
+      const event = raw as RemoteInboxEventInput;
+      if (event && Number.isSafeInteger(event.serverSequence) && event.serverSequence > maxObserved) {
+        maxObserved = event.serverSequence;
+      }
+      let payloadBytes = Number.MAX_SAFE_INTEGER;
+      try {
+        if (event && isRecord(event.payload)) {
+          payloadBytes = byteLength(JSON.stringify(event.payload) || '');
+        }
+      } catch {
+        payloadBytes = Number.MAX_SAFE_INTEGER;
+      }
+
+      const isValid =
+        Boolean(event) &&
+        event.uid === uid &&
+        event.schemaVersion === 2 &&
+        event.eventType === 'domain-mutation' &&
+        validMutationId(event.eventId) &&
+        validMutationId(event.mutationId) &&
+        event.eventId === event.mutationId &&
+        validMutationId(event.deviceId) &&
+        ALLOWED_COLLECTIONS.has(event.collection) &&
+        typeof event.documentId === 'string' &&
+        Boolean(event.documentId) &&
+        !event.documentId.includes('/') &&
+        !/[\u0000-\u001f]/.test(event.documentId) &&
+        byteLength(event.documentId) <= 1500 &&
+        (event.operation === 'upsert' || event.operation === 'tombstone') &&
+        Number.isSafeInteger(event.occurredAtMs) &&
+        event.occurredAtMs >= 0 &&
+        Number.isSafeInteger(event.baseRevision) &&
+        event.baseRevision >= 0 &&
+        Number.isSafeInteger(event.revision) &&
+        event.revision === event.baseRevision + 1 &&
+        Number.isSafeInteger(event.serverSequence) &&
+        event.serverSequence >= 1 &&
+        isRecord(event.payload) &&
+        payloadBytes <= maxMutationPayloadBytes(event.collection, event.payload);
+
+      if (!isValid) {
+        skippedCount++;
+        continue;
+      }
+      validEvents.push({
+        ...event,
+        key: uid + ':' + event.eventId,
+        fingerprint: fingerprintRemoteInboxEvent(event),
+      });
+    }
+
+    validEvents.sort((a, b) => a.serverSequence - b.serverSequence);
+    const database = await this.openDatabase();
+
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction([STORE_REMOTE_INBOX, STORE_METADATA], 'readwrite');
+      const inbox = transaction.objectStore(STORE_REMOTE_INBOX);
+      const metadataStore = transaction.objectStore(STORE_METADATA);
+      const metadataReq = metadataStore.get(uid);
+      const countReq = inbox.index('uid').count(IDBKeyRange.only(uid));
+      const existingReqs = validEvents.map((evt) => inbox.get(evt.key));
+
+      let metadata: DeviceMetadata | undefined;
+      let inboxCount = 0;
+      const existing: Array<RemoteInboxEvent | undefined> = new Array(validEvents.length);
+      let readsRemaining = 2 + existingReqs.length;
+      let importedCount = 0;
+      let resultCursor = 0;
+
+      const finish = () => {
+        readsRemaining--;
+        if (readsRemaining !== 0) return;
+        const cursor = metadata?.remoteCursor ?? 0;
+        const projectionCursor = metadata?.remoteProjectionCursor ?? 0;
+        let nextCursor = Math.max(cursor, maxObserved);
+
+        for (let i = 0; i < validEvents.length; i++) {
+          const evt = validEvents[i];
+          const stored = existing[i];
+          if (evt.serverSequence <= cursor) continue;
+          if (stored) {
+            nextCursor = Math.max(nextCursor, evt.serverSequence);
+            continue;
+          }
+          if (inboxCount + importedCount >= MAX_REMOTE_INBOX_EVENTS) {
+            nextCursor = evt.serverSequence - 1;
+            break;
+          }
+          inbox.put(evt);
+          importedCount++;
+          nextCursor = Math.max(nextCursor, evt.serverSequence);
+        }
+
+        if (nextCursor > cursor) {
+          metadataStore.put({
+            ...(metadata || {
+              uid,
+              deviceId: createSecureId(),
+              schemaVersion: 1,
+              nextSequence: 1,
+              lastProjectedSequence: 0,
+            }),
+            remoteCursor: nextCursor,
+            remoteProjectionCursor: Math.min(projectionCursor, nextCursor),
+          } satisfies DeviceMetadata);
+        }
+        resultCursor = Math.max(cursor, nextCursor);
+      };
+
+      metadataReq.onsuccess = () => {
+        metadata = metadataReq.result as DeviceMetadata | undefined;
+        finish();
+      };
+      countReq.onsuccess = () => {
+        inboxCount = countReq.result;
+        finish();
+      };
+      existingReqs.forEach((req, idx) => {
+        req.onsuccess = () => {
+          existing[idx] = req.result as RemoteInboxEvent | undefined;
+          finish();
+        };
+      });
+      transaction.oncomplete = () => resolve({ importedCount, skippedCount, cursor: resultCursor });
+      transaction.onabort = () =>
+        reject(normalizeError(transaction.error || new Error('Non-blocking remote import aborted.')));
+    });
+  }
+
+  /**
+   * Archive one blocked remote inbox event into `STORE_PROJECTION_CONFLICTS` and advance
+   * `remoteProjectionCursor` past it so subsequent remote events for other collections
+   * continue projecting immediately without Head-of-Line blocking.
+   */
+  async quarantineBlockedRemoteInboxEvent(
+    sequence: number,
+    reason: string,
+    localSnapshot: Record<string, string | null>,
+    nowMs: number = Date.now()
+  ): Promise<boolean> {
+    const uid = activeUid();
+    if (!Number.isSafeInteger(sequence) || sequence < 1) return false;
+    const database = await this.openDatabase();
+
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(
+        [STORE_METADATA, STORE_REMOTE_INBOX, STORE_PROJECTION_CONFLICTS],
+        'readwrite'
+      );
+      const metadataStore = transaction.objectStore(STORE_METADATA);
+      const inbox = transaction.objectStore(STORE_REMOTE_INBOX);
+      const conflicts = transaction.objectStore(STORE_PROJECTION_CONFLICTS);
+
+      const metadataReq = metadataStore.get(uid);
+      const eventReq = inbox.index('uidServerSequence').get([uid, sequence]);
+      const allConflictsReq = conflicts.index('uid').getAll(IDBKeyRange.only(uid));
+
+      let metadata: DeviceMetadata | undefined;
+      let event: RemoteInboxEvent | undefined;
+      let allConflicts: RemoteProjectionConflict[] = [];
+      let readsRemaining = 3;
+      let quarantined = false;
+
+      const finish = () => {
+        readsRemaining--;
+        if (readsRemaining !== 0) return;
+
+        const cursor = metadata?.remoteProjectionCursor ?? 0;
+        const remoteCursor = metadata?.remoteCursor ?? 0;
+        if (!event) {
+          if (metadata && sequence > cursor && sequence <= remoteCursor) {
+            const nextMeta: DeviceMetadata = {
+              ...metadata,
+              remoteProjectionCursor: sequence,
+            };
+            if (nextMeta.remoteProjectionIntent?.sequence === sequence) {
+              delete nextMeta.remoteProjectionIntent;
+            }
+            metadataStore.put(nextMeta);
+            quarantined = true;
+          }
+          return;
+        }
+
+        const conflictKey = uid + ':' + event.eventId;
+        const existingConflict = allConflicts.find((c) => c.key === conflictKey);
+        let boundedLocalSnapshot = isRecord(localSnapshot) ? localSnapshot : {};
+        try {
+          if (byteLength(JSON.stringify(boundedLocalSnapshot)) > MAX_CONFLICT_SNAPSHOT_BYTES) {
+            boundedLocalSnapshot = {};
+          }
+        } catch {
+          boundedLocalSnapshot = {};
+        }
+
+        if (!existingConflict) {
+          if (allConflicts.length >= MAX_PROJECTION_CONFLICTS) {
+            const resolvedList = allConflicts
+              .filter((c) => c.status === 'resolved')
+              .sort((a, b) => a.createdAtMs - b.createdAtMs);
+            if (resolvedList[0]) {
+              conflicts.delete(resolvedList[0].key);
+            } else {
+              const oldestOpen = [...allConflicts].sort((a, b) => a.createdAtMs - b.createdAtMs)[0];
+              if (oldestOpen) conflicts.delete(oldestOpen.key);
+            }
+          }
+          conflicts.put({
+            key: conflictKey,
+            uid,
+            event,
+            reason: (reason || 'projection_failed').slice(0, 80),
+            localSnapshot: boundedLocalSnapshot,
+            createdAtMs: nowMs,
+            updatedAtMs: nowMs,
+            status: 'open',
+          } satisfies RemoteProjectionConflict);
+        }
+
+        inbox.delete(event.key);
+        const updatedMeta: DeviceMetadata = {
+          ...(metadata || {
+            uid,
+            deviceId: createSecureId(),
+            schemaVersion: 1,
+            nextSequence: 1,
+            lastProjectedSequence: 0,
+            remoteCursor: Math.max(remoteCursor, sequence),
+          }),
+          remoteCursor: Math.max(remoteCursor, sequence),
+          remoteProjectionCursor: Math.max(cursor, sequence),
+        };
+        if (updatedMeta.remoteProjectionIntent && updatedMeta.remoteProjectionIntent.sequence <= sequence) {
+          delete updatedMeta.remoteProjectionIntent;
+        }
+        metadataStore.put(updatedMeta);
+        quarantined = true;
+      };
+
+      metadataReq.onsuccess = () => {
+        metadata = metadataReq.result as DeviceMetadata | undefined;
+        finish();
+      };
+      eventReq.onsuccess = () => {
+        event = eventReq.result as RemoteInboxEvent | undefined;
+        finish();
+      };
+      allConflictsReq.onsuccess = () => {
+        allConflicts = (allConflictsReq.result as RemoteProjectionConflict[]) || [];
+        finish();
+      };
+
+      transaction.oncomplete = () => resolve(quarantined);
+      transaction.onabort = () =>
+        reject(normalizeError(transaction.error || new Error('Quarantine remote inbox event aborted.')));
     });
   }
 

@@ -404,7 +404,7 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
                   <span className="text-xs font-bold text-[var(--wird-text)]">
                     سجل الاستشارة ({chatMessages.length})
                   </span>
-                  <span className="hidden sm:inline text-[11px] text-[var(--wird-muted)]">
+                  <span className="text-[11px] text-[var(--wird-muted)]">
                     · لتنظيم الحفظ والمراجعة فقط
                   </span>
                 </div>
@@ -414,7 +414,7 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
                     type="button"
                     aria-expanded={showQuickActions}
                     onClick={() => setShowQuickActions(prev => !prev)}
-                    className={`min-h-10 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    className={`min-h-11 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                       showQuickActions
                         ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                         : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
@@ -430,7 +430,7 @@ export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
                       type="button"
                       onClick={handleClearConversation}
                       disabled={isLoading}
-                      className="min-h-10 px-3 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-strong)] text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                      className="min-h-11 px-3 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-strong)] text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>محادثة جديدة</span>

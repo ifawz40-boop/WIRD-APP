@@ -772,7 +772,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* 2B. Quick-Resume Multi-Khatma Reading Strip */}
       {activeReadingKhatmas.length > 0 && (
-        <WirdCard aria-label="ختمات القراءة المتعددة والاستكمال السريع" className="space-y-3">
+        <WirdCard role="region" aria-label="ختمات القراءة المتعددة والاستكمال السريع" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />

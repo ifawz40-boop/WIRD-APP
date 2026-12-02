@@ -101,7 +101,7 @@ test.describe('WIRD memorization plans UX', () => {
     await expect(friday).toHaveAttribute('aria-pressed', 'false');
     await expect(friday).toHaveCSS('min-height', '44px');
     await friday.click();
-    await expect(page.getByRole('button', { name: 'الجمعة ✓' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'الجمعة', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('button', { name: 'التالي' }).click();
     await expect(page.getByRole('button', { name: /معاينة الجدول المقترح/ })).toHaveCSS('min-height', '44px');

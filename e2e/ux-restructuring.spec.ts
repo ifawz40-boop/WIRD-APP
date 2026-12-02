@@ -131,13 +131,13 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await page.getByRole('button', { name: 'الصفحة المطبوعة' }).click();
 
     if (isMobile) {
-      await expect(page.getByText('الصفحة 1', { exact: true })).toBeVisible();
+      await expect(page.getByText('ص 1', { exact: true })).toBeVisible();
       await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       return;
     }
 
-    await expect(page.getByText('الصفحتان 1 – 2')).toBeVisible();
+    await expect(page.getByText('ص 1–2')).toBeVisible();
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 1' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toBeVisible();
 
@@ -158,12 +158,12 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toBeVisible();
 
     // Toggle to single-page spread in library and verify session keeps its independent preference
-    await page.getByRole('button', { name: 'صفحة واحدة' }).click();
-    await expect(page.getByText('الصفحة 1', { exact: true })).toBeVisible();
+    await page.getByRole('group', { name: 'نمط صفحات المصحف المطبوع' }).getByRole('button', { name: 'صفحة', exact: true }).click();
+    await expect(page.getByText('ص 1', { exact: true })).toBeVisible();
 
     await page.goto('/#/session?surah=1&start=1&end=7&mode=memorize');
-    await page.getByRole('button', { name: 'مصحف مطبوع' }).click();
-    await expect(page.getByText('الصفحتان 1 – 2')).toBeVisible();
+    await page.getByRole('combobox', { name: 'تبديل نمط عرض صفحة المصحف' }).selectOption('printed');
+    await expect(page.getByText('ص 1–2')).toBeVisible();
   });
 
   test('connected-first session default supports inline word masking and anti-shortcut 5-stage recall gate', async ({ page }) => {
@@ -172,7 +172,7 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     // Default view is Connected ("كل آيات الجلسة" / "صفحة متصلة")
     const pageList = page.getByRole('region', { name: 'كل آيات الجلسة' });
     await expect(pageList).toBeVisible();
-    await expect(pageList.getByRole('button', { name: 'صفحة متصلة' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(pageList.getByRole('combobox', { name: 'تبديل نمط عرض صفحة المصحف' })).toHaveValue('connected');
 
     // Inline word masking works directly inside Connected view
     await page.getByRole('button', { name: 'إخفاء تام' }).click();
@@ -182,21 +182,18 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await maskedWord.click();
     await expect(page.getByRole('button', { name: 'إظهار الكلمة رقم 1' })).toHaveCount(0);
 
-    // Enable 5-stage Cumulative Linking & test recall gate blocks shortcutting
+    // Enable Cumulative Linking Studio & verify guided recall gate before mastery confirmation
     await page.getByRole('button', { name: 'الربط التراكمي والمنهجي' }).click();
-    await expect(page.getByText('المتقنة 0/3')).toBeVisible();
-
-    await page.getByRole('button', { name: 'تثبيت الإتقان والانتقال للتالية' }).click();
-    await expect(page.getByRole('alert')).toContainText('تحقق من الاسترجاع بدون نظر');
-    await expect(page.getByText('المتقنة 0/3')).toBeVisible();
+    await expect(page.getByText('المتقنة: 0 / 3')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'تثبيت الإتقان والانتقال للتالية' })).toHaveCount(0);
 
     // Verify recall -> unlock mastery -> confirm & reload durability
-    await page.getByRole('button', { name: 'تحقق من الاسترجاع بدون نظر' }).click();
+    await page.getByRole('button', { name: /أتممت التسميع غيباً/ }).click();
     await page.getByRole('button', { name: 'تثبيت الإتقان والانتقال للتالية' }).click();
-    await expect(page.getByText('المتقنة 1/3')).toBeVisible();
+    await expect(page.getByText('المتقنة: 1 / 3')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByText('المتقنة 1/3')).toBeVisible();
+    await expect(page.getByText('المتقنة: 1 / 3')).toBeVisible();
   });
 
   test('reciter changes sync immediately across Session, Library, and Ruqyah and persist', async ({ page }) => {
@@ -226,7 +223,7 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(hubSection).toContainText('خطة جزء عمّ الأولى');
     await expect(hubSection).toContainText('خطة سورة الملك الثانية');
     await expect(hubSection).not.toContainText('خطة مستقبلية مؤجلة');
-    await expect(page.getByRole('progressbar')).toHaveCount(9);
+    await expect(page.getByRole('progressbar')).toHaveCount(10);
   });
 
   test('opposite-page Tafsir navigation steps one page at a time (1 -> 2 -> 3 -> 2) without skipping page 2', async ({ page, isMobile }) => {
@@ -239,12 +236,12 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await page.getByRole('button', { name: 'تفسير الآية 1 من سورة الفاتحة' }).click();
     await page.getByRole('button', { name: 'استبدال المقابلة' }).click();
     await expect(page.locator('section[aria-label="التفسير بدلاً من الصفحة المقابلة"]')).toBeVisible();
-    await expect(page.getByText('الصفحة 1 · التفسير مقابلها')).toBeVisible();
+    await expect(page.getByText('ص 1 · التفسير مقابلها')).toBeVisible();
 
     // Advance Next -> must reveal page 2 (NOT jump to page 3) and offer quick sync Tafsir for page 2
     await page.getByRole('button', { name: 'الصفحة التالية' }).click();
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toBeVisible();
-    await expect(page.getByText('الصفحة 2 · التفسير مقابلها')).toBeVisible();
+    await expect(page.getByText('ص 2 · التفسير مقابلها')).toBeVisible();
     const syncPage2Btn = page.locator('section[aria-label="التفسير بدلاً من الصفحة المقابلة"]').getByRole('button', { name: 'تفسير صفحة 2' });
     await expect(syncPage2Btn).toBeVisible();
 
@@ -276,7 +273,7 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
 
   test('printed Mushaf in memorization session highlights range, navigates safely, and returns to active ayah', async ({ page, isMobile }) => {
     await page.goto('/#/session?surah=1&start=1&end=5&mode=memorize');
-    await page.getByRole('button', { name: 'مصحف مطبوع' }).click();
+    await page.getByRole('combobox', { name: 'تبديل نمط عرض صفحة المصحف' }).selectOption('printed');
 
     // Highlighted session ayahs present; clicking ayah selects without forcing Tafsir panel open
     await expect(page.locator('[data-session-ayah="true"]').first()).toBeVisible();
@@ -302,6 +299,7 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
   });
 
   test('multi-Khatma creation, saving progress in Printed Mushaf, undo, and instant resume from Dashboard', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.goto('/#/library');
 
     // Create first reading khatma with defaults

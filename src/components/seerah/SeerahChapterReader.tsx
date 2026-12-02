@@ -236,6 +236,7 @@ export const SeerahChapterReader: React.FC<SeerahChapterReaderProps> = ({
 
             <button
               type="button"
+              aria-label={isCompleted ? 'مقروء (إلغاء التحديد)' : 'تحديد الفصل كمقروء'}
               aria-pressed={isCompleted}
               onClick={() => onToggleCompleted(chapter.id)}
               className={`min-h-11 px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${

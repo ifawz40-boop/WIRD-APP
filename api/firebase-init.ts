@@ -28,20 +28,34 @@ export default function handler(req: any, res: any) {
     return res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
   }
   const appletConfig = readPublicFirebaseConfig();
+  const canonicalApplet =
+    appletConfig.projectId && appletConfig.projectId !== 'wird-quran-app'
+      ? {}
+      : appletConfig;
+  const envProjectId = process.env.VITE_FIREBASE_PROJECT_ID;
+  const useEnv = !envProjectId || envProjectId === 'wird-quran-app';
   const host = String(req.headers?.host || '').split(':')[0];
   const authDomain =
     host === 'wird-app.vercel.app'
       ? 'wird-app.vercel.app'
-      : process.env.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain || 'wird-quran-app.firebaseapp.com';
+      : (useEnv ? process.env.VITE_FIREBASE_AUTH_DOMAIN : '') ||
+        canonicalApplet.authDomain ||
+        'wird-quran-app.firebaseapp.com';
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   return res.status(200).json({
-    projectId: process.env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId || 'wird-quran-app',
-    appId: process.env.VITE_FIREBASE_APP_ID || appletConfig.appId || '',
-    apiKey: process.env.VITE_FIREBASE_API_KEY || appletConfig.apiKey || '',
+    projectId: 'wird-quran-app',
+    appId: (useEnv ? process.env.VITE_FIREBASE_APP_ID : '') || canonicalApplet.appId || '',
+    apiKey: (useEnv ? process.env.VITE_FIREBASE_API_KEY : '') || canonicalApplet.apiKey || '',
     authDomain,
-    storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || appletConfig.storageBucket || '',
-    messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || appletConfig.messagingSenderId || '',
+    storageBucket:
+      (useEnv ? process.env.VITE_FIREBASE_STORAGE_BUCKET : '') ||
+      canonicalApplet.storageBucket ||
+      'wird-quran-app.firebasestorage.app',
+    messagingSenderId:
+      (useEnv ? process.env.VITE_FIREBASE_MESSAGING_SENDER_ID : '') ||
+      canonicalApplet.messagingSenderId ||
+      '741238306826',
   });
 }

@@ -99,7 +99,7 @@ function parseIsoMs(iso: unknown): number {
 export function isValidAuxiliaryDomainSnapshot(value: unknown): value is AuxiliaryDomainSnapshotV1 {
   if (!isPlainRecord(value)) return false;
   if (value.schemaVersion !== 1) return false;
-  if (typeof value.updatedAtMs !== 'number' || !Number.isSafeInteger(value.updatedAtMs) || value.updatedAtMs < 0) {
+  if (typeof value.updatedAtMs !== 'number' || !Number.isFinite(value.updatedAtMs) || value.updatedAtMs < 0) {
     return false;
   }
   if (!Array.isArray(value.pageBookmarks) || value.pageBookmarks.length > 604 || !value.pageBookmarks.every(isValidPage)) {
@@ -117,11 +117,11 @@ export function isValidAuxiliaryDomainSnapshot(value: unknown): value is Auxilia
     field === null || (typeof field === 'string' && field.length <= maxLen);
 
   return (
-    nullableBoundedString(value.lastReadingPositionRaw, 2_000) &&
-    nullableBoundedString(value.readingKhatmasRaw, 48_000) &&
-    nullableBoundedString(value.adhkarProgressRaw, 48_000) &&
-    nullableBoundedString(value.seerahV2Raw, 16_000) &&
-    nullableBoundedString(value.videoSeriesRaw, 48_000)
+    nullableBoundedString(value.lastReadingPositionRaw, 8_000) &&
+    nullableBoundedString(value.readingKhatmasRaw, 120_000) &&
+    nullableBoundedString(value.adhkarProgressRaw, 120_000) &&
+    nullableBoundedString(value.seerahV2Raw, 48_000) &&
+    nullableBoundedString(value.videoSeriesRaw, 120_000)
   );
 }
 
@@ -129,19 +129,122 @@ function pruneAdhkarRawForSync(raw: string | null): string | null {
   if (!raw) return null;
   const parsed = safeJsonParse(raw);
   if (!isPlainRecord(parsed)) return null;
-  const countsByDate = isPlainRecord(parsed.countsByDate) ? parsed.countsByDate : {};
-  const recentDates = Object.keys(countsByDate)
-    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
-    .sort((a, b) => b.localeCompare(a))
-    .slice(0, 90);
-  const prunedCounts: Record<string, unknown> = {};
-  for (const dateKey of recentDates) {
-    prunedCounts[dateKey] = countsByDate[dateKey];
+  if (raw.length <= 90_000) return raw;
+
+  const daysSource = isPlainRecord(parsed.days) ? parsed.days : null;
+  const legacySource = isPlainRecord(parsed.countsByDate) ? parsed.countsByDate : null;
+  const sortedDays = daysSource
+    ? Object.keys(daysSource).sort((a, b) => {
+        const aMs = isPlainRecord(daysSource[a]) && typeof daysSource[a].updatedAtMs === 'number'
+          ? Number(daysSource[a].updatedAtMs)
+          : 0;
+        const bMs = isPlainRecord(daysSource[b]) && typeof daysSource[b].updatedAtMs === 'number'
+          ? Number(daysSource[b].updatedAtMs)
+          : 0;
+        return bMs - aMs || b.localeCompare(a);
+      })
+    : [];
+  const sortedLegacyDates = legacySource
+    ? Object.keys(legacySource).sort((a, b) => b.localeCompare(a))
+    : [];
+
+  for (const dayCap of [90, 45, 21, 7, 3, 1, 0]) {
+    const nextRecord: Record<string, unknown> = { ...parsed };
+    if (daysSource) {
+      const prunedDays: Record<string, unknown> = {};
+      for (const key of sortedDays.slice(0, dayCap)) {
+        prunedDays[key] = daysSource[key];
+      }
+      nextRecord.days = prunedDays;
+    }
+    if (legacySource) {
+      const prunedLegacy: Record<string, unknown> = {};
+      for (const key of sortedLegacyDates.slice(0, dayCap)) {
+        prunedLegacy[key] = legacySource[key];
+      }
+      nextRecord.countsByDate = prunedLegacy;
+    }
+    if (dayCap === 0 && Array.isArray(nextRecord.customTasbihPhrases)) {
+      nextRecord.customTasbihPhrases = nextRecord.customTasbihPhrases.slice(0, 50);
+    }
+    const serialized = JSON.stringify(nextRecord);
+    if (serialized.length <= 110_000) {
+      return serialized;
+    }
   }
-  return JSON.stringify({
-    ...parsed,
-    countsByDate: prunedCounts,
-  });
+  return null;
+}
+
+function pruneReadingKhatmasRawForSync(raw: string | null): string | null {
+  if (!raw) return null;
+  const parsed = safeJsonParse(raw);
+  if (!isPlainRecord(parsed)) return null;
+  if (raw.length <= 90_000) return raw;
+  const khatmas = Array.isArray(parsed.khatmas)
+    ? parsed.khatmas.slice(0, 30).map((k) => {
+        if (!isPlainRecord(k)) return k;
+        const dailyLogs = Array.isArray(k.dailyLogs) ? k.dailyLogs.slice(-45) : [];
+        const completedCycles = Array.isArray(k.completedCycles) ? k.completedCycles.slice(-20) : [];
+        return { ...k, dailyLogs, completedCycles };
+      })
+    : [];
+  const completedCycles = Array.isArray(parsed.completedCycles) ? parsed.completedCycles.slice(-30) : [];
+  const compact = JSON.stringify({ ...parsed, khatmas, completedCycles });
+  return compact.length <= 120_000 ? compact : null;
+}
+
+function pruneVideoSeriesRawForSync(raw: string | null): string | null {
+  if (!raw) return null;
+  const parsed = safeJsonParse(raw);
+  if (!isPlainRecord(parsed)) return null;
+  if (raw.length <= 90_000) return raw;
+  const customSeries = Array.isArray(parsed.customSeries)
+    ? parsed.customSeries.slice(0, 20).map((s) => {
+        if (!isPlainRecord(s)) return s;
+        const videos = Array.isArray(s.videos)
+          ? s.videos.slice(0, 120).map((v) =>
+              isPlainRecord(v) ? { ...v, description: undefined } : v
+            )
+          : [];
+        return { ...s, description: undefined, videos };
+      })
+    : [];
+  const step1 = JSON.stringify({ ...parsed, customSeries });
+  if (step1.length <= 115_000) return step1;
+
+  // Trim per-lesson notes cleanly without ever cutting JSON mid-string
+  const lessonsBySeries = isPlainRecord(parsed.lessonsBySeries) ? parsed.lessonsBySeries : {};
+  for (const noteCap of [160, 40, 0]) {
+    const trimmedBySeries: Record<string, unknown> = {};
+    for (const [seriesId, seriesLessons] of Object.entries(lessonsBySeries)) {
+      if (!isPlainRecord(seriesLessons)) continue;
+      const trimmedLessons: Record<string, unknown> = {};
+      for (const [videoId, item] of Object.entries(seriesLessons)) {
+        if (!isPlainRecord(item)) continue;
+        const rawNote = typeof item.notes === 'string' ? item.notes : '';
+        trimmedLessons[videoId] = {
+          ...item,
+          notes: noteCap > 0 && rawNote ? rawNote.slice(0, noteCap) : undefined,
+        };
+      }
+      trimmedBySeries[seriesId] = trimmedLessons;
+    }
+    const candidate = JSON.stringify({
+      ...parsed,
+      customSeries: noteCap === 0 ? customSeries.slice(0, 8) : customSeries,
+      lessonsBySeries: trimmedBySeries,
+    });
+    if (candidate.length <= 118_000) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function pruneValidJsonBounded(raw: string | null, maxChars: number): string | null {
+  if (!raw) return null;
+  if (raw.length <= maxChars && safeJsonParse(raw) !== null) return raw;
+  return null;
 }
 
 export function captureAuxiliaryDomainSnapshot(
@@ -160,11 +263,11 @@ export function captureAuxiliaryDomainSnapshot(
     pageBookmarks: sanitizePageBookmarks(bookmarksParsed),
     ribbons: sanitizeRibbons(ribbonsParsed),
     lastPage: isValidPage(lastPageNum) ? { page: lastPageNum, updatedAtMs: Math.max(0, Math.trunc(nowMs)) } : null,
-    lastReadingPositionRaw: getRawItem(SYNCED_AUXILIARY_KEYS.LAST_READING_POS)?.slice(0, 2_000) ?? null,
-    readingKhatmasRaw: getRawItem(SYNCED_AUXILIARY_KEYS.READING_KHATMAS_V2)?.slice(0, 48_000) ?? null,
+    lastReadingPositionRaw: pruneValidJsonBounded(getRawItem(SYNCED_AUXILIARY_KEYS.LAST_READING_POS), 8_000),
+    readingKhatmasRaw: pruneReadingKhatmasRawForSync(getRawItem(SYNCED_AUXILIARY_KEYS.READING_KHATMAS_V2)),
     adhkarProgressRaw: pruneAdhkarRawForSync(getRawItem(SYNCED_AUXILIARY_KEYS.ADHKAR_PROGRESS)),
-    seerahV2Raw: getRawItem(SYNCED_AUXILIARY_KEYS.SEERAH_V2)?.slice(0, 16_000) ?? null,
-    videoSeriesRaw: getRawItem(SYNCED_AUXILIARY_KEYS.VIDEO_SERIES)?.slice(0, 48_000) ?? null,
+    seerahV2Raw: pruneValidJsonBounded(getRawItem(SYNCED_AUXILIARY_KEYS.SEERAH_V2), 48_000),
+    videoSeriesRaw: pruneVideoSeriesRawForSync(getRawItem(SYNCED_AUXILIARY_KEYS.VIDEO_SERIES)),
     tombstoneLedger: normalizeSyncTombstoneLedger(tombstonesParsed),
   };
 }

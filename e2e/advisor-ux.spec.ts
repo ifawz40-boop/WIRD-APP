@@ -21,12 +21,15 @@ test.describe('WIRD Quran advisor UX', () => {
 
     await advisorTab.click();
     await expect(advisorTab).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByText(/لا تعتمد عليه في نقل نص القرآن أو تفسيره/)).toBeVisible();
+    await expect(page.getByText(/لتنظيم الحفظ والمراجعة فقط/)).toBeVisible();
   });
 
   test('advisor quick actions and chat controls are accessible on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
+    const quickToggle = page.getByRole('button', { name: 'استشارات سريعة' });
+    await expect(quickToggle).toHaveCSS('min-height', '44px');
+    await quickToggle.click();
     await expect(page.getByRole('button', { name: /تحليل وتيرة الحفظ والمراجعة/ })).toHaveCSS('min-height', '44px');
     await expect(page.getByRole('textbox', { name: 'رسالتك إلى المستشار القرآني' })).toHaveCSS('min-height', '44px');
     await expect(page.getByRole('button', { name: 'إرسال الرسالة' })).toHaveCSS('min-height', '44px');

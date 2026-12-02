@@ -1,7 +1,8 @@
 import { STORAGE_KEYS, StorageService } from './storageService';
 import { createSecureId } from './secureId';
 import { IndexedDbSyncJournal } from './indexedDbSyncJournal';
-import type { ConflictResolutionIntent, PrepareConflictResolutionIntentInput, JournalOutboxEntry, LegacyOutboxState, RemoteInboxEvent, RemoteInboxEventInput, RemoteProjectionConflict } from './indexedDbSyncJournal';
+import { replayJournalProjection } from './journalProjectionReplayer';
+import type { ConflictResolutionIntent, JournalEvent, PrepareConflictResolutionIntentInput, JournalOutboxEntry, LegacyOutboxState, RemoteInboxEvent, RemoteInboxEventInput, RemoteProjectionConflict } from './indexedDbSyncJournal';
 
 export type SyncCollection =
   | 'profile'
@@ -522,6 +523,75 @@ export const LocalSyncOutbox = {
     await migrateLegacyOutboxToIndexedDb(expectedUid);
     assertExpectedUid(expectedUid);
     return getIndexedDbJournal().importRemotePage(events);
+  },
+
+  /** Non-blocking fallback import that skips malformed/legacy V1 events or gaps without freezing `remoteCursor`. */
+  async importRemoteEventsNonBlocking(
+    events: unknown[],
+    highestObservedSequence: number = 0,
+    expectedUid?: string
+  ): Promise<{ importedCount: number; skippedCount: number; cursor: number }> {
+    await migrateLegacyOutboxToIndexedDb(expectedUid);
+    assertExpectedUid(expectedUid);
+    return getIndexedDbJournal().importRemoteEventsNonBlocking(events, highestObservedSequence);
+  },
+
+  /** Coalesce older superseded full-snapshot `upsert` mutations when a newer snapshot is queued. */
+  async coalesceSupersededSnapshotOutbox(nowMs: number = Date.now(), expectedUid?: string): Promise<number> {
+    await migrateLegacyOutboxToIndexedDb(expectedUid);
+    assertExpectedUid(expectedUid);
+    return getIndexedDbJournal().coalesceSupersededSnapshotOutbox(nowMs);
+  },
+
+  /**
+   * Replay local write-ahead journal events and automatically quarantine any unprojectable
+   * poison head event so a single broken event never blocks subsequent local saves or cloud sync.
+   */
+  async healUnprojectableJournalHead(expectedUid?: string): Promise<number> {
+    await migrateLegacyOutboxToIndexedDb(expectedUid);
+    assertExpectedUid(expectedUid);
+    const journal = getIndexedDbJournal();
+    const canApplyCheck = (evt: JournalEvent): boolean => {
+      if (evt.projectionRequired === false) return true;
+      if (evt.operation === 'upsert' && StorageService.matchesJournalProjection(evt.collection, evt.payload)) {
+        return true;
+      }
+      return StorageService.applyJournalEvent(evt);
+    };
+    const fallbackLock = async <T>(name: string, task: () => Promise<T>): Promise<T> => {
+      const locksObj =
+        typeof navigator !== 'undefined' && 'locks' in navigator
+          ? (navigator as Navigator & { locks?: LockManager }).locks
+          : undefined;
+      if (locksObj && typeof locksObj.request === 'function') {
+        return locksObj.request(name, { mode: 'exclusive' }, task);
+      }
+      return task();
+    };
+    let quarantinedTotal = 0;
+    for (let attempt = 0; attempt < 25; attempt++) {
+      assertExpectedUid(expectedUid);
+      try {
+        await replayJournalProjection(journal, fallbackLock);
+        break;
+      } catch {
+        const quarantined = await journal.quarantineUnprojectableHeadEvents(canApplyCheck, Date.now());
+        if (quarantined === 0) break;
+        quarantinedTotal += quarantined;
+      }
+    }
+    return quarantinedTotal;
+  },
+
+  /** Archive one blocked remote inbox event into conflict storage and advance `remoteProjectionCursor` past it. */
+  async quarantineBlockedRemoteInboxEvent(
+    sequence: number,
+    reason: string,
+    localSnapshot: Record<string, string | null>,
+    nowMs: number = Date.now()
+  ): Promise<boolean> {
+    await migrateLegacyOutboxToIndexedDb();
+    return getIndexedDbJournal().quarantineBlockedRemoteInboxEvent(sequence, reason, localSnapshot, nowMs);
   },
 
   /** Read durably imported remote events not yet projected locally. */

@@ -101,6 +101,45 @@ export function isFirebaseConfigured(): boolean {
   return validateFirebaseConfigMap(resolved) && isExpectedWirdFirebaseProject(resolved);
 }
 
+export interface FirebaseBindingDiagnostic {
+  configured: boolean;
+  projectId: string;
+  canonicalProjectId: typeof WIRD_FIREBASE_PROJECT_ID;
+  databaseId: typeof WIRD_FIRESTORE_DATABASE_ID;
+  driftDetected: boolean;
+}
+
+/**
+ * Inspect whether the active environment is bound to the single canonical
+ * production Firebase project (`wird-quran-app` / `(default)` Firestore) shared
+ * with Vercel, or if an external sandbox (such as Google AI Studio's Firebase
+ * Applet) attempted to point at a non-canonical project or named database.
+ */
+export function getFirebaseBindingDiagnostic(
+  overrideConfig?: Record<string, string>
+): FirebaseBindingDiagnostic {
+  const rawApplet = (appletConfig && typeof appletConfig === 'object')
+    ? (appletConfig as Record<string, string>)
+    : {};
+  const resolved = overrideConfig ?? getResolvedFirebaseConfig();
+  const projectId = resolved.projectId || resolved.VITE_FIREBASE_PROJECT_ID || '';
+  const hasValidFields = validateFirebaseConfigMap(resolved);
+  const canonicalMatch = isExpectedWirdFirebaseProject(resolved);
+  const appletNamedDb = Boolean(
+    rawApplet.firestoreDatabaseId &&
+      rawApplet.firestoreDatabaseId.trim() !== '' &&
+      rawApplet.firestoreDatabaseId.trim() !== WIRD_FIRESTORE_DATABASE_ID
+  );
+  return {
+    configured: hasValidFields && canonicalMatch,
+    projectId,
+    canonicalProjectId: WIRD_FIREBASE_PROJECT_ID,
+    databaseId: WIRD_FIRESTORE_DATABASE_ID,
+    driftDetected:
+      (Boolean(projectId) && projectId !== WIRD_FIREBASE_PROJECT_ID) || appletNamedDb,
+  };
+}
+
 // Truly optional Firebase initialization - null when unconfigured or pointed at a non-canonical project.
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;

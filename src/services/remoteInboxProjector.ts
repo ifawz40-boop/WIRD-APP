@@ -48,6 +48,22 @@ export interface RemoteProjectionBatchResult {
   projectedCount: number;
   blockedAtSequence: number | null;
   reason: Exclude<RemoteProjectionDecision, 'apply' | 'already_applied'> | 'projection_failed' | null;
+  skippedBlockedCount?: number;
+}
+
+export interface RemoteProjectionBatchOptions {
+  /**
+   * When true, a single blocked or malformed remote event is archived into
+   * `STORE_PROJECTION_CONFLICTS` and skipped so subsequent events for independent
+   * collections apply immediately without Head-of-Line blocking.
+   * Defaults to `false` to preserve strict single-cursor behavior in direct callers.
+   */
+  continueOnBlocked?: boolean;
+  skipBlockedEvent?: (
+    event: RemoteInboxEvent,
+    reason: string,
+    localSnapshot: Record<string, string | null>
+  ) => Promise<boolean>;
 }
 
 export interface RemoteProjectionDependencies {
@@ -161,11 +177,41 @@ function readTransactionCollections(event: RemoteInboxEvent): SyncCollection[] {
  */
 export async function projectRemoteInboxBatch(
   limit: number = 100,
-  dependencies: RemoteProjectionDependencies = defaultDependencies
+  dependencies: RemoteProjectionDependencies = defaultDependencies,
+  options: RemoteProjectionBatchOptions = {}
 ): Promise<RemoteProjectionBatchResult> {
   const cursor = await dependencies.getRemoteProjectionCursor();
   const events = await dependencies.listRemoteInboxAfter(cursor, limit);
   let projectedCount = 0;
+  let skippedBlockedCount = 0;
+  const continueOnBlocked = Boolean(options.continueOnBlocked);
+  const skipBlocked =
+    options.skipBlockedEvent ??
+    ((evt, reason, snapshot) =>
+      LocalSyncOutbox.quarantineBlockedRemoteInboxEvent(evt.serverSequence, reason, snapshot));
+
+  const handleBlockedOrContinue = async (
+    remoteEvent: RemoteInboxEvent,
+    reason: Exclude<RemoteProjectionDecision, 'apply' | 'already_applied'> | 'projection_failed',
+    transactionCollections: SyncCollection[],
+    preSnapshot?: Record<string, string | null>
+  ): Promise<'continue' | RemoteProjectionBatchResult> => {
+    const snapshot =
+      preSnapshot || captureLocalProjectionSnapshot(remoteEvent, transactionCollections, dependencies);
+    if (continueOnBlocked) {
+      const skipped = await skipBlocked(remoteEvent, reason, snapshot).catch(() => false);
+      if (skipped || (await dependencies.getRemoteProjectionCursor()) >= remoteEvent.serverSequence) {
+        skippedBlockedCount++;
+        return 'continue';
+      }
+    }
+    return {
+      projectedCount,
+      blockedAtSequence: remoteEvent.serverSequence,
+      reason,
+      ...(skippedBlockedCount > 0 ? { skippedBlockedCount } : {}),
+    };
+  };
 
   for (const remoteEvent of events) {
     const cached = await dependencies.getRemoteRevision(
@@ -177,7 +223,17 @@ export async function projectRemoteInboxBatch(
       : await dependencies.hasPendingForCollection(remoteEvent.collection);
     const remoteCollectionInitialized = await dependencies.isRemoteCollectionInitialized(remoteEvent.collection);
     let localProjectionEmpty = dependencies.isLocalProjectionEmpty(remoteEvent.collection);
-    const transactionCollections = readTransactionCollections(remoteEvent);
+    let transactionCollections: SyncCollection[] = [];
+    try {
+      transactionCollections = readTransactionCollections(remoteEvent);
+    } catch {
+      if (continueOnBlocked) {
+        const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', []);
+        if (outcome === 'continue') continue;
+        return outcome;
+      }
+      throw new Error('REMOTE_TRANSACTION_COLLECTION_INVALID');
+    }
 
     if (remoteEvent.collection === 'syncMeta' && transactionCollections.length > 0) {
       localProjectionEmpty = true;
@@ -205,11 +261,9 @@ export async function projectRemoteInboxBatch(
         projectedCount++;
         continue;
       }
-      return {
-        projectedCount,
-        blockedAtSequence: remoteEvent.serverSequence,
-        reason: 'projection_failed'
-      };
+      const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', transactionCollections);
+      if (outcome === 'continue') continue;
+      return outcome;
     }
 
     const isConvergentAuxiliaryEvent =
@@ -261,11 +315,9 @@ export async function projectRemoteInboxBatch(
         preProjectionSnapshot
       );
       if (!archived) {
-        return {
-          projectedCount,
-          blockedAtSequence: remoteEvent.serverSequence,
-          reason: 'blocked_pending_local'
-        };
+        const outcome = await handleBlockedOrContinue(remoteEvent, 'blocked_pending_local', [], preProjectionSnapshot);
+        if (outcome === 'continue') continue;
+        return outcome;
       }
 
       const projectionIntent: RemoteProjectionIntent = {
@@ -280,11 +332,9 @@ export async function projectRemoteInboxBatch(
         await dependencies.prepareRemoteProjection(projectionIntent);
       if (!prepared) {
         await archiveBlockedProjection(remoteEvent, 'projection_failed', [], dependencies, preProjectionSnapshot);
-        return {
-          projectedCount,
-          blockedAtSequence: remoteEvent.serverSequence,
-          reason: 'projection_failed'
-        };
+        const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', [], preProjectionSnapshot);
+        if (outcome === 'continue') continue;
+        return outcome;
       }
       let finalized = false;
       try {
@@ -297,11 +347,9 @@ export async function projectRemoteInboxBatch(
       }
       if (!finalized) {
         await archiveBlockedProjection(remoteEvent, 'projection_failed', [], dependencies, preProjectionSnapshot);
-        return {
-          projectedCount,
-          blockedAtSequence: remoteEvent.serverSequence,
-          reason: 'projection_failed'
-        };
+        const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', [], preProjectionSnapshot);
+        if (outcome === 'continue') continue;
+        return outcome;
       }
       projectedCount++;
       continue;
@@ -316,11 +364,9 @@ export async function projectRemoteInboxBatch(
             projectedCount++;
             continue;
           }
-          return {
-            projectedCount,
-            blockedAtSequence: remoteEvent.serverSequence,
-            reason: 'projection_failed'
-          };
+          const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', transactionCollections);
+          if (outcome === 'continue') continue;
+          return outcome;
         }
       } else {
         const marked = await dependencies.markRemoteProjected(remoteEvent.serverSequence);
@@ -330,11 +376,9 @@ export async function projectRemoteInboxBatch(
             projectedCount++;
             continue;
           }
-          return {
-            projectedCount,
-            blockedAtSequence: remoteEvent.serverSequence,
-            reason: 'projection_failed'
-          };
+          const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', transactionCollections);
+          if (outcome === 'continue') continue;
+          return outcome;
         }
       }
       projectedCount++;
@@ -351,11 +395,13 @@ export async function projectRemoteInboxBatch(
         projectedCount++;
         continue;
       }
-      return {
-        projectedCount,
-        blockedAtSequence: remoteEvent.serverSequence,
-        reason: archived ? decision : 'projection_failed'
-      };
+      const outcome = await handleBlockedOrContinue(
+        remoteEvent,
+        archived ? decision : 'projection_failed',
+        transactionCollections
+      );
+      if (outcome === 'continue') continue;
+      return outcome;
     }
 
     const localEvent: JournalEvent = {
@@ -404,11 +450,9 @@ export async function projectRemoteInboxBatch(
         projectedCount++;
         continue;
       }
-      return {
-        projectedCount,
-        blockedAtSequence: remoteEvent.serverSequence,
-        reason: 'projection_failed'
-      };
+      const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', transactionCollections, preProjectionSnapshot);
+      if (outcome === 'continue') continue;
+      return outcome;
     }
 
     // The actual storage write runs synchronously inside the journal's
@@ -430,11 +474,9 @@ export async function projectRemoteInboxBatch(
         projectedCount++;
         continue;
       }
-      return {
-        projectedCount,
-        blockedAtSequence: remoteEvent.serverSequence,
-        reason: 'projection_failed'
-      };
+      const outcome = await handleBlockedOrContinue(remoteEvent, 'projection_failed', transactionCollections, preProjectionSnapshot);
+      if (outcome === 'continue') continue;
+      return outcome;
     }
 
     projectedCount++;
@@ -444,5 +486,10 @@ export async function projectRemoteInboxBatch(
     window.dispatchEvent(new CustomEvent('wird:cloud-sync-applied'));
   }
 
-  return { projectedCount, blockedAtSequence: null, reason: null };
+  return {
+    projectedCount,
+    blockedAtSequence: null,
+    reason: null,
+    ...(skippedBlockedCount > 0 ? { skippedBlockedCount } : {}),
+  };
 }

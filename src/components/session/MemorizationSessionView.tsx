@@ -1775,6 +1775,16 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   </div>
                 )}
 
+                {displayPreferences.mushafStyle === 'printed' && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintedTafsirAyah(currentAyah)}
+                    className="min-h-10 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-2.5 py-1 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] whitespace-nowrap transition-colors"
+                  >
+                    تفسير الآية الحالية
+                  </button>
+                )}
+
                 <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 min-h-10">
                   <span className="text-[11px] font-bold text-[var(--wird-muted)] whitespace-nowrap">العرض:</span>
                   <select

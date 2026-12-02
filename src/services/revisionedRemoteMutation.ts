@@ -60,6 +60,8 @@ export async function writeRevisionedRemoteMutation(
   input: RevisionedRemoteMutation
 ): Promise<RevisionedRemoteMutationResult> {
   const payloadBytes = new TextEncoder().encode(stableStringify(input.payload)).byteLength;
+  const maxAllowedBytes =
+    input.collection === 'enginePlans' || input.collection === 'syncMeta' ? 450_000 : 128_000;
   if (!validId(input.uid) || !validId(input.documentId, 1500) ||
       !validId(input.mutationId) || !validId(input.eventId) || input.eventId !== input.mutationId ||
       !validId(input.deviceId) || input.schemaVersion !== 1 ||
@@ -68,7 +70,7 @@ export async function writeRevisionedRemoteMutation(
       (input.operation !== 'upsert' && input.operation !== 'tombstone') ||
       !Number.isSafeInteger(input.clientUpdatedAtMs) || input.clientUpdatedAtMs < 0 ||
       !Number.isSafeInteger(input.baseRevision) || input.baseRevision < 0 || input.baseRevision >= Number.MAX_SAFE_INTEGER ||
-      !isRecord(input.payload) || payloadBytes > 128_000) {
+      !isRecord(input.payload) || payloadBytes > maxAllowedBytes) {
     throw new Error('INVALID_REVISIONED_MUTATION');
   }
 

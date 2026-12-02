@@ -764,6 +764,7 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
             <button
               ref={addPortionTriggerRef}
               type="button"
+              aria-label="إضافة مقطع متابعة جديد"
               onClick={() => setIsAddPortionModalOpen(true)}
               className="flex min-h-11 items-center gap-1.5 px-3.5 py-2 bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] rounded-xl text-xs font-bold transition-all shadow-xs border border-[var(--wird-border-gold)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
             >

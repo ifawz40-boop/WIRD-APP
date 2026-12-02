@@ -256,18 +256,18 @@ export function fitBundleForFirestoreVault(bundle: AccountCloudBundleV4): Accoun
     };
   }
 
-  if (byteLengthUtf8(JSON.stringify({ vaultBundle: candidate })) > 118_000) {
+  if (byteLengthUtf8(JSON.stringify({ vaultBundle: candidate })) > 340_000) {
     candidate = {
       ...candidate,
-      logs: candidate.logs.slice(-90),
-      tests: candidate.tests.slice(0, 25),
+      logs: candidate.logs.slice(-60),
+      tests: candidate.tests.slice(0, 20),
     };
   }
 
   if (
     Array.isArray(candidate.compactEnginePlans) &&
     candidate.compactEnginePlans.length > 20 &&
-    byteLengthUtf8(JSON.stringify({ vaultBundle: candidate })) > 118_000
+    byteLengthUtf8(JSON.stringify({ vaultBundle: candidate })) > 380_000
   ) {
     candidate = {
       ...candidate,

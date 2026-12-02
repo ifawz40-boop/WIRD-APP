@@ -42,6 +42,21 @@ Before creating a substantial capability, research official SDKs, standards and 
 Requests outside the current roadmap must still be evaluated and, when accepted, recorded in `docs/DEVELOPMENT_ROADMAP.md` or a scoped requirement with acceptance criteria, dependencies, risk and tests. Reprioritize transparently; do not reject a request merely because it was not planned.
 
 
+## Mandatory Google AI Studio Database, Cloud Sync V4 & E2E Guardrails (2026-12-02)
+
+1. **Single Canonical Firebase Project & Database (`wird-quran-app` / `(default)` ONLY):**
+   - Live Vercel Production (`https://wird-app.vercel.app/`) uses **only** Firebase project `wird-quran-app` (`741238306826`), Web App `1:741238306826:web:3db91a75a7b7dc5dae07f3`, and the **`(default)`** Firestore database (`firestoreDatabaseId: ""`).
+   - **NEVER** invoke AI Studio's Firebase Applet provisioning (`setup_firebase`), **NEVER** overwrite `firebase-applet-config.json` with a sandbox project ID or named `firestoreDatabaseId`, and **NEVER** pass a database ID argument to `getFirestore(app)` in `src/lib/firebase.ts` or alter `api/firebase-init.ts` away from `wird-quran-app`. Verify `getFirebaseBindingDiagnostic().driftDetected === false`.
+2. **Cloud Sync V4 & Zero Head-of-Line (HoL) Blocking Contract:**
+   - Whenever you add, rename, or grow any persisted domain key or record shape (`StorageService`, `wird.adhkar.progress.v1`, `wird.reading.khatmas.v2`, `wird.video.series.v1`, `wird.seerah.v2`, `wird.quran.ribbons.v1`, `wird.quran.pageBookmarks.v1`, `ruqyahProgress`, `plans`, `enginePlans`, `portions`, `weakVerses`), you **MUST** update in the same change:
+     - `src/services/syncTombstoneRegistry.ts` (HLC tombstone tracking for any new deletable/resettable entity),
+     - `src/services/auxiliaryDomainsSchema.ts` (structural valid-JSON bounded pruning — **NEVER** call raw `.slice(0, N)` on a JSON string! — plus `isValidAuxiliaryDomainSnapshot` and commutative CRDT merge),
+     - `src/services/accountCloudBundleService.ts` (`AccountCloudBundleV4` + `fitBundleForFirestoreVault`).
+   - **Zero HoL Blocking Invariant:** Never introduce a change where one malformed, rule-rejected, or conflicted item blocks subsequent items in `STORE_EVENTS` (`quarantineUnprojectableHeadEvents`), `STORE_OUTBOX` (`coalesceSupersededSnapshotOutbox` + per-item Vault V4 supersession), or `STORE_REMOTE_INBOX` (`importRemoteEventsNonBlocking` + `projectRemoteInboxBatch(..., { continueOnBlocked: true })`).
+3. **Mandatory Test Registration & Playwright `e2e/*.spec.ts` Parity:**
+   - Every unit/integration test file under `src/` **MUST** export a `SuiteRunner` returning `{ passed, failed }` and be registered in `src/tests/runAllTests.ts` so `npm test` and `bun run test` execute it in CI.
+   - Whenever you change any toolbar, button text, `<select>`, collapsible menu, or `aria-label`, search `e2e/*.spec.ts` for affected selectors, keep primary mobile controls at `min-h-11` (`44px`), preserve descriptive `aria-label`s when shortening visible button copy, and run the affected `npx playwright test e2e/<spec>.spec.ts` suites before finishing so GitHub Actions `WIRD Quality Gate` never fails or times out.
+
 ## Mandatory automatic documentation — no reminders
 - Follow `docs/engineering/DOCUMENTATION_OPERATING_STANDARD.md` on every request, including requests outside the existing roadmap.
 - Record new requirements and acceptance criteria in the unified roadmap or a scoped requirement before substantial work.

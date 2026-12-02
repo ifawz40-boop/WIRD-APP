@@ -8,8 +8,8 @@ test.describe('WIRD progress map UX', () => {
   });
 
   test('page, juz, and status filters expose their selected state', async ({ page }) => {
-    const pagesTab = page.getByRole('button', { name: 'صفحات المصحف (604)' });
-    const juzTab = page.getByRole('button', { name: 'أجزاء القرآن (30)' });
+    const pagesTab = page.getByRole('button', { name: '604 صفحة' });
+    const juzTab = page.getByRole('button', { name: '30 جزء' });
     await expect(pagesTab).toHaveAttribute('aria-pressed', 'true');
     await expect(juzTab).toHaveAttribute('aria-pressed', 'false');
 
@@ -18,11 +18,10 @@ test.describe('WIRD progress map UX', () => {
     await expect(pagesTab).toHaveAttribute('aria-pressed', 'false');
 
     await pagesTab.click();
-    const allFilter = page.getByRole('button', { name: 'الكل (604)' });
-    await expect(allFilter).toHaveAttribute('aria-pressed', 'true');
-    const stableFilter = page.getByRole('button', { name: /راسخ ومتقن/ });
-    await stableFilter.click();
-    await expect(stableFilter).toHaveAttribute('aria-pressed', 'true');
+    const statusFilter = page.getByRole('combobox', { name: 'تصفية خريطة المصحف حسب الحالة' });
+    await expect(statusFilter).toHaveValue('all');
+    await statusFilter.selectOption('stable');
+    await expect(statusFilter).toHaveValue('stable');
   });
 
   test('page-grid zoom presets expose selected state and comfortable touch targets', async ({ page }) => {

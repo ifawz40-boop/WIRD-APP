@@ -1,6 +1,21 @@
-# GOOGLE AI STUDIO — Current handoff overlay — 2026-11-17
+# GOOGLE AI STUDIO — Current handoff overlay — 2026-12-02 (Canonical `wird-quran-app` Lock, Zero-HoL Cloud Sync V4 & E2E Guardrails)
 
-> This is the current operational overlay. It supersedes older SHA/deployment/PR status below. Workspace edits in Google AI Studio are NOT yet pushed to GitHub or deployed to Vercel.
+> This is the current operational overlay for Google AI Studio sessions. Read `AGENTS.md`, `GEMINI.md`, `docs/CONTINUE_HERE.md`, and `docs/engineering/MASTER_PROJECT_STATE.md` first.
+
+- **Date:** 2026-12-02
+- **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main` · **Live Production:** `https://wird-app.vercel.app/`
+- **Canonical Firebase Project & Database (MANDATORY — DO NOT CHANGE):**
+  - `projectId`: `"wird-quran-app"` (Project Number `741238306826`, App ID `"1:741238306826:web:3db91a75a7b7dc5dae07f3"`)
+  - `firestoreDatabaseId`: `""` (always the `(default)` Firestore database via `getFirestore(app)` with **no** second argument)
+  - **NEVER** run AI Studio's Firebase Applet setup (`setup_firebase`) or overwrite `firebase-applet-config.json` with a temporary AI Studio sandbox project or named database.
+- **Mandatory Sync & Testing Rules for Every AI Studio Edit:**
+  1. **Sync Compatibility:** Any change to persisted keys or schemas (`StorageService`, Adhkar `days`/`customTasbihPhrases`, Khatmas, Video Series, Seerah, Bookmarks, Ribbons, Ruqyah, Plans, Portions, Weak Verses) must update `syncTombstoneRegistry.ts`, `auxiliaryDomainsSchema.ts` (valid-JSON structural pruning only — never raw `.slice()` on JSON strings), and `accountCloudBundleService.ts` (`AccountCloudBundleV4`).
+  2. **Zero Head-of-Line Blocking:** Never let a single invalid/blocked event halt subsequent events in `STORE_EVENTS`, `STORE_OUTBOX`, or `STORE_REMOTE_INBOX`.
+  3. **Test Suite Registration & Playwright E2E:** Register every new `.test.ts` suite in `src/tests/runAllTests.ts` (`80` suites) and run affected `npx playwright test e2e/<spec>.spec.ts` files whenever UI toolbars, labels, `<select>` menus, or ARIA attributes change.
+
+---
+
+## Historical AI Studio handoff overlay — 2026-11-17
 
 - **Date:** 2026-11-17
 - **Environment:** Google AI Studio (`/app/applet`)

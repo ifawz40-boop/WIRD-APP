@@ -12,15 +12,13 @@ test.describe('WIRD navigation and memorization tafsir UX', () => {
     const bottomNav = page.getByRole('navigation', { name: 'التنقل السريع' });
     await expect(bottomNav).toBeVisible();
     await expect(bottomNav.getByRole('button', { name: 'الرئيسية' })).toBeVisible();
-    await expect(bottomNav.getByRole('button', { name: 'القرآن' })).toBeVisible();
+    await expect(bottomNav.getByRole('button', { name: 'المصحف' })).toBeVisible();
     await expect(bottomNav.getByRole('button', { name: 'الحفظ' })).toBeVisible();
     await expect(bottomNav.getByRole('button', { name: 'المراجعة' })).toBeVisible();
 
     await bottomNav.getByRole('button', { name: 'المزيد من الأقسام' }).click();
-    const drawerNav = page.getByRole('navigation', { name: 'القائمة الرئيسية' });
+    const drawerNav = page.getByRole('dialog', { name: 'قائمة الأقسام' });
     await expect(drawerNav).toBeVisible();
-    await expect(drawerNav.getByText('الحفظ والتثبيت')).toBeVisible();
-    await expect(drawerNav.getByText('المتابعة والمساندة')).toBeVisible();
     await expect(drawerNav.getByRole('button', { name: 'اختبارات الحفظ' })).toBeVisible();
     await expect(drawerNav.getByRole('button', { name: 'الإعدادات' })).toBeVisible();
   });

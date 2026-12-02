@@ -147,6 +147,7 @@ test.describe('Ruqyah progress recovery isolation', () => {
     });
 
     await expect(page.getByText(/تعذر قراءة تقدم الرقية المحفوظ/)).toBeVisible();
+    await page.getByRole('button', { name: 'إعدادات العرض' }).click();
     await expect(page.getByRole('button', { name: 'إعادة الضبط' })).toBeDisabled();
     await expect(fatihahCard.getByText('0 قراءة')).toBeVisible();
     await expect(fatihahCard.getByText('1 قراءة')).toHaveCount(0);
@@ -165,6 +166,7 @@ test.describe('Ruqyah progress reset safety', () => {
     await fatihahCard.getByRole('button', { name: /تسجيل قراءة جديدة لـ سورة الفاتحة/ }).click();
     await expect(fatihahCard.getByText('1 قراءة')).toBeVisible();
 
+    await page.getByRole('button', { name: 'إعدادات العرض' }).click();
     await page.getByRole('button', { name: 'إعادة الضبط' }).click();
     await expect(page.getByText('تأكيد إعادة ضبط القسم')).toBeVisible();
     await page.getByRole('button', { name: 'إلغاء' }).click();

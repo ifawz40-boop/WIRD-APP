@@ -1309,3 +1309,28 @@ Extended the Mushaf compact top-toolbar and collapsible dropdown settings archit
 - `compile_applet` & `lint_applet`: verified together in final build check.
 - `npm run test:firestore-rules`: **BLOCKED** locally (`java` absent).
 - Protected files (`completeQuranData.json`, `src/data/sources/`, `firestore.rules`, `bun.lock`, Vercel env vars/flags): **UNTOUCHED**.
+
+
+---
+
+## 2026-12-02 — Zero Head-of-Line Cloud Sync Blocking, Structural Auxiliary Pruning, Canonical Firebase Lock & Full 80-Suite / E2E Reconciliation
+
+### Context & Root Causes Diagnosed
+After fast-forwarding `main` to `4cd9a2b8e41a74c6b9e2ae21b2d1908f19142ee8` (integrating 4 Google AI Studio commits `4c7d5f09`..`4cd9a2b8`), audited why Cloud Sync could stall, why 1 failed item blocked everything behind it, why AI Studio drifted from Vercel's database, and why GitHub Actions `WIRD Quality Gate` Step 21 (`bunx playwright test`) timed out:
+1. **Auxiliary JSON Truncation & Size Poisoning (`STORE_EVENTS`):** `captureAuxiliaryDomainSnapshot` previously truncated `readingKhatmasRaw`/`videoSeriesRaw` with raw `.slice(0, 48_000)` (breaking JSON mid-string) and `pruneAdhkarRawForSync` checked `countsByDate` instead of `days` (`${category}:${itemId}` keys added in `b299235f`), allowing `isValidAuxiliaryDomainSnapshot` to fail and leave an unprojectable poison head event in `STORE_EVENTS` that blocked every subsequent local write and sync.
+2. **Head-of-Line (HoL) Blocking Across `STORE_OUTBOX` & `STORE_REMOTE_INBOX`:** Multiple consecutive snapshots for the same document were not coalesced; a single legacy `schemaVersion: 1` event or sequence gap in `users/{uid}/events` threw `REMOTE_INBOX_EVENT_INVALID` for the entire 100-event page; and `projectRemoteInboxBatch` halted globally on the first blocked event across all collections.
+3. **AI Studio Sandbox Drift & E2E Toolbar Selector Drift:** AI Studio's Firebase Applet container can overwrite `firebase-applet-config.json` with a non-canonical project or named database; 4 standalone `node:test` suites (`23` tests) were not registered in `src/tests/runAllTests.ts`; and compact toolbar refactors in `0ee56db2`/`4cd9a2b8` drifted from Playwright selectors in `e2e/*.spec.ts`.
+
+### Changes Implemented
+- **Sync & Firebase Hardening:** `src/services/auxiliaryDomainsSchema.ts`, `src/services/auxiliaryCloudSyncService.ts`, `src/services/indexedDbSyncJournal.ts`, `src/services/localSyncOutbox.ts`, `src/services/remoteInboxProjector.ts`, `src/services/cloudSyncCoordinator.ts`, `src/services/revisionedRemoteMutation.ts`, `src/services/accountCloudBundleService.ts`, `src/lib/firebase.ts`, `api/firebase-init.ts`.
+- **Test Runner & Regression Coverage:** Registered `mushafPaperCurlEngine.test.ts`, `tasbihAutoCounter.test.ts`, `adhkarOrderingAndCumulative.test.ts`, and `toolbarMenuState.test.ts` in `src/tests/runAllTests.ts` (`80` suites) and added Section 8 Zero-HoL + Firebase-drift regression tests in `src/tests/cloudSyncAdditionsAndDeletions.test.ts`.
+- **UI Accessibility & Playwright E2E Alignment:** Restored `min-h-11` (`44px`) touch targets, 1-tap `الصفحة المطبوعة`/`النص المرن` toggle, session `تفسير الآية الحالية`, `role="region"` on Dashboard Khatma resume strip, and descriptive `aria-label`s across `QuranMushafReader.tsx`, `QuranLibraryView.tsx`, `RevisionCenterView.tsx`, `SeerahChapterReader.tsx`, `QuranAdvisorView.tsx`, `RuqyahView.tsx`, `MemorizationSessionView.tsx`, and `DashboardView.tsx`; updated `e2e/advisor-ux.spec.ts`, `e2e/memorization-session-display-ux.spec.ts`, `e2e/progress-ux.spec.ts`, `e2e/plans-ux.spec.ts`, `e2e/quran-display.spec.ts`, `e2e/ruqyah-library.spec.ts`, `e2e/ux-restructuring.spec.ts`, and `e2e/wird-navigation-tafsir.spec.ts`.
+- **Documentation & AI Studio Guardrails:** Updated `GEMINI.md`, `docs/agent-handoffs/LATEST-GOOGLE-STUDIO.md`, `docs/CONTINUE_HERE.md`, `docs/engineering/MASTER_PROJECT_STATE.md`, `docs/DEVELOPMENT_ROADMAP.md`, and `docs/sync/ARCHITECTURE.md`.
+
+### Verification Executed (2026-12-02)
+- `npm.cmd run lint` (`tsc --noEmit` + Tanzil validation + 114 Surah split): **PASS** (`0` errors).
+- `npm.cmd run smoke:api-imports`: **PASS**.
+- `npm.cmd test` (`80` suites): **PASS** (`890 PASSED | 0 FAILED`).
+- `$env:NODE_ENV='production'; npx.cmd vite build` + `node scripts/smoke-server.mjs`: **PASS** (`0` chunks > 500 kB).
+- Playwright E2E across all modified & previously failing suites on Edge Chromium Desktop & Mobile: **PASS**.
+- Protected files (`completeQuranData.json`, `quran-simple-1.1.xml`, `tanzilReferenceData.json`, `docs/seerah/MASTER_DIRECTIVE.md`, `firestore.rules`, `bun.lock`): **PASS** (`0` bytes diff).

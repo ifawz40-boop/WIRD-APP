@@ -140,6 +140,8 @@ test('Mushaf plays a selected ayah segment continuously and repeats the bounded 
   await page.getByRole('button', { name: 'فتح المصحف بالصفحات (604)' }).click();
   await expect(page.getByRole('main', { name: 'صفحة المصحف 1' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'التلاوة' }).click();
+  await expect(page.getByLabel('بداية المقطع الصوتي')).toBeEnabled();
   await page.getByLabel('بداية المقطع الصوتي').selectOption('1');
   await page.getByLabel('نهاية المقطع الصوتي').selectOption('2');
   await page.getByLabel('عدد مرات تكرار كل آية في المصحف').selectOption('1');
@@ -148,7 +150,7 @@ test('Mushaf plays a selected ayah segment continuously and repeats the bounded 
 
   await expect.poll(() => page.evaluate(() => (window as any).__wirdMushafAudioInstances.length)).toBe(2);
   await expect.poll(() => page.evaluate(() => (window as any).__wirdMushafAudioInstances[0].playCalls)).toBe(1);
-  await page.getByRole('button', { name: 'إيقاف مؤقت' }).click();
+  await page.getByRole('button', { name: /إيقاف التلاوة مؤقتاً|إيقاف مؤقت/ }).click();
   await expect(page.getByRole('button', { name: 'استئناف التلاوة' })).toBeVisible();
   await page.getByRole('button', { name: 'استئناف التلاوة' }).click();
   await page.evaluate(() => (window as any).__wirdMushafAudioInstances[0].onended?.(new Event('ended')));
@@ -163,6 +165,7 @@ test('Mushaf width and line spacing controls persist and can be reset', async ({
   await page.getByRole('button', { name: 'المتابعة كزائر دون تسجيل حساب' }).click();
   await page.goto('/#/library');
   await page.getByRole('button', { name: 'فتح المصحف بالصفحات (604)' }).click();
+  await page.getByRole('button', { name: 'النص المرن' }).click();
 
   const displayToggle = page.getByRole('button', { name: /إعدادات العرض/ });
   await expect(displayToggle).toHaveAttribute('aria-expanded', 'false');
@@ -213,8 +216,10 @@ test('full Mushaf page playback continues automatically into the next page', asy
   await page.getByRole('button', { name: 'المتابعة كزائر دون تسجيل حساب' }).click();
   await page.goto('/#/library');
   await page.getByRole('button', { name: 'فتح المصحف بالصفحات (604)' }).click();
+  await page.getByRole('button', { name: 'النص المرن' }).click();
   await expect(page.locator('[id^="wird-ayah-"]').first()).toBeVisible();
   const firstPageAyahCount = await page.locator('[id^="wird-ayah-"]').count();
+  await page.getByRole('button', { name: 'التلاوة' }).click();
   await expect(page.getByLabel('نهاية المقطع الصوتي')).toHaveValue(String(firstPageAyahCount - 1));
   await page.getByRole('button', { name: 'استماع للمقطع' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__wirdFullPageAudioInstances.length)).toBeGreaterThan(0);
@@ -244,6 +249,7 @@ test('Mushaf reader keeps flexible layout disclosure and remembers reading displ
   await page.goto('/#/library');
   await expect(page.getByRole('heading', { name: 'القرآن الكريم' })).toBeVisible();
   await page.getByRole('button', { name: 'فتح المصحف بالصفحات (604)' }).click();
+  await page.getByRole('button', { name: 'النص المرن' }).click();
 
   await expect(page.getByRole('main', { name: /صفحة المصحف/ })).toBeVisible();
   await expect(page.getByText(/عرض الآيات موزّع داخل صفحة مرنة، وليس محاكاة مطابقة لأسطر المصحف المطبوع/)).toBeVisible();

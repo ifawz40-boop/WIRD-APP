@@ -1,11 +1,14 @@
 # WIRD — Owner Actions and External Decisions
 
-**Current owner-action snapshot:** 2026-11-28 (Cloud Sync V4 — Bidirectional Additions & Deletions + Personal Per-Account Cloud Vault)  
+**Current owner-action snapshot:** 2026-12-02 (Zero Head-of-Line Cloud Sync V4, Canonical `wird-quran-app` Lock & Google AI Studio System Instructions)  
 **Live technical state:** [CONTINUE_HERE.md](./CONTINUE_HERE.md) · [MASTER_PROJECT_STATE.md](./engineering/MASTER_PROJECT_STATE.md)
 
 > This page lists actions that genuinely require owner approval, external access, or physical-device testing. Dated material below the snapshot is historical unless explicitly revalidated.
 
 ## Current observed items
+
+- **Paste Canonical System Instructions into Google AI Studio (`wird-quran-app` + Cloud Sync V4 Guardrails):**
+  - Paste the System Instructions prompt from `GEMINI.md` / `docs/agent-handoffs/LATEST-GOOGLE-STUDIO.md` into Google AI Studio's **System Instructions** panel and pull `origin/main` inside AI Studio before starting new edits so AI Studio stays bound to `wird-quran-app` (`(default)` Firestore) and preserves Cloud Sync V4 + Playwright E2E selectors.
 
 - **Optional Google Drive API activation for Personal Google Drive Vault (`wird-quran-app`, Project `741238306826`):**
   - Built-in Firebase Real-Time Sync V4 (additions + deletions), Live Linked Cloud Files (`iCloud Drive` / `OneDrive` / `Dropbox`), Smart JSON Merge, and `WIRD4` Sync Capsules work immediately with **zero** manual setup.

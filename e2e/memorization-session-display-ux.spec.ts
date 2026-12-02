@@ -81,12 +81,11 @@ test.describe('WIRD memorization session display controls', () => {
     await expect(controls.getByRole('group', { name: 'عرض مساحة صفحة الحفظ' }).getByRole('button', { name: 'ملء العرض' })).toHaveAttribute('aria-pressed', 'true');
 
     const pageList = page.getByRole('region', { name: 'كل آيات الجلسة' });
-    await expect(pageList.getByRole('button', { name: 'صفحة متصلة' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(pageList.getByRole('button', { name: 'مصحف مطبوع' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(pageList.getByRole('combobox', { name: 'تبديل نمط عرض صفحة المصحف' })).toHaveValue('connected');
     const jump = page.getByRole('combobox', { name: 'الانتقال المباشر إلى آية في الجلسة' });
     await jump.selectOption('8');
     await expect(page.getByRole('progressbar', { name: 'تقدم جلسة الحفظ' })).toHaveAttribute('aria-valuenow', '9');
-    const activeAyah = pageList.getByRole('button', { pressed: true }).filter({ hasNotText: /^(صفحة متصلة|مصحف مطبوع)$/ });
+    const activeAyah = pageList.getByRole('button', { pressed: true });
     await expect(activeAyah).toBeVisible();
     await expect(activeAyah).toBeInViewport();
 

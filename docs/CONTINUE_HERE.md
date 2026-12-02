@@ -1,12 +1,28 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-11-29 (App-Wide Compact Deduplicated Toolbars & Collapsible Settings Across All Remaining Views)  
+**Last reconciled:** 2026-12-02 (Zero Head-of-Line Sync Blocking, Structural Auxiliary JSON Pruning, Canonical `wird-quran-app` Lock, 80-Suite Test Aggregation & Full E2E Alignment)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — App-Wide Compact Deduplicated Toolbars & Settings Cleanup (2026-11-29)
+## Active Checkpoint — Zero Head-of-Line Cloud Sync Blocking, Canonical Firebase Guard & E2E/CI Reconciliation (2026-12-02)
+
+1. **Root-Cause Elimination of Cloud Sync Stalls & Head-of-Line (HoL) Blocking (`src/services/auxiliaryDomainsSchema.ts`, `src/services/auxiliaryCloudSyncService.ts`, `src/services/indexedDbSyncJournal.ts`, `src/services/localSyncOutbox.ts`, `src/services/remoteInboxProjector.ts`, `src/services/cloudSyncCoordinator.ts`, `src/services/revisionedRemoteMutation.ts`, `src/services/accountCloudBundleService.ts`):**
+   - **Fixed Invalid/Oversize Auxiliary JSON Poisoning (`STORE_EVENTS`):** Replaced raw `.slice(0, 48_000)` string truncation with valid-JSON structural pruners across `parsed.days` (`${category}:${itemId}` Adhkar counters), `khatmas`, and `lessonsBySeries` (`<= 120,000` chars), validated `isValidAuxiliaryDomainSnapshot` prior to enqueueing, and aligned `enginePlans` / `syncMeta` (`auxiliaryDomainsV1`, `accountCloudVaultV4`) byte caps at `450,000` bytes.
+   - **Zero HoL Blocking in Local Write-Ahead Journal (`STORE_EVENTS`):** Added `quarantineUnprojectableHeadEvents` + `healUnprojectableJournalHead` so any malformed historical head event is marked `projectionRequired: false` (and removed from `STORE_OUTBOX`) instead of freezing subsequent valid events or live user saves.
+   - **Zero HoL Blocking in Local Delivery Outbox (`STORE_OUTBOX`):** Added `coalesceSupersededSnapshotOutbox` collapsing older queued full-snapshot `upsert` mutations for the same `(collection, documentId)` down to the newest snapshot, and routed verified-auth `permission-denied` single legacy envelopes to `AccountCloudBundleV4` supersession once Firestore Vault V4 durability is confirmed.
+   - **Zero HoL Blocking in Remote Event Import & Projection (`STORE_REMOTE_INBOX`):** Added `importRemoteEventsNonBlocking` fallback so a single legacy `schemaVersion: 1` event or sequence gap in Firestore `users/{uid}/events` never freezes `remoteCursor`, and added `{ continueOnBlocked: true }` + `quarantineBlockedRemoteInboxEvent` in `projectRemoteInboxBatch` so one blocked event is archived into `STORE_PROJECTION_CONFLICTS` while all subsequent events for independent collections apply immediately.
+2. **Canonical Firebase Project & Database Guard (`src/lib/firebase.ts`, `api/firebase-init.ts`, `GEMINI.md`, `docs/agent-handoffs/LATEST-GOOGLE-STUDIO.md`):**
+   - Added `getFirebaseBindingDiagnostic()` and locked `/__/firebase/init.json` to `wird-quran-app` + `(default)` Firestore database so Google AI Studio's built-in Firebase Applet sandbox cannot silently redirect or drift from Vercel Production.
+   - Authored explicit Google AI Studio guardrails in `GEMINI.md` and `docs/agent-handoffs/LATEST-GOOGLE-STUDIO.md` covering canonical `wird-quran-app` binding, mandatory 3-layer Cloud Sync V4 updates, Zero-HoL invariants, `runAllTests.ts` registration, and Playwright `e2e/*.spec.ts` parity.
+3. **Unified 80-Suite Test Runner & Playwright E2E Compact-Toolbar Alignment (`src/tests/runAllTests.ts`, `src/tests/*.test.ts`, `src/components/**`, `e2e/*.spec.ts`):**
+   - Registered all 4 standalone suites (`mushafPaperCurlEngine.test.ts`, `tasbihAutoCounter.test.ts`, `adhkarOrderingAndCumulative.test.ts`, `toolbarMenuState.test.ts`) into `src/tests/runAllTests.ts` (`80` suites, `890 PASSED | 0 FAILED` including 6 new Zero-HoL & Firebase-drift regression assertions in `cloudSyncAdditionsAndDeletions.test.ts`).
+   - Restored `min-h-11` (`44px`) touch targets, 1-tap `الصفحة المطبوعة` / `النص المرن` switcher, `تفسير الآية الحالية` in session printed Mushaf, `role="region"` on Dashboard Khatma resume strip, and descriptive `aria-label`s across compact toolbars; aligned all affected `e2e/*.spec.ts` suites.
+
+---
+
+## Prior Checkpoint — App-Wide Compact Deduplicated Toolbars & Settings Cleanup (2026-11-29 — Historical)
 
 Applied the same compact, uncluttered, dropdown-based toolbar pattern from the Mushaf header across all remaining application views to eliminate stacked banners, duplicate controls, and visual crowding:
 

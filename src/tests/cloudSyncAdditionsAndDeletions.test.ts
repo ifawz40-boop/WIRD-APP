@@ -47,7 +47,16 @@ import {
 import {
   recordSyncDeletion,
   recordSyncUpsert,
+  withApplyingRemoteSyncGuardSync,
 } from '../services/syncTombstoneRegistry';
+import {
+  captureAuxiliaryDomainSnapshot,
+  isValidAuxiliaryDomainSnapshot,
+} from '../services/auxiliaryDomainsSchema';
+import { persistPlansSnapshot } from '../services/journaledSnapshotService';
+import { replayJournalProjection } from '../services/journalProjectionReplayer';
+import { projectRemoteInboxBatch } from '../services/remoteInboxProjector';
+import { getFirebaseBindingDiagnostic, WIRD_FIREBASE_PROJECT_ID } from '../lib/firebase';
 import type { MemorizationPlan } from '../types/quran';
 import type { SuiteResult } from './runAllTests';
 
@@ -671,6 +680,258 @@ export async function runCloudSyncAdditionsAndDeletionsTests(): Promise<SuiteRes
       );
 
       journal.close();
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Zero Head-of-Line (HoL) Blocking Across Local Journal, Outbox, and
+    //    Remote Inbox + Large Auxiliary Pruning + Canonical Firebase Lock
+    // -------------------------------------------------------------------------
+    {
+      StorageService.__resetStorageForTests();
+      StorageService.setStorageScope('user:sync-v4-zero-hol');
+      const inlineLock = async <T>(_name: string, task: () => Promise<T>): Promise<T> => task();
+
+      // 8a. Large 90-day category-isolated Adhkar + custom video series prune cleanly into valid JSON
+      const largeDays: Record<string, { counts: Record<string, number>; updatedAtMs: number }> = {};
+      for (let d = 0; d < 95; d++) {
+        const dayKey = `2026-08-${String((d % 28) + 1).padStart(2, '0')}-${d}`;
+        const counts: Record<string, number> = {};
+        for (let i = 0; i < 45; i++) {
+          counts[`morning:adhkar-item-long-identifier-${i}`] = (i % 7) + 1;
+          counts[`evening:adhkar-item-long-identifier-${i}`] = (i % 5) + 1;
+        }
+        largeDays[dayKey] = { counts, updatedAtMs: 1_800_000_000_000 + d * 1_000 };
+      }
+      StorageService.setRawItem(
+        'wird.adhkar.progress.v1',
+        JSON.stringify({
+          version: 1,
+          favorites: ['adhkar-ayat-alkursi'],
+          freeTasbihTotal: 1500,
+          freeTasbihSession: 33,
+          selectedTasbihPhraseId: 'tasbih-subhanallah',
+          days: largeDays,
+        })
+      );
+      const largeLessons: Record<string, { status: string; updatedAtMs: number; notes: string }> = {};
+      for (let v = 0; v < 220; v++) {
+        largeLessons[`vid_${String(v).padStart(7, '0')}`] = {
+          status: 'completed',
+          updatedAtMs: 1_800_000_000_000 + v,
+          notes: 'ملاحظة تفصيلية طويلة لاختبار تقليص الحجم الآمن دون كسر بنية JSON '.repeat(6),
+        };
+      }
+      StorageService.setRawItem(
+        'wird.video.series.v1',
+        JSON.stringify({
+          version: 1,
+          featuredSeriesId: 'nafs-mutmainnah',
+          dailySkipOffsetByDate: {},
+          customSeries: [],
+          lessonsBySeries: { 'nafs-mutmainnah': largeLessons },
+          updatedAtMs: 1_800_000_500_000,
+        })
+      );
+
+      const auxSnap = captureAuxiliaryDomainSnapshot((key) => StorageService.getRawItem(key), 9_000);
+      assert(
+        isValidAuxiliaryDomainSnapshot(auxSnap) &&
+          auxSnap.adhkarProgressRaw !== null &&
+          auxSnap.videoSeriesRaw !== null,
+        'Large 95-day category-keyed Adhkar + 220-lesson Video Series prune into valid bounded JSON without corruption'
+      );
+
+      // 8b. Poison head event in STORE_EVENTS is quarantined without blocking subsequent valid events/writes
+      const holJournal = new IndexedDbSyncJournal({
+        indexedDBFactory: new IDBFactory(),
+        databaseName: 'wird-zero-hol-journal-test',
+      });
+      await holJournal.enqueue({
+        mutationId: 'poison-event-1',
+        collection: 'plans',
+        documentId: 'snapshot',
+        payload: { records: [{ id: 'broken-invalid-plan' }] },
+        nowMs: 10_000,
+      });
+      const validPlanAfterPoison = makePresetPlan('plan-after-poison', 'خطة سليمة بعد عزل التالف', true);
+      await holJournal.enqueue({
+        mutationId: 'valid-plan-2',
+        collection: 'plans',
+        documentId: 'snapshot',
+        payload: { records: [validPlanAfterPoison] },
+        nowMs: 10_050,
+      });
+
+      const quarantined = await holJournal.quarantineUnprojectableHeadEvents(
+        (evt) => StorageService.applyJournalEvent(evt),
+        10_100
+      );
+      const replayAfterHeal = await replayJournalProjection(holJournal, inlineLock);
+      const nextUserSave = await persistPlansSnapshot(
+        [validPlanAfterPoison, makePresetPlan('plan-3', 'خطة ثالثة مباشرة', false)],
+        { journal: holJournal, runExclusive: inlineLock }
+      );
+      assert(
+        quarantined === 1 &&
+          replayAfterHeal.cursor === 2 &&
+          nextUserSave.success &&
+          StorageService.getPlans().length === 2,
+        'Poison head event in STORE_EVENTS is quarantined so subsequent events and live user saves never freeze'
+      );
+
+      // 8c. coalesceSupersededSnapshotOutbox drops older superseded snapshots for the same document
+      await persistPlansSnapshot(
+        [validPlanAfterPoison, makePresetPlan('plan-4', 'خطة رابعة أحدث', false)],
+        { journal: holJournal, runExclusive: inlineLock }
+      );
+      const coalesced = await holJournal.coalesceSupersededSnapshotOutbox(10_500);
+      const readyOutboxAfterCoalesce = await holJournal.listReady(11_000, 25);
+      assert(
+        coalesced >= 2 &&
+          readyOutboxAfterCoalesce.filter((e) => e.collection === 'plans' && e.documentId === 'snapshot')
+            .length === 1,
+        'coalesceSupersededSnapshotOutbox collapses older plans:snapshot mutations down to the single newest snapshot'
+      );
+
+      // Clean pending local outbox so we can test remote HoL isolation purely
+      await holJournal.acknowledge(
+        readyOutboxAfterCoalesce.map((e) => e.mutationId),
+        11_100
+      );
+
+      // 8d. importRemoteEventsNonBlocking skips broken V1 event (#1) & gap (#2) and imports #3 & #4
+      const remotePlanFromCloud = makePresetPlan('plan-cloud-4', 'خطة قادمة من السحابة رغم تعذر ما قبلها', true);
+      const nonBlockingImport = await holJournal.importRemoteEventsNonBlocking(
+        [
+          {
+            uid: 'sync-v4-zero-hol',
+            eventId: 'legacy-broken-v1',
+            mutationId: 'legacy-broken-v1',
+            eventType: 'domain-mutation',
+            collection: 'ruqyahProgress',
+            documentId: 'snapshot',
+            operation: 'upsert',
+            schemaVersion: 1, // legacy V1 event that strict importRemotePage rejects
+            deviceId: 'old-device',
+            occurredAtMs: 12_000,
+            payload: { snapshot: { schemaVersion: 1, counts: {} } },
+            baseRevision: 0,
+            revision: 1,
+            serverSequence: 1,
+          },
+          // Note: sequence 2 is intentionally missing (sequence gap!)
+          {
+            uid: 'sync-v4-zero-hol',
+            eventId: 'remote-blocked-weak-3',
+            mutationId: 'remote-blocked-weak-3',
+            eventType: 'domain-mutation',
+            collection: 'weakVerses',
+            documentId: 'snapshot',
+            operation: 'upsert',
+            schemaVersion: 2,
+            deviceId: 'device-b',
+            occurredAtMs: 12_100,
+            // baseRevision: 5 will trigger blocked_base_revision for weakVerses
+            payload: { records: [] },
+            baseRevision: 5,
+            revision: 6,
+            serverSequence: 3,
+          },
+          {
+            uid: 'sync-v4-zero-hol',
+            eventId: 'remote-valid-plans-4',
+            mutationId: 'remote-valid-plans-4',
+            eventType: 'domain-mutation',
+            collection: 'plans',
+            documentId: 'snapshot',
+            operation: 'upsert',
+            schemaVersion: 2,
+            deviceId: 'device-b',
+            occurredAtMs: 12_200,
+            payload: { records: [remotePlanFromCloud] },
+            baseRevision: 0,
+            revision: 1,
+            serverSequence: 4,
+          },
+        ],
+        4
+      );
+      assert(
+        nonBlockingImport.importedCount === 2 &&
+          nonBlockingImport.skippedCount === 1 &&
+          nonBlockingImport.cursor === 4,
+        'importRemoteEventsNonBlocking skips malformed V1 / sequence-gap items and imports subsequent valid events'
+      );
+
+      // 8e. projectRemoteInboxBatch with continueOnBlocked=true archives #3 and still projects #4!
+      await holJournal.markRemoteCollectionInitialized('plans');
+      const batchResult = await projectRemoteInboxBatch(
+        20,
+        {
+          getRemoteProjectionCursor: () => holJournal.getRemoteProjectionCursor(),
+          listRemoteInboxAfter: (seq, lim) => holJournal.listRemoteInboxAfter(seq, lim),
+          getRemoteRevision: (col, docId) => holJournal.getRemoteRevision(col, docId),
+          hasPendingForCollection: (col) => holJournal.hasPendingForCollection(col),
+          hasPendingForDocument: (col, docId) => holJournal.hasPendingForDocument(col, docId),
+          isRemoteCollectionInitialized: (col) => holJournal.isRemoteCollectionInitialized(col),
+          isLocalProjectionEmpty: (col) => StorageService.isLocalProjectionEmpty(col),
+          applyJournalEvent: (evt) =>
+            withApplyingRemoteSyncGuardSync(() => StorageService.applyJournalEvent(evt)),
+          setRemoteRevisionFromRemote: (col, docId, rev) =>
+            holJournal.setRemoteRevisionFromRemote(col, docId, rev),
+          markRemoteProjected: (seq) => holJournal.markRemoteProjected(seq),
+          markRemoteCollectionInitialized: (col) => holJournal.markRemoteCollectionInitialized(col),
+          getLocalProjectionSnapshot: (col) => StorageService.getLocalProjectionSnapshot(col),
+          saveProjectionConflict: (evt, reason, snap) =>
+            holJournal.saveProjectionConflict(evt, reason, snap),
+          getRemoteProjectionIntent: () => holJournal.getRemoteProjectionIntent(),
+          prepareRemoteProjection: (intent) => holJournal.prepareRemoteProjection(intent),
+          finalizeRemoteProjection: (intent, applyFn) =>
+            holJournal.finalizeRemoteProjection(intent, applyFn),
+        },
+        {
+          continueOnBlocked: true,
+          skipBlockedEvent: (evt, reason, snap) =>
+            holJournal.quarantineBlockedRemoteInboxEvent(evt.serverSequence, reason, snap, 12_500),
+        }
+      );
+
+      assert(
+        batchResult.reason === null &&
+          batchResult.projectedCount === 1 &&
+          batchResult.skippedBlockedCount === 1 &&
+          (await holJournal.getRemoteProjectionCursor()) === 4 &&
+          (await holJournal.getProjectionConflictCount()) === 1 &&
+          StorageService.getPlans().some((p) => p.id === 'plan-cloud-4'),
+        'Blocked remote event #3 (weakVerses) is quarantined to conflict archive without blocking event #4 (plans)'
+      );
+
+      holJournal.close();
+
+      // 8f. Canonical Firebase diagnostic detects AI Studio sandbox drift
+      const canonicalDiag = getFirebaseBindingDiagnostic({
+        apiKey: 'AIzaSyTestCanonicalKey',
+        authDomain: 'wird-quran-app.firebaseapp.com',
+        projectId: WIRD_FIREBASE_PROJECT_ID,
+        storageBucket: 'wird-quran-app.firebasestorage.app',
+        messagingSenderId: '741238306826',
+        appId: '1:741238306826:web:3db91a75a7b7dc5dae07f3',
+      });
+      const driftedDiag = getFirebaseBindingDiagnostic({
+        apiKey: 'AIzaSyTestSandboxKey',
+        authDomain: 'ai-studio-sandbox.firebaseapp.com',
+        projectId: 'ai-studio-sandbox-db',
+        storageBucket: 'ai-studio-sandbox.firebasestorage.app',
+        messagingSenderId: '999999999',
+        appId: '1:999999999:web:abcdef',
+      });
+      assert(
+        canonicalDiag.configured === true &&
+          canonicalDiag.driftDetected === false &&
+          driftedDiag.configured === false &&
+          driftedDiag.driftDetected === true,
+        'getFirebaseBindingDiagnostic enforces canonical wird-quran-app + (default) and flags AI Studio sandbox drift'
+      );
     }
   } catch (error: any) {
     assert(false, `Cloud Sync V4 additions & deletions test threw unexpectedly: ${error?.message || error}`);

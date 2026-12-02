@@ -1719,7 +1719,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                             disabled={!progressHydrated || progressCorrupt || !progressDeviceId}
                             aria-expanded={showResetConfirmation}
                             aria-controls="ruqyah-reset-confirmation"
-                            className="inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-gold)] disabled:opacity-50 text-[var(--wird-text)] rounded-xl text-xs font-semibold transition-colors border border-[var(--wird-border)] whitespace-nowrap"
+                            className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-gold)] disabled:opacity-50 text-[var(--wird-text)] rounded-xl text-xs font-semibold transition-colors border border-[var(--wird-border)] whitespace-nowrap"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>إعادة الضبط</span>

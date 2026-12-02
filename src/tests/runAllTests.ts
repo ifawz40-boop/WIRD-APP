@@ -74,6 +74,10 @@ import { runDesignSystemV2Tests } from './designSystemV2.test';
 import { runVideoSeriesSystemTests } from './videoSeriesSystem.test';
 import { runWirdNextPlatformUpgradeTests } from './wirdNextPlatformUpgrade.test';
 import { runCloudSyncAdditionsAndDeletionsTests } from './cloudSyncAdditionsAndDeletions.test';
+import { runMushafPaperCurlEngineTests } from './mushafPaperCurlEngine.test';
+import { runTasbihAutoCounterTests } from './tasbihAutoCounter.test';
+import { runAdhkarOrderingAndCumulativeTests } from './adhkarOrderingAndCumulative.test';
+import { runToolbarMenuStateTests } from './toolbarMenuState.test';
 
 export interface SuiteResult {
   passed: number;
@@ -195,6 +199,10 @@ async function main() {
     { name: 'Extensible Video Series Catalog, Daily Suggestion & UID-Scoped Watch Tracking', runner: runVideoSeriesSystemTests },
     { name: 'WIRD Next Platform Upgrade (WOFF2 Fonts, Paper Mushaf, Reciters, Cloud Sync V3, Seerah Narrator & Hifz Studio)', runner: runWirdNextPlatformUpgradeTests },
     { name: 'Cloud Sync V4 Bidirectional Additions, HLC Tombstone Deletions & Personal Cloud Vault', runner: runCloudSyncAdditionsAndDeletionsTests },
+    { name: 'Planar Single-Leaf Paper Mushaf Curl Geometry & Touch Axis-Lock', runner: runMushafPaperCurlEngineTests },
+    { name: 'Electronic Tasbih Tablet Ergonomics & Interval Auto-Counter', runner: runTasbihAutoCounterTests },
+    { name: 'Canonical Adhkar Ordering & Multi-Method Cumulative Memorization', runner: runAdhkarOrderingAndCumulativeTests },
+    { name: 'Compact Deduplicated Toolbar Menu State & Completion Formatting', runner: runToolbarMenuStateTests },
   ];
 
   const { passed, failed } = await executeSuiteAggregation(suites);
