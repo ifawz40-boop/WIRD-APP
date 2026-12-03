@@ -78,6 +78,7 @@ import { runMushafPaperCurlEngineTests } from './mushafPaperCurlEngine.test';
 import { runTasbihAutoCounterTests } from './tasbihAutoCounter.test';
 import { runAdhkarOrderingAndCumulativeTests } from './adhkarOrderingAndCumulative.test';
 import { runToolbarMenuStateTests } from './toolbarMenuState.test';
+import { runUxPlatformUpgradesTests } from './uxPlatformUpgrades.test';
 
 export interface SuiteResult {
   passed: number;
@@ -203,6 +204,7 @@ async function main() {
     { name: 'Electronic Tasbih Tablet Ergonomics & Interval Auto-Counter', runner: runTasbihAutoCounterTests },
     { name: 'Canonical Adhkar Ordering & Multi-Method Cumulative Memorization', runner: runAdhkarOrderingAndCumulativeTests },
     { name: 'Compact Deduplicated Toolbar Menu State & Completion Formatting', runner: runToolbarMenuStateTests },
+    { name: 'UX Platform Upgrades (App Zoom, Custom Colored Ribbons V4 Sync & Plan Milestone Ladder)', runner: runUxPlatformUpgradesTests },
   ];
 
   const { passed, failed } = await executeSuiteAggregation(suites);

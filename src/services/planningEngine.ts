@@ -1,6 +1,11 @@
 import { QuranMath, VerseCoordinate } from './quranMath';
 import { ALL_SURAHS } from '../data/quranMeta';
 import { createSecureId } from './secureId';
+import {
+  createPlanConsolidationTracker,
+  PlanConsolidationMode,
+  PlanMilestoneKind,
+} from './planConsolidationEngine';
 
 export interface PlanGenerationInput {
   title: string;
@@ -18,6 +23,7 @@ export interface PlanGenerationInput {
   activeDays: number[]; // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
   restDays: number[]; // e.g. [5] for Friday
   schedulePreference: 'morning_evening' | 'single_session';
+  consolidationMode?: PlanConsolidationMode;
   existingMemorized?: Array<{ surahNumber: number; startAyah: number; endAyah: number }>;
 }
 
@@ -45,6 +51,8 @@ export interface ScheduledRevisionUnit {
   estimatedMinutes: number;
   completed: boolean;
   type: 'minor' | 'major';
+  milestoneKind?: PlanMilestoneKind;
+  milestoneLabelAr?: string;
 }
 
 export interface ScheduledDayPlan {
@@ -305,6 +313,12 @@ export const PlanningEngine = {
 
     // Rolling window of recent memorized passages for Minor Revision (المراجعة الصغرى)
     const recentMemorizedPool: ScheduledTaskUnit[] = [];
+    const consolidationMode: PlanConsolidationMode = input.consolidationMode || 'milestone_ladder';
+    const milestoneTracker =
+      consolidationMode === 'milestone_ladder'
+        ? createPlanConsolidationTracker(startCoord, endCoord)
+        : null;
+    let totalMilestonesCount = 0;
 
     while (chunkIndex < chunks.length) {
       const dateStr = this.formatDate(curDate);
@@ -340,13 +354,47 @@ export const PlanningEngine = {
           completed: false
         };
 
-        // Minor Revision (Last 3 to 7 days rolling pool)
+        // Evaluate cumulative Quranic milestone boundaries completed on this day
+        const dayMilestones = milestoneTracker
+          ? milestoneTracker.advanceDay(chunk.start, chunk.end)
+          : { firedMilestones: [] };
+        totalMilestonesCount += dayMilestones.firedMilestones.length;
+
+        // Minor Revision: Page / Two-Page Consolidation Milestone or rolling 3-day recent pool
         let minorRevTask: ScheduledRevisionUnit | undefined;
-        if (recentMemorizedPool.length > 0) {
+        if (dayMilestones.minorMilestone) {
+          const m = dayMilestones.minorMilestone;
+          minorRevTask = {
+            description: m.description,
+            ...(m.surahNumber != null && m.startAyah != null && m.endAyah != null
+              ? {
+                  surahNumber: m.surahNumber,
+                  surahName: m.surahName,
+                  startAyah: m.startAyah,
+                  endAyah: m.endAyah,
+                }
+              : {}),
+            versesCount: m.versesCount,
+            estimatedMinutes: Math.min(Math.max(input.dailyRevisionMinutes, 10), m.estimatedMinutes),
+            completed: false,
+            type: 'minor',
+            milestoneKind: m.kind,
+            milestoneLabelAr: m.labelAr,
+          };
+        } else if (recentMemorizedPool.length > 0) {
           const toReview = recentMemorizedPool.slice(-3);
           const totalRevVerses = toReview.reduce((acc, c) => acc + c.versesCount, 0);
+          const allSameSurah = toReview.every(t => t.surahNumber === toReview[0].surahNumber);
           minorRevTask = {
             description: `مراجعة الحفظ الحديث (${toReview.map(t => `${t.surahName} ${t.startAyah}-${t.endAyah}`).join('، ')})`,
+            ...(allSameSurah
+              ? {
+                  surahNumber: toReview[0].surahNumber,
+                  surahName: toReview[0].surahName,
+                  startAyah: toReview[0].startAyah,
+                  endAyah: toReview[toReview.length - 1].endAyah,
+                }
+              : {}),
             versesCount: totalRevVerses,
             estimatedMinutes: Math.min(input.dailyRevisionMinutes, Math.round(totalRevVerses * 0.8)),
             completed: false,
@@ -354,9 +402,28 @@ export const PlanningEngine = {
           };
         }
 
-        // Major Revision (Cumulative portions or older memorized)
+        // Major Revision: Rub' / Half-Hizb / Hizb / Juz / Full Surah Milestone or existingMemorized rotation
         let majorRevTask: ScheduledRevisionUnit | undefined;
-        if (input.existingMemorized && input.existingMemorized.length > 0 && activeDaysCount % 2 === 0) {
+        if (dayMilestones.majorMilestone) {
+          const m = dayMilestones.majorMilestone;
+          majorRevTask = {
+            description: m.description,
+            ...(m.surahNumber != null && m.startAyah != null && m.endAyah != null
+              ? {
+                  surahNumber: m.surahNumber,
+                  surahName: m.surahName,
+                  startAyah: m.startAyah,
+                  endAyah: m.endAyah,
+                }
+              : {}),
+            versesCount: m.versesCount,
+            estimatedMinutes: Math.min(Math.max(input.dailyRevisionMinutes, 15), m.estimatedMinutes),
+            completed: false,
+            type: 'major',
+            milestoneKind: m.kind,
+            milestoneLabelAr: m.labelAr,
+          };
+        } else if (input.existingMemorized && input.existingMemorized.length > 0 && activeDaysCount % 2 === 0) {
           const portion = input.existingMemorized[(activeDaysCount / 2) % input.existingMemorized.length];
           const portionSurah = QuranMath.getSurah(portion.surahNumber);
           const portionVerses = portion.endAyah - portion.startAyah + 1;
@@ -402,9 +469,13 @@ export const PlanningEngine = {
     // Generate Pedagogical Explanation in Arabic
     const startSurahName = QuranMath.getSurah(input.startSurah)?.name;
     const endSurahName = QuranMath.getSurah(input.endSurah)?.name;
+    const milestoneRationale =
+      consolidationMode === 'milestone_ladder' && totalMilestonesCount > 0
+        ? `\nوتطبّق الخطة منهجية «التثبيت بالمحطات المتدرجة» (${totalMilestonesCount} محطة تثبيت): عند إتمام كل صفحة تُسمَّع كاملة، وعند إتمام صفحتين تُسمَّعان معاً، ثم يُسمَّع الربع كاملاً قبل الانتقال للربع التالي، ثم الربعان معاً حتى إتقان السورة كاملة.`
+        : '';
     const rationale = `صُممت هذه الخطة لحفظ ${totalVerses} آية كريمة (من ${startSurahName} ${input.startAyah} إلى ${endSurahName} ${input.endAyah}) بمعدل علمي مدروس قدره ${dailyPaceVerses} آيات في كل يوم دراسة. 
 اعتمد المحرك توزيع الورد على ${activeDaysCount} يوماً نشطاً مع تخصيص ${restDaysCount} يوماً للاستراحة وتفريغ الذاكرة، مما يمنع التشتت والنسيان.
-كما تتضمن الخطة مسارين متوازيين: «المراجعة الصغرى» لربط آيات الأيام السابقة فوراً بالورد الجديد، و«المراجعة الكبرى» لتثبيت السور التراكمية وفق فترات زمنية متباعدة.`;
+كما تتضمن الخطة مسارين متوازيين: «المراجعة الصغرى» لربط آيات الأيام السابقة فوراً بالورد الجديد، و«المراجعة الكبرى» لتثبيت السور التراكمية وفق فترات زمنية متباعدة.${milestoneRationale}`;
 
     const planId = `plan-${createSecureId()}`;
 

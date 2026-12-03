@@ -35,12 +35,21 @@ import { SurahPickerControl } from '../shared/SurahPickerControl';
 import { DirectOptionGroup } from '../shared/DirectOptionGroup';
 import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { ExistingMemorizedPicker } from './ExistingMemorizedPicker';
+import {
+  PlanConsolidationMode,
+  summarizeScheduleMilestones,
+} from '../../services/planConsolidationEngine';
 import { getLocalDateString } from '../../services/unifiedPortionService';
 
 interface PlanningEngineWizardProps {
   enginePlans: EngineGeneratedPlan[];
   onUpdateEnginePlans: (plans: EngineGeneratedPlan[]) => boolean | Promise<boolean>;
-  onStartSession: (surahNumber: number, startAyah: number, endAyah: number) => void;
+  onStartSession: (
+    surahNumber: number,
+    startAyah: number,
+    endAyah: number,
+    mode?: 'memorize' | 'review'
+  ) => void;
   onOpenAdvisor?: () => void;
   onToast?: (message: string, type?: 'success' | 'warn' | 'error' | 'info') => void;
 }
@@ -178,6 +187,8 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
   const [paceQuantity, setPaceQuantity] = useState<number>(5);
   const [activeDays, setActiveDays] = useState<number[]>([0, 1, 2, 3, 4, 6]);
   const [restDays, setRestDays] = useState<number[]>([5]);
+  const [consolidationMode, setConsolidationMode] =
+    useState<PlanConsolidationMode>('milestone_ladder');
   const [existingMemorizedRanges, setExistingMemorizedRanges] = useState<MemorizedAyahRange[]>([]);
 
   const startSurahMeta = ALL_SURAHS.find(s => s.number === startSurah);
@@ -287,6 +298,7 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
       activeDays,
       restDays,
       schedulePreference: 'single_session',
+      consolidationMode,
       existingMemorized: normalizedExisting,
     };
   };
@@ -948,6 +960,62 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                       })}
                     </div>
                   </div>
+
+                  <div className="pt-3 border-t border-[var(--wird-border)] space-y-2">
+                    <span className="block font-semibold text-[var(--wird-text)]">
+                      منهجية التثبيت والمراجعة التراكمية:
+                    </span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {(
+                        [
+                          {
+                            id: 'milestone_ladder' as const,
+                            title: 'سُلّم المحطات التراكمية (موصى به)',
+                            detail:
+                              'تسميع الصفحة كاملة عند إتمامها ← صفحتين معاً ← الربع كاملاً ← ربعين ← الحزب ← السورة كاملة',
+                          },
+                          {
+                            id: 'standard' as const,
+                            title: 'مراجعة حديثة دورية فقط',
+                            detail: 'مراجعة آخر 3 أيام من الحفظ الحديث دون محطات الصفحات والأرباع',
+                          },
+                        ] as const
+                      ).map(option => {
+                        const selected = consolidationMode === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setConsolidationMode(option.id)}
+                            className={`flex min-h-11 items-start justify-between gap-3 text-right rounded-xl border p-3 transition-colors ${
+                              selected
+                                ? 'bg-[var(--wird-primary-soft)] border-[var(--wird-primary)] dark:border-[var(--wird-accent)] text-[var(--wird-text)]'
+                                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
+                            }`}
+                          >
+                            <span className="min-w-0">
+                              <span className="block text-xs font-bold">{option.title}</span>
+                              <span className="block text-[11px] opacity-85 mt-0.5 leading-relaxed">
+                                {option.detail}
+                              </span>
+                            </span>
+                            <span
+                              className={`w-4 h-4 mt-0.5 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                                selected
+                                  ? 'border-[var(--wird-primary)] dark:border-[var(--wird-accent)]'
+                                  : 'border-[var(--wird-border-strong)]'
+                              }`}
+                            >
+                              {selected && (
+                                <span className="w-2 h-2 rounded-full bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)]" />
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1013,6 +1081,27 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                         </button>
                       </div>
 
+                      {(() => {
+                        const ms = summarizeScheduleMilestones(previewPlan.schedule);
+                        if (ms.total === 0) return null;
+                        return (
+                          <div className="p-3.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] space-y-1.5 text-[11px]">
+                            <div className="font-bold text-[var(--wird-text)]">
+                              محطات التثبيت التراكمي المدرجة تلقائياً في الجدول ({ms.total} محطة):
+                            </div>
+                            <div className="flex flex-wrap gap-2 text-[var(--wird-muted)] tabular-nums">
+                              {ms.pages > 0 && <span>صفحة كاملة: {ms.pages}</span>}
+                              {ms.twoPages > 0 && <span>صفحتان معاً: {ms.twoPages}</span>}
+                              {ms.rubs > 0 && <span>ربع كامل: {ms.rubs}</span>}
+                              {ms.halfHizbs > 0 && <span>ربعان (نصف حزب): {ms.halfHizbs}</span>}
+                              {ms.hizbs > 0 && <span>حزب كامل: {ms.hizbs}</span>}
+                              {ms.juzs > 0 && <span>جزء كامل: {ms.juzs}</span>}
+                              {ms.surahs > 0 && <span>سورة كاملة: {ms.surahs}</span>}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <div className="space-y-2">
                         <span className="font-bold text-[var(--wird-text)] block text-xs">
                           توزيع الأيام الأولى في الجدول:
@@ -1045,13 +1134,25 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                                 </p>
                               )}
                               {day.minorRevisionTask && (
-                                <p className="text-[10px] text-[var(--wird-muted)] mt-1">
+                                <p
+                                  className={`text-[10px] mt-1 ${
+                                    day.minorRevisionTask.milestoneKind
+                                      ? 'font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                                      : 'text-[var(--wird-muted)]'
+                                  }`}
+                                >
+                                  {day.minorRevisionTask.milestoneLabelAr
+                                    ? `${day.minorRevisionTask.milestoneLabelAr} · `
+                                    : ''}
                                   {day.minorRevisionTask.description}
                                 </p>
                               )}
                               {day.majorRevisionTask && (
-                                <p className="text-[10px] text-[var(--wird-accent)] mt-0.5">
-                                  كبرى: {day.majorRevisionTask.description}
+                                <p className="text-[10px] font-semibold text-[var(--wird-accent)] mt-0.5">
+                                  {day.majorRevisionTask.milestoneLabelAr
+                                    ? `${day.majorRevisionTask.milestoneLabelAr}: `
+                                    : 'كبرى: '}
+                                  {day.majorRevisionTask.description}
                                 </p>
                               )}
                             </div>
@@ -1534,14 +1635,68 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                         )}
 
                         {day.minorRevisionTask && (
-                          <div className="text-[11px] text-[var(--wird-muted)]">
-                            المراجعة الصغرى: {day.minorRevisionTask.description}
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={
+                                day.minorRevisionTask.milestoneKind
+                                  ? 'font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                                  : 'text-[var(--wird-muted)]'
+                              }
+                            >
+                              {day.minorRevisionTask.milestoneLabelAr
+                                ? `محطة تثبيت (${day.minorRevisionTask.milestoneLabelAr}): `
+                                : 'المراجعة الصغرى: '}
+                              {day.minorRevisionTask.description}
+                            </span>
+                            {day.minorRevisionTask.milestoneKind &&
+                              day.minorRevisionTask.surahNumber != null &&
+                              day.minorRevisionTask.startAyah != null &&
+                              day.minorRevisionTask.endAyah != null && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onStartSession(
+                                      day.minorRevisionTask!.surahNumber!,
+                                      day.minorRevisionTask!.startAyah!,
+                                      day.minorRevisionTask!.endAyah!,
+                                      'review'
+                                    )
+                                  }
+                                  className="min-h-9 px-2.5 py-1 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
+                                >
+                                  تسميع المحطة
+                                </button>
+                              )}
                           </div>
                         )}
 
                         {day.majorRevisionTask && (
-                          <div className="text-[11px] text-[var(--wird-accent)]">
-                            المراجعة الكبرى: {day.majorRevisionTask.description}
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="font-semibold text-[var(--wird-accent)]">
+                              {day.majorRevisionTask.milestoneLabelAr
+                                ? `محطة كبرى (${day.majorRevisionTask.milestoneLabelAr}): `
+                                : 'المراجعة الكبرى: '}
+                              {day.majorRevisionTask.description}
+                            </span>
+                            {day.majorRevisionTask.milestoneKind &&
+                              day.majorRevisionTask.surahNumber != null &&
+                              day.majorRevisionTask.startAyah != null &&
+                              day.majorRevisionTask.endAyah != null && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onStartSession(
+                                      day.majorRevisionTask!.surahNumber!,
+                                      day.majorRevisionTask!.startAyah!,
+                                      day.majorRevisionTask!.endAyah!,
+                                      'review'
+                                    )
+                                  }
+                                  className="min-h-9 px-2.5 py-1 rounded-lg border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-text)] font-bold hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
+                                >
+                                  تسميع المحطة الكبرى
+                                </button>
+                              )}
                           </div>
                         )}
                       </div>
@@ -1554,7 +1709,8 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                               onStartSession(
                                 day.memorizationTask!.surahNumber,
                                 day.memorizationTask!.startAyah,
-                                day.memorizationTask!.endAyah
+                                day.memorizationTask!.endAyah,
+                                'memorize'
                               )
                             }
                             className="wird-btn-primary min-h-11 flex items-center gap-1.5 px-4 py-2 text-xs whitespace-nowrap"

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Moon,
@@ -6,6 +6,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   WIRD_DESIGNS,
@@ -19,6 +21,15 @@ import {
   type WirdThemePreferences,
   type WirdVariantPalette,
 } from '../../services/themePreferences';
+import {
+  APP_ZOOM_MAX_PERCENT,
+  APP_ZOOM_MIN_PERCENT,
+  APP_ZOOM_PRESETS,
+  loadAppZoomPercent,
+  resetAppZoomPercent,
+  saveAppZoomPercent,
+  subscribeAppZoom,
+} from '../../services/appZoomPreferences';
 import { WirdButton, WirdMetadataRow } from './WirdPrimitives';
 
 export interface AppearanceSelectorPanelProps {
@@ -151,6 +162,13 @@ export const AppearanceSelectorPanel: React.FC<AppearanceSelectorPanelProps> = (
 }) => {
   const activeSummary = getActiveVariantSummary(preferences.design, mode);
   const isSettingsLayout = layout === 'settings';
+  const [appZoomPercent, setAppZoomPercent] = useState<number>(() => loadAppZoomPercent());
+
+  useEffect(() => subscribeAppZoom(setAppZoomPercent), []);
+
+  const handleSetAppZoom = (nextPercent: number) => {
+    setAppZoomPercent(saveAppZoomPercent(nextPercent));
+  };
 
   const handleSelectDesign = (design: WirdDesignId) => {
     // Changing design NEVER resets the current Light/Dark appearance mode.
@@ -671,12 +689,89 @@ export const AppearanceSelectorPanel: React.FC<AppearanceSelectorPanelProps> = (
         </section>
       </div>
 
+      {/* App-Wide Page Zoom (Works across all views + touch pinch & Ctrl +/-) */}
+      <section
+        className="space-y-2.5 pt-2 border-t border-[var(--wird-border)]"
+        aria-label="حجم صفحات التطبيق بالكامل"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-bold text-[var(--wird-text)]">
+            تكبير وتصغير صفحات التطبيق (في كل الواجهات)
+          </h3>
+          <span className="text-xs font-mono font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+            {appZoomPercent}%
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleSetAppZoom(appZoomPercent - 10)}
+            disabled={appZoomPercent <= APP_ZOOM_MIN_PERCENT}
+            aria-label="تصغير صفحات التطبيق"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+
+          <input
+            type="range"
+            min={APP_ZOOM_MIN_PERCENT}
+            max={APP_ZOOM_MAX_PERCENT}
+            step={5}
+            value={appZoomPercent}
+            aria-label="شريط تكبير وتصغير التطبيق"
+            aria-valuetext={`${appZoomPercent}%`}
+            onChange={(e) => handleSetAppZoom(Number(e.target.value))}
+            className="flex-1 min-w-[120px] min-h-11 accent-[var(--wird-primary)]"
+          />
+
+          <button
+            type="button"
+            onClick={() => handleSetAppZoom(appZoomPercent + 10)}
+            disabled={appZoomPercent >= APP_ZOOM_MAX_PERCENT}
+            aria-label="تكبير صفحات التطبيق"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {APP_ZOOM_PRESETS.map((preset) => {
+            const active = appZoomPercent === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSetAppZoom(preset)}
+                className={`min-h-9 px-2.5 py-1 rounded-lg border text-xs font-mono tabular-nums font-bold transition-colors ${
+                  active
+                    ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                    : 'border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                }`}
+              >
+                {preset}%
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] text-[var(--wird-muted)]">
+          يمكنك أيضاً التكبير والتصغير بإصبعين على الهاتف والجهاز اللوحي، أو عبر لوحة المفاتيح (<span className="font-mono">Ctrl + / - / 0</span>) على الحاسوب.
+        </p>
+      </section>
+
       {/* Footer Actions */}
       <section className="pt-3 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-2.5">
         <WirdButton
           variant="secondary"
           size="sm"
-          onClick={onReset}
+          onClick={() => {
+            setAppZoomPercent(resetAppZoomPercent());
+            onReset();
+          }}
           data-reset-appearance
         >
           <RotateCcw className="w-3.5 h-3.5" />

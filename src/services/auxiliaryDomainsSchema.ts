@@ -1,4 +1,10 @@
-import { DEFAULT_MUSHAF_RIBBONS, type MushafRibbonBookmark, type MushafRibbonId } from './mushafRibbonBookmarksService';
+import {
+  DEFAULT_MUSHAF_RIBBONS,
+  MAX_CUSTOM_MUSHAF_RIBBONS,
+  isDefaultMushafRibbonId,
+  normalizeMushafRibbonsList,
+  type MushafRibbonBookmark,
+} from './mushafRibbonBookmarksService';
 import {
   SYNC_TOMBSTONES_STORAGE_KEY,
   isItemDeletedInLedger,
@@ -50,35 +56,7 @@ function sanitizePageBookmarks(raw: unknown): number[] {
 }
 
 function sanitizeRibbons(raw: unknown): MushafRibbonBookmark[] {
-  const defaults = DEFAULT_MUSHAF_RIBBONS.map((item) => ({ ...item }));
-  if (!Array.isArray(raw)) return defaults;
-  const byId = new Map<string, Record<string, unknown>>();
-  for (const item of raw) {
-    if (isPlainRecord(item) && typeof item.id === 'string') {
-      byId.set(item.id, item);
-    }
-  }
-  return defaults.map((def) => {
-    const saved = byId.get(def.id);
-    if (!saved) return def;
-    const pageNum = Number(saved.page);
-    const validPage = Number.isInteger(pageNum) && pageNum >= 1 && pageNum <= 604 ? pageNum : null;
-    const updatedAtMs =
-      typeof saved.updatedAtMs === 'number' && Number.isFinite(saved.updatedAtMs)
-        ? Math.max(0, Math.trunc(saved.updatedAtMs))
-        : 0;
-    const note =
-      typeof saved.note === 'string' && saved.note.trim()
-        ? saved.note.trim().slice(0, 160)
-        : undefined;
-    return {
-      ...def,
-      id: def.id as MushafRibbonId,
-      page: validPage,
-      note,
-      updatedAtMs,
-    };
-  });
+  return normalizeMushafRibbonsList(raw);
 }
 
 function safeJsonParse(raw: string | null): unknown {
@@ -105,7 +83,7 @@ export function isValidAuxiliaryDomainSnapshot(value: unknown): value is Auxilia
   if (!Array.isArray(value.pageBookmarks) || value.pageBookmarks.length > 604 || !value.pageBookmarks.every(isValidPage)) {
     return false;
   }
-  if (!Array.isArray(value.ribbons) || value.ribbons.length > 16) {
+  if (!Array.isArray(value.ribbons) || value.ribbons.length > DEFAULT_MUSHAF_RIBBONS.length + MAX_CUSTOM_MUSHAF_RIBBONS) {
     return false;
   }
   if (value.lastPage !== null) {
@@ -697,9 +675,12 @@ export function mergeAuxiliaryDomainSnapshots(
 
   const localRibbons = sanitizeRibbons(local.ribbons);
   const remoteRibbons = sanitizeRibbons(remote.ribbons);
+  const localRibbonById = new Map(localRibbons.map((r) => [r.id, r]));
   const remoteRibbonById = new Map(remoteRibbons.map((r) => [r.id, r]));
-  const ribbons = localRibbons.map((lRib) => {
-    const rRib = remoteRibbonById.get(lRib.id);
+
+  const defaultRibbons = DEFAULT_MUSHAF_RIBBONS.map((def) => {
+    const lRib = localRibbonById.get(def.id) || { ...def };
+    const rRib = remoteRibbonById.get(def.id);
     const chosen = !rRib ? lRib : rRib.updatedAtMs >= lRib.updatedAtMs ? rRib : lRib;
     if (isItemDeletedInLedger(mergedLedger, 'ribbons', chosen.id, chosen.updatedAtMs)) {
       return {
@@ -711,6 +692,25 @@ export function mergeAuxiliaryDomainSnapshots(
     }
     return chosen;
   });
+
+  const customRibbonIds = new Set<string>();
+  for (const r of [...localRibbons, ...remoteRibbons]) {
+    if (!isDefaultMushafRibbonId(r.id)) {
+      customRibbonIds.add(r.id);
+    }
+  }
+  const mergedCustomRibbons: MushafRibbonBookmark[] = [];
+  for (const id of customRibbonIds) {
+    const lRib = localRibbonById.get(id);
+    const rRib = remoteRibbonById.get(id);
+    const chosen = !lRib ? rRib! : !rRib ? lRib : rRib.updatedAtMs >= lRib.updatedAtMs ? rRib : lRib;
+    if (isItemDeletedInLedger(mergedLedger, 'ribbons', id, chosen.updatedAtMs)) {
+      continue;
+    }
+    mergedCustomRibbons.push(chosen);
+  }
+  mergedCustomRibbons.sort((a, b) => a.updatedAtMs - b.updatedAtMs || a.id.localeCompare(b.id));
+  const ribbons = [...defaultRibbons, ...mergedCustomRibbons.slice(-MAX_CUSTOM_MUSHAF_RIBBONS)];
 
   let lastPage = local.lastPage;
   if (remote.lastPage && (!local.lastPage || remote.lastPage.updatedAtMs >= local.lastPage.updatedAtMs)) {

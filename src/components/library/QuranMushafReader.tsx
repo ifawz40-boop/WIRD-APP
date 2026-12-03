@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Bookmark,
@@ -17,8 +18,6 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
-  Download,
-  Flag,
   SlidersHorizontal
 } from 'lucide-react';
 import { ALL_SURAHS } from '../../data/quranMeta';
@@ -74,14 +73,18 @@ import {
   loadMushafFacsimilePage
 } from '../../services/mushafFacsimileService';
 import {
+  createCustomMushafRibbon,
+  deleteCustomMushafRibbon,
   placeMushafRibbon,
   readMushafRibbons,
+  updateCustomMushafRibbon,
   type MushafRibbonBookmark,
   type MushafRibbonId
 } from '../../services/mushafRibbonBookmarksService';
 import { scheduleAuxiliaryCloudSync } from '../../services/auxiliaryCloudSyncService';
 import { recordSyncDeletion, recordSyncUpsert } from '../../services/syncTombstoneRegistry';
 import { PrintedMushafSpread, type PrintedMushafSpreadContext } from './PrintedMushafSpread';
+import { MushafBookmarksPanel } from './MushafBookmarksPanel';
 import { SurahPickerControl } from '../shared/SurahPickerControl';
 import { clampUiScale, formatAyahRangeOptionLabel } from '../../services/readingDisplayPreferences';
 
@@ -228,7 +231,8 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       window.removeEventListener('wird:auxiliary-sync-applied', handleRemoteSync);
     };
   }, []);
-  const [zenMode, setZenMode] = useState<boolean>(false);
+  const [mushafOnlyMode, setMushafOnlyMode] = useState<boolean>(false);
+  const [mushafOnlyBookmarksOpen, setMushafOnlyBookmarksOpen] = useState<boolean>(false);
   const [activeToolbarMenu, setActiveToolbarMenu] = useState<'none' | 'audio' | 'bookmarks' | 'settings'>('none');
   const toggleToolbarMenu = (menu: 'audio' | 'bookmarks' | 'settings') => {
     setActiveToolbarMenu(prev => (prev === menu ? 'none' : menu));
@@ -657,8 +661,42 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
     }
   };
 
+  const handleCreateCustomRibbon = (input: {
+    labelAr: string;
+    colorHex: string;
+    page: number | null;
+    note?: string;
+  }) => {
+    const result = createCustomMushafRibbon(input);
+    setRibbons(result.ribbons);
+  };
+
+  const handleUpdateCustomRibbon = (
+    ribbonId: MushafRibbonId,
+    updates: { labelAr?: string; colorHex?: string; note?: string }
+  ) => {
+    setRibbons(updateCustomMushafRibbon(ribbonId, updates));
+  };
+
+  const handleDeleteCustomRibbon = (ribbonId: MushafRibbonId) => {
+    setRibbons(deleteCustomMushafRibbon(ribbonId));
+  };
+
   const activePlayingAyah =
     isPlaying && playingIndex !== null ? audioAyahs[playingIndex] || null : null;
+
+  const removePageBookmark = (targetPage: number) => {
+    setBookmarks(current => {
+      if (!current.includes(targetPage)) return current;
+      const next = current.filter(item => item !== targetPage);
+      try {
+        localStorage.setItem(StorageService.resolveScopedKey(BOOKMARKS_KEY), JSON.stringify(next));
+        recordSyncDeletion('pageBookmarks', String(targetPage));
+        scheduleAuxiliaryCloudSync();
+      } catch { /* Bookmark works for this view if storage is blocked. */ }
+      return next;
+    });
+  };
 
   const toggleBookmark = () => {
     setBookmarks(current => {
@@ -676,6 +714,32 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       return next;
     });
   };
+
+  useEffect(() => {
+    if (!mushafOnlyMode) {
+      setMushafOnlyBookmarksOpen(false);
+      return;
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (tafsirAyah) return; // TafsirSheet handles its own Escape first
+      event.preventDefault();
+      if (mushafOnlyBookmarksOpen) {
+        setMushafOnlyBookmarksOpen(false);
+      } else {
+        setMushafOnlyMode(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [mushafOnlyMode, mushafOnlyBookmarksOpen, tafsirAyah]);
 
   useEffect(() => {
     const target = pendingTargetRef.current;
@@ -725,9 +789,117 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
   );
   const khatmaProgress = readingKhatma ? getReadingKhatmaProgress(readingKhatma) : null;
 
-  return (
-    <div className={`space-y-3 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-12`}>
-      {/* Compact Unified Mushaf Toolbar (No Duplicate Buttons — Dropdown Menus for Audio, Bookmarks & Settings) */}
+  useEffect(() => {
+    if (!mushafOnlyMode || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mushafOnlyMode]);
+
+  const readerContent = (
+    <div
+      data-testid={mushafOnlyMode ? 'mushaf-only-view' : 'mushaf-reader-view'}
+      dir={mushafOnlyMode ? 'rtl' : undefined}
+      className={
+        mushafOnlyMode
+          ? 'fixed inset-0 z-[70] bg-[var(--wird-bg)] text-[var(--wird-text)] overflow-y-auto px-2 sm:px-6 py-3 sm:py-4 space-y-3'
+          : `space-y-3 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-12`
+      }
+    >
+      {/* Mushaf-Only Distraction-Free Minimal Utility Bar (ONLY Bookmarks + Page Indicator + Exit) */}
+      {mushafOnlyMode && (
+        <div
+          data-testid="mushaf-only-bar"
+          className="max-w-7xl mx-auto flex flex-col gap-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--wird-border)] bg-[var(--wird-surface)]/95 backdrop-blur-md px-3 py-1.5 shadow-sm">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => changePage(stepSpreadPage(page, 'prev', isTwoPageSpreadActive, { isOppositeTafsirActive }))}
+                aria-label="الصفحة السابقة في عرض المصحف فقط"
+                className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <span className="px-2 tabular-nums">
+                {primarySurah?.name ? `سورة ${primarySurah.name}` : 'المصحف الشريف'} · ص{' '}
+                {visibleSpreadPages.length === 2 ? `${visibleSpreadPages[0]}–${visibleSpreadPages[1]}` : page}
+              </span>
+              <button
+                type="button"
+                disabled={page >= 604}
+                onClick={() => changePage(stepSpreadPage(page, 'next', isTwoPageSpreadActive, { isOppositeTafsirActive }))}
+                aria-label="الصفحة التالية في عرض المصحف فقط"
+                className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMushafOnlyBookmarksOpen(prev => !prev)}
+                aria-expanded={mushafOnlyBookmarksOpen}
+                aria-label="الفواصل في عرض المصحف فقط"
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                  mushafOnlyBookmarksOpen || currentBookmark
+                    ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                    : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                }`}
+              >
+                {currentBookmark ? <BookmarkCheck className="w-3.5 h-3.5 text-[var(--wird-accent)]" /> : <Bookmark className="w-3.5 h-3.5" />}
+                <span>الفواصل</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMushafOnlyBookmarksOpen(false);
+                  setMushafOnlyMode(false);
+                }}
+                aria-label="إنهاء عرض المصحف فقط"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>إنهاء عرض المصحف فقط</span>
+              </button>
+            </div>
+          </div>
+
+          {mushafOnlyBookmarksOpen && (
+            <div
+              role="region"
+              aria-label="لوحة الفواصل السريعة في عرض المصحف فقط"
+              className="rounded-2xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] p-3.5 shadow-lg"
+            >
+              <MushafBookmarksPanel
+                currentPage={page}
+                ribbons={ribbons}
+                bookmarks={bookmarks}
+                onJumpToPage={targetPage => {
+                  changePage(targetPage);
+                  setMushafOnlyBookmarksOpen(false);
+                }}
+                onToggleCurrentPageBookmark={toggleBookmark}
+                onRemovePageBookmark={removePageBookmark}
+                onPlaceOrClearRibbon={handleToggleOrJumpRibbon}
+                onCreateCustomRibbon={handleCreateCustomRibbon}
+                onUpdateCustomRibbon={handleUpdateCustomRibbon}
+                onDeleteCustomRibbon={handleDeleteCustomRibbon}
+                compactMode
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Compact Unified Mushaf Toolbar (Hidden completely in Mushaf-Only Focus Mode) */}
+      {!mushafOnlyMode && (
       <header
         data-testid="mushaf-top-toolbar"
         className="wird-card rounded-[var(--wird-radius-card)] px-3 py-2.5 shadow-xs space-y-2.5"
@@ -745,98 +917,86 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               <span className="hidden sm:inline">الفهرس</span>
             </button>
 
-            {!zenMode && (
-              <>
-                <div className="min-w-[150px] max-w-[220px] flex-1 sm:flex-initial">
-                  <SurahPickerControl
-                    value={primarySurah?.number || 1}
-                    onChange={jumpToSurah}
-                    ariaLabel="الانتقال إلى سورة"
-                    compact
-                    showQuickPopular={false}
-                  />
-                </div>
+            <div className="min-w-[150px] max-w-[220px] flex-1 sm:flex-initial">
+              <SurahPickerControl
+                value={primarySurah?.number || 1}
+                onChange={jumpToSurah}
+                ariaLabel="الانتقال إلى سورة"
+                compact
+                showQuickPopular={false}
+              />
+            </div>
 
-                <select
-                  aria-label="الانتقال السريع إلى جزء"
-                  value={currentJuz}
-                  onChange={event => jumpToJuz(Number(event.target.value))}
-                  className="min-h-11 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-                >
-                  {Array.from({ length: 30 }, (_, index) => index + 1).map(juz => (
-                    <option key={juz} value={juz}>
-                      الجزء {juz}
-                    </option>
-                  ))}
-                </select>
+            <select
+              aria-label="الانتقال السريع إلى جزء"
+              value={currentJuz}
+              onChange={event => jumpToJuz(Number(event.target.value))}
+              className="min-h-11 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+            >
+              {Array.from({ length: 30 }, (_, index) => index + 1).map(juz => (
+                <option key={juz} value={juz}>
+                  الجزء {juz}
+                </option>
+              ))}
+            </select>
 
-                <div className="inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] p-0.5 text-xs">
-                  <span className="text-[var(--wird-muted)] ps-1.5 text-[11px] font-semibold">ص</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={604}
-                    value={pageInput}
-                    onChange={event => { setPageInput(event.target.value); setPageJumpError(''); }}
-                    aria-invalid={Boolean(pageJumpError)}
-                    aria-describedby={pageJumpError ? 'mushaf-page-jump-error' : undefined}
-                    onKeyDown={event => event.key === 'Enter' && submitPageJump()}
-                    aria-label="رقم صفحة المصحف"
-                    className="min-h-10 w-12 rounded-md bg-[var(--wird-surface-muted)] px-1.5 py-0.5 text-center font-mono tabular-nums font-bold text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={submitPageJump}
-                    aria-label="انتقال إلى رقم الصفحة"
-                    className="min-h-11 rounded-md bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap"
-                  >
-                    انتقال
-                  </button>
-                </div>
-              </>
-            )}
-
-            {zenMode && (
-              <span className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums px-1">
-                {primarySurah?.name ? `سورة ${primarySurah.name}` : 'المصحف الشريف'} · ص {visibleSpreadPages.length === 2 ? `${visibleSpreadPages[0]}–${visibleSpreadPages[1]}` : page}
-              </span>
-            )}
+            <div className="inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] p-0.5 text-xs">
+              <span className="text-[var(--wird-muted)] ps-1.5 text-[11px] font-semibold">ص</span>
+              <input
+                type="number"
+                min={1}
+                max={604}
+                value={pageInput}
+                onChange={event => { setPageInput(event.target.value); setPageJumpError(''); }}
+                aria-invalid={Boolean(pageJumpError)}
+                aria-describedby={pageJumpError ? 'mushaf-page-jump-error' : undefined}
+                onKeyDown={event => event.key === 'Enter' && submitPageJump()}
+                aria-label="رقم صفحة المصحف"
+                className="min-h-10 w-12 rounded-md bg-[var(--wird-surface-muted)] px-1.5 py-0.5 text-center font-mono tabular-nums font-bold text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+              />
+              <button
+                type="button"
+                onClick={submitPageJump}
+                aria-label="انتقال إلى رقم الصفحة"
+                className="min-h-11 rounded-md bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                انتقال
+              </button>
+            </div>
           </div>
 
-          {/* Left cluster: Direct Play + 1-Tap Layout Switcher + 3 Organized Dropdown Menus */}
+          {/* Left cluster: Direct Play + 1-Tap Layout Switcher + Mushaf-Only + 3 Organized Dropdown Menus */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {!zenMode && (
-              <div
-                role="group"
-                aria-label="طريقة عرض المصحف"
-                className="inline-flex rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] p-0.5 text-xs"
+            <div
+              role="group"
+              aria-label="طريقة عرض المصحف"
+              className="inline-flex rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                aria-pressed={readerLayout === 'printed'}
+                onClick={() => selectReaderLayout('printed')}
+                className={`min-h-10 rounded-md px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                  readerLayout === 'printed'
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                    : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                }`}
               >
-                <button
-                  type="button"
-                  aria-pressed={readerLayout === 'printed'}
-                  onClick={() => selectReaderLayout('printed')}
-                  className={`min-h-10 rounded-md px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
-                    readerLayout === 'printed'
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                      : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                  }`}
-                >
-                  الصفحة المطبوعة
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={readerLayout === 'flow'}
-                  onClick={() => selectReaderLayout('flow')}
-                  className={`min-h-10 rounded-md px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
-                    readerLayout === 'flow'
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                      : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                  }`}
-                >
-                  النص المرن
-                </button>
-              </div>
-            )}
+                الصفحة المطبوعة
+              </button>
+              <button
+                type="button"
+                aria-pressed={readerLayout === 'flow'}
+                onClick={() => selectReaderLayout('flow')}
+                className={`min-h-10 rounded-md px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                  readerLayout === 'flow'
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                    : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                }`}
+              >
+                النص المرن
+              </button>
+            </div>
 
             <button
               type="button"
@@ -899,17 +1059,19 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               <ChevronDown className={`h-3.5 w-3.5 transition-transform ${activeToolbarMenu === 'settings' ? 'rotate-180' : ''}`} />
             </button>
 
-            {zenMode && (
-              <button
-                type="button"
-                onClick={() => setZenMode(false)}
-                aria-label="إنهاء وضع القراءة الصافية"
-                className="inline-flex min-h-10 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap"
-              >
-                <Minimize2 className="h-3.5 w-3.5" />
-                <span>إظهار التنقل</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveToolbarMenu('none');
+                setMushafOnlyMode(true);
+              }}
+              aria-label="عرض المصحف فقط"
+              title="إخفاء كل الإعدادات والتركيز على المصحف والفواصل فقط"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors whitespace-nowrap"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">عرض المصحف فقط</span>
+            </button>
           </div>
         </div>
 
@@ -1063,133 +1225,51 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
                   compact
                 />
               )}
+
+              <button
+                type="button"
+                onClick={togglePageAudio}
+                disabled={!audioAyahs.length || (readerLayout === 'flow' && isLoading)}
+                aria-label={isPlaying ? 'إيقاف المقطع الحالي' : 'تشغيل المقطع المختار'}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-3 py-1.5 text-xs font-bold disabled:opacity-50 whitespace-nowrap"
+              >
+                {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                <span>{isPlaying ? 'إيقاف المقطع' : isAudioPaused ? 'استئناف المقطع' : 'تشغيل المقطع المختار'}</span>
+              </button>
             </div>
           </div>
         )}
 
-        {/* Dropdown Panel 2: Ribbons, Bookmarks, Hizb Quarters & Offline Pack */}
+        {/* Dropdown Panel 2: Ribbons (Default + Custom), Bookmarks, Hizb Quarters & Offline Pack */}
         {activeToolbarMenu === 'bookmarks' && (
           <div
             role="region"
             aria-label="الفواصل والعلامات والأحزاب"
-            className="pt-2.5 border-t border-[var(--wird-border)] space-y-2.5 text-xs"
+            className="pt-2.5 border-t border-[var(--wird-border)]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={toggleBookmark}
-                  aria-label={currentBookmark ? 'إزالة العلامة المحفوظة' : 'حفظ علامة مرجعية'}
-                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
-                    currentBookmark
-                      ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-accent)]'
-                      : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-                  }`}
-                >
-                  {currentBookmark ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
-                  <span>{currentBookmark ? 'إزالة علامة الصفحة' : 'حفظ علامة لهذه الصفحة'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveToolbarMenu('none');
-                    setShowHizbPicker(true);
-                  }}
-                  className="min-h-9 inline-flex items-center gap-1.5 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-3 py-1 text-xs font-bold text-[var(--wird-text)] transition-colors"
-                >
-                  <Layers className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-                  <span>أرباع الأحزاب (240)</span>
-                </button>
-              </div>
-
-              {readerLayout === 'printed' && (
-                <button
-                  type="button"
-                  onClick={() => void handleDownloadFullPrintedMushaf()}
-                  className={`min-h-9 px-3 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
-                    pinnedMushafStatus?.isComplete
-                      ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
-                      : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-                  }`}
-                >
-                  <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-                  <span className="tabular-nums">
-                    {isDownloadingMushaf
-                      ? `جارٍ الحفظ (${pinnedMushafStatus?.cachedPages ?? 0}/604) — إيقاف`
-                      : pinnedMushafStatus?.isComplete
-                        ? 'المصحف محفوظ أوفلاين (604/604)'
-                        : pinnedMushafStatus && pinnedMushafStatus.cachedPages > 0
-                          ? `استكمال الحفظ أوفلاين (${pinnedMushafStatus.cachedPages}/604)`
-                          : 'حفظ المصحف كاملاً أوفلاين (604 ص)'}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--wird-muted)] me-1">
-                <Flag className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-                <span>الفواصل الملونة:</span>
-              </span>
-              {ribbons.map(ribbon => {
-                const isOnCurrentPage = ribbon.page === page;
-                return (
-                  <div
-                    key={ribbon.id}
-                    className="inline-flex items-center rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleToggleOrJumpRibbon(ribbon.id, ribbon.page)}
-                      title={isOnCurrentPage ? `إزالة ${ribbon.labelAr} من هذه الصفحة` : `وضع ${ribbon.labelAr} على صفحة ${page}`}
-                      className={`min-h-9 px-2.5 py-1 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors ${
-                        isOnCurrentPage
-                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                          : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
-                      }`}
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: ribbon.colorHex }}
-                        aria-hidden="true"
-                      />
-                      <span>{ribbon.labelAr.replace('فاصل ', '')}</span>
-                    </button>
-                    {ribbon.page !== null && !isOnCurrentPage && (
-                      <button
-                        type="button"
-                        onClick={() => changePage(ribbon.page!)}
-                        title={`الانتقال إلى ${ribbon.labelAr} (صفحة ${ribbon.page})`}
-                        className="min-h-9 px-2 py-1 border-s border-[var(--wird-border)] font-mono tabular-nums text-[10px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors"
-                      >
-                        ص {ribbon.page}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {bookmarks.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-bold text-[var(--wird-muted)]">الصفحات المحفوظة:</span>
-                {bookmarks.map(savedPage => (
-                  <button
-                    key={savedPage}
-                    type="button"
-                    onClick={() => changePage(savedPage)}
-                    className={`min-h-8 px-2.5 py-0.5 rounded-lg border text-xs font-mono tabular-nums font-bold transition-colors ${
-                      savedPage === page
-                        ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)] border-[var(--wird-accent)]'
-                        : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-                    }`}
-                  >
-                    ص {savedPage}
-                  </button>
-                ))}
-              </div>
-            )}
+            <MushafBookmarksPanel
+              currentPage={page}
+              ribbons={ribbons}
+              bookmarks={bookmarks}
+              onJumpToPage={targetPage => {
+                changePage(targetPage);
+                setActiveToolbarMenu('none');
+              }}
+              onToggleCurrentPageBookmark={toggleBookmark}
+              onRemovePageBookmark={removePageBookmark}
+              onPlaceOrClearRibbon={handleToggleOrJumpRibbon}
+              onCreateCustomRibbon={handleCreateCustomRibbon}
+              onUpdateCustomRibbon={handleUpdateCustomRibbon}
+              onDeleteCustomRibbon={handleDeleteCustomRibbon}
+              onOpenHizbPicker={() => {
+                setActiveToolbarMenu('none');
+                setShowHizbPicker(true);
+              }}
+              showOfflineDownload={readerLayout === 'printed'}
+              isDownloadingMushaf={isDownloadingMushaf}
+              pinnedMushafStatus={pinnedMushafStatus}
+              onDownloadFullPrintedMushaf={() => void handleDownloadFullPrintedMushaf()}
+            />
           </div>
         )}
 
@@ -1203,16 +1283,14 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
             <div className="flex flex-wrap items-center justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setZenMode(prev => !prev)}
-                aria-pressed={zenMode}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
-                  zenMode
-                    ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                    : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-                }`}
+                onClick={() => {
+                  setActiveToolbarMenu('none');
+                  setMushafOnlyMode(true);
+                }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] px-3 py-1 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] transition-colors"
               >
-                {zenMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />}
-                <span>{zenMode ? 'إنهاء القراءة الصافية' : 'قراءة صافية'}</span>
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>تفعيل عرض المصحف فقط</span>
               </button>
             </div>
 
@@ -1295,9 +1373,10 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           </div>
         )}
       </header>
+      )}
 
-      {/* Unified Reading Khatma Progress & Instant Save Bar */}
-      {readingKhatma && !readingKhatma.completedAt && khatmaProgress && (
+      {/* Unified Reading Khatma Progress & Instant Save Bar (Hidden in Mushaf-Only Focus Mode) */}
+      {!mushafOnlyMode && readingKhatma && !readingKhatma.completedAt && khatmaProgress && (
         <section
           aria-label="متابعة ورد القراءة والختمة"
           className="rounded-[var(--wird-radius-card)] border border-[var(--wird-border)] bg-[var(--wird-surface)] px-4 py-3 shadow-xs space-y-2.5"
@@ -1415,7 +1494,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           )}
         </section>
       )}
-      {(!readingKhatma || readingKhatma.completedAt) && onQuickStartReadingKhatma && (
+      {!mushafOnlyMode && (!readingKhatma || readingKhatma.completedAt) && onQuickStartReadingKhatma && (
         <section
           aria-label="بدء متابعة ختمة القراءة من المصحف"
           className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/85 px-4 py-2.5 text-xs"
@@ -1433,7 +1512,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           </button>
         </section>
       )}
-      {(!readingKhatma || readingKhatma.completedAt) && readingKhatmaError && (
+      {!mushafOnlyMode && (!readingKhatma || readingKhatma.completedAt) && readingKhatmaError && (
         <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
           {readingKhatmaError}
         </p>
@@ -1612,7 +1691,8 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
         )}
       </main>
 
-      {/* Bottom Page Navigation Bar (Preserves exact scroll position when turning pages) */}
+      {/* Bottom Page Navigation Bar (Hidden in Mushaf-Only Focus Mode) */}
+      {!mushafOnlyMode && (
       <nav
         aria-label="التنقل السفلي بين صفحات المصحف"
         className="wird-card rounded-[var(--wird-radius-card)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
@@ -1677,6 +1757,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           </div>
         )}
       </nav>
+      )}
 
       {/* Hizb Quarters Modal Picker */}
       {showHizbPicker && (
@@ -1729,11 +1810,13 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
         </div>
       )}
 
-      {/* Helpful Hint */}
-      <div className="text-center text-xs text-[var(--wird-muted)] flex items-center justify-center gap-1.5">
-        <BookOpen className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-        <span>انقر على أي آية لفتح التفسير المنقح من Quran.com مع إمكانية التبديل بين التفسير المقابل أو اللوحة الجانبية.</span>
-      </div>
+      {/* Helpful Hint (Hidden in Mushaf-Only Focus Mode) */}
+      {!mushafOnlyMode && (
+        <div className="text-center text-xs text-[var(--wird-muted)] flex items-center justify-center gap-1.5">
+          <BookOpen className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
+          <span>انقر على أي آية لفتح التفسير المنقح من Quran.com مع إمكانية التبديل بين التفسير المقابل أو اللوحة الجانبية.</span>
+        </div>
+      )}
 
       {/* Multi-Edition Tafsir Sheet (Flow Mode only; Printed mode manages desktop side/opposite Tafsir inside PrintedMushafSpread) */}
       {readerLayout !== 'printed' && (
@@ -1747,4 +1830,9 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       )}
     </div>
   );
+
+  if (mushafOnlyMode && typeof document !== 'undefined') {
+    return createPortal(readerContent, document.body);
+  }
+  return readerContent;
 };
