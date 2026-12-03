@@ -1334,3 +1334,8 @@ After fast-forwarding `main` to `4cd9a2b8e41a74c6b9e2ae21b2d1908f19142ee8` (inte
 - `$env:NODE_ENV='production'; npx.cmd vite build` + `node scripts/smoke-server.mjs`: **PASS** (`0` chunks > 500 kB).
 - Playwright E2E across all modified & previously failing suites on Edge Chromium Desktop & Mobile: **PASS**.
 - Protected files (`completeQuranData.json`, `quran-simple-1.1.xml`, `tanzilReferenceData.json`, `docs/seerah/MASTER_DIRECTIVE.md`, `firestore.rules`, `bun.lock`): **PASS** (`0` bytes diff).
+
+
+### Follow-Up — Transitive WebSocket Security Overrides for `WIRD Quality Gate` Step 7 (`2026-12-03`)
+- **Observed Check Evidence on `63beebb31778c5d4a0d65482682965e8a07e7564`:** Vercel Production deployed `READY` (`https://wird-app.vercel.app/` `200 OK`, `/__/firebase/init.json` `200 OK` -> `projectId: "wird-quran-app"`). GitHub Actions `WIRD Quality Gate` run `46978705842` (`job 143813385758`) passed `bun install --frozen-lockfile` (Step 6) and failed at Step 7 (`Audit the committed Bun dependency graph`) due to newly published upstream advisories in transitive `websocket-driver@0.7.5` (`GHSA-v36f-rjg3-3v46`, `GHSA-c4gv-fww2-jp3r`, `GHSA-9g4r-f5gq-qjrr`, `GHSA-7487-9gcw-9w8w`, `GHSA-v674-7268-hvqh`) and `ws@8.22.1` (`GHSA-37g9-w4hg-h9qr`).
+- **Fix Applied:** Added `"websocket-driver": "0.8.3"` and `"ws": "8.23.1"` to `package.json` `overrides` (alongside existing `"@grpc/grpc-js": "1.14.6"`), updated `bun.lock` with `bun@1.4.4`, and verified `bun@1.4.4 install --frozen-lockfile` + `bun@1.4.4 audit --audit-level=high` (`0` vulnerabilities) + `npm run lint` + `npm run smoke:api-imports` + `npm test` (`890 PASSED | 0 FAILED`) + `vite build`.

@@ -1,6 +1,6 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-02 (Zero Head-of-Line Sync Blocking, Structural Auxiliary JSON Pruning, Canonical `wird-quran-app` Lock, 80-Suite Test Aggregation & Full E2E Alignment)  
+**Last reconciled:** 2026-12-03 (Zero Head-of-Line Sync Blocking, Canonical `wird-quran-app` Lock, 80-Suite + E2E Parity & `bun@1.4.4` Security Audit Overrides)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
@@ -18,7 +18,9 @@
    - Authored explicit Google AI Studio guardrails in `GEMINI.md` and `docs/agent-handoffs/LATEST-GOOGLE-STUDIO.md` covering canonical `wird-quran-app` binding, mandatory 3-layer Cloud Sync V4 updates, Zero-HoL invariants, `runAllTests.ts` registration, and Playwright `e2e/*.spec.ts` parity.
 3. **Unified 80-Suite Test Runner & Playwright E2E Compact-Toolbar Alignment (`src/tests/runAllTests.ts`, `src/tests/*.test.ts`, `src/components/**`, `e2e/*.spec.ts`):**
    - Registered all 4 standalone suites (`mushafPaperCurlEngine.test.ts`, `tasbihAutoCounter.test.ts`, `adhkarOrderingAndCumulative.test.ts`, `toolbarMenuState.test.ts`) into `src/tests/runAllTests.ts` (`80` suites, `890 PASSED | 0 FAILED` including 6 new Zero-HoL & Firebase-drift regression assertions in `cloudSyncAdditionsAndDeletions.test.ts`).
-   - Restored `min-h-11` (`44px`) touch targets, 1-tap `الصفحة المطبوعة` / `النص المرن` switcher, `تفسير الآية الحالية` in session printed Mushaf, `role="region"` on Dashboard Khatma resume strip, and descriptive `aria-label`s across compact toolbars; aligned all affected `e2e/*.spec.ts` suites.
+   - Restored `min-h-11` (`44px`) touch targets, 1-tap `الصفحة المطبوعة` / `النص المرن` switcher, immediate `audioAyahs` fallback in Printed Mushaf (`printedAyahsByPage[page] || ayahs`), `تفسير الآية الحالية` in session printed Mushaf, `role="region"` on Dashboard Khatma resume strip, and descriptive `aria-label`s across compact toolbars; aligned all affected `e2e/*.spec.ts` suites (`37 passed, 0 failed` on Desktop & Mobile Chromium).
+4. **Transitive Security Advisory Fix for `bun@1.4.4 audit --audit-level=high` (`package.json`, `bun.lock`):**
+   - Commit `63beebb31778c5d4a0d65482682965e8a07e7564` deployed `READY` on Vercel Production (`https://wird-app.vercel.app/` `200 OK`, `/__/firebase/init.json` -> `wird-quran-app`), while GitHub Actions `WIRD Quality Gate` run `46978705842` (`job 143813385758`, Step 7 `Audit the committed Bun dependency graph`) flagged newly published upstream advisories in transitive `websocket-driver@0.7.5` (`GHSA-v36f-rjg3-3v46`, `GHSA-c4gv-fww2-jp3r`, `GHSA-9g4r-f5gq-qjrr`, `GHSA-7487-9gcw-9w8w`, `GHSA-v674-7268-hvqh`) and `ws@8.22.1` (`GHSA-37g9-w4hg-h9qr`). Pinned `"websocket-driver": "0.8.3"` and `"ws": "8.23.1"` in `package.json` `overrides` and regenerated `bun.lock` with `bun@1.4.4` (`0` vulnerabilities).
 
 ---
 
