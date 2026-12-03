@@ -157,7 +157,7 @@ test.describe('WIRD navigation and memorization tafsir UX', () => {
       }),
     }));
 
-    const libraryNavigationLabel = (page.viewportSize()?.width ?? 1280) < 768 ? 'القرآن' : 'القرآن والمصحف';
+    const libraryNavigationLabel = (page.viewportSize()?.width ?? 1280) < 768 ? 'المصحف' : 'القرآن والمصحف';
     await page.getByRole('button', { name: libraryNavigationLabel, exact: true }).click();
     await page.getByRole('button', { name: 'فتح المصحف بالصفحات (604)' }).click();
     const firstAyah = page.locator('#wird-ayah-1-1');
