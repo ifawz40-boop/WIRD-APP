@@ -18,7 +18,8 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Download
 } from 'lucide-react';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import { QURAN_DATA_SOURCE_INFO } from '../../data/quranDataInfo';
@@ -866,7 +867,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       className={
         mushafOnlyMode
           ? 'fixed inset-0 z-[70] bg-[var(--wird-bg)] text-[var(--wird-text)] overflow-y-auto px-2 sm:px-6 py-2.5 sm:py-4 space-y-2.5'
-          : `space-y-3 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-12`
+          : `space-y-2 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-8`
       }
     >
       {/* Mushaf-Only Distraction-Free Minimal Utility Bar (ONLY Bookmarks + Page Indicator + Exit) */}
@@ -1302,12 +1303,12 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           </div>
         )}
 
-        {/* Dropdown Panel 2: Ribbons (Default + Custom), Bookmarks, Hizb Quarters & Offline Pack */}
+        {/* Dropdown Panel 2: Compact Ribbons (Default + Custom) & Bookmarks */}
         {activeToolbarMenu === 'bookmarks' && (
           <div
             role="region"
-            aria-label="الفواصل والعلامات والأحزاب"
-            className="pt-2.5 border-t border-[var(--wird-border)]"
+            aria-label="الفواصل والعلامات"
+            className="pt-2 border-t border-[var(--wird-border)]"
           >
             <MushafBookmarksPanel
               currentPage={page}
@@ -1323,14 +1324,6 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               onCreateCustomRibbon={handleCreateCustomRibbon}
               onUpdateCustomRibbon={handleUpdateCustomRibbon}
               onDeleteCustomRibbon={handleDeleteCustomRibbon}
-              onOpenHizbPicker={() => {
-                setActiveToolbarMenu('none');
-                setShowHizbPicker(true);
-              }}
-              showOfflineDownload={readerLayout === 'printed'}
-              isDownloadingMushaf={isDownloadingMushaf}
-              pinnedMushafStatus={pinnedMushafStatus}
-              onDownloadFullPrintedMushaf={() => void handleDownloadFullPrintedMushaf()}
             />
           </div>
         )}
@@ -1342,7 +1335,44 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
             aria-label="إعدادات عرض المصحف"
             className="pt-2.5 border-t border-[var(--wird-border)] space-y-3 text-xs"
           >
-            <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveToolbarMenu('none');
+                    setShowHizbPicker(true);
+                  }}
+                  className="min-h-9 inline-flex items-center gap-1.5 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-3 py-1 text-xs font-bold text-[var(--wird-text)] transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                  <span>أرباع الأحزاب (240)</span>
+                </button>
+
+                {readerLayout === 'printed' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadFullPrintedMushaf()}
+                    className={`min-h-9 px-3 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                      pinnedMushafStatus?.isComplete
+                        ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                        : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                    }`}
+                  >
+                    <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                    <span className="tabular-nums">
+                      {isDownloadingMushaf
+                        ? `جارٍ الحفظ (${pinnedMushafStatus?.cachedPages ?? 0}/604) — إيقاف`
+                        : pinnedMushafStatus?.isComplete
+                          ? 'المصحف محفوظ أوفلاين (604/604)'
+                          : pinnedMushafStatus && pinnedMushafStatus.cachedPages > 0
+                            ? `استكمال الحفظ أوفلاين (${pinnedMushafStatus.cachedPages}/604)`
+                            : 'حفظ المصحف كاملاً أوفلاين (604 ص)'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -1559,15 +1589,15 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       {!mushafOnlyMode && (!readingKhatma || readingKhatma.completedAt) && onQuickStartReadingKhatma && (
         <section
           aria-label="بدء متابعة ختمة القراءة من المصحف"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/85 px-4 py-2.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface)]/80 px-3 py-1.5 text-xs"
         >
-          <span className="font-semibold text-[var(--wird-muted)]">
-            لا توجد ختمة قراءة نشطة حالياً لتسجيل تقدمك في صفحات المصحف.
+          <span className="text-[11px] font-semibold text-[var(--wird-muted)]">
+            لم تبدأ ختمة قراءة نشطة بعد.
           </span>
           <button
             type="button"
             onClick={onQuickStartReadingKhatma}
-            className="min-h-11 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3.5 py-2 text-xs font-bold text-[var(--wird-primary-ink)] transition-colors whitespace-nowrap"
+            className="min-h-9 inline-flex items-center gap-1.5 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3 py-1 text-xs font-bold text-[var(--wird-primary-ink)] transition-colors whitespace-nowrap"
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>بدء ختمة قراءة الآن</span>
@@ -1771,7 +1801,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
             <span>الصفحة السابقة</span>
           </button>
 
-          <span aria-live="polite" aria-atomic="true" className="text-xs font-bold font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] px-3.5 py-2 rounded-lg border border-[var(--wird-border-gold)]">
+          <span aria-live="polite" aria-atomic="true" className="text-xs font-bold font-mono tabular-nums whitespace-nowrap text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] px-3 py-2 rounded-lg border border-[var(--wird-border-gold)]">
             {visibleSpreadPages.length === 2 ? `${visibleSpreadPages[0]}–${visibleSpreadPages[1]} / 604` : `${page} / 604`}
           </span>
 
@@ -1870,14 +1900,6 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               })}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Helpful Hint (Hidden in Mushaf-Only Focus Mode) */}
-      {!mushafOnlyMode && (
-        <div className="text-center text-xs text-[var(--wird-muted)] flex items-center justify-center gap-1.5">
-          <BookOpen className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-          <span>انقر على أي آية لفتح التفسير المنقح من Quran.com مع إمكانية التبديل بين التفسير المقابل أو اللوحة الجانبية.</span>
         </div>
       )}
 

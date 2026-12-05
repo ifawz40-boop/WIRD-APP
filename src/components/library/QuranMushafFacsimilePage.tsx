@@ -108,10 +108,11 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
 
     root.removeAttribute('width');
     root.removeAttribute('height');
+    root.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', `صفحة المصحف المطبوعة رقم ${page}`);
     root.style.width = '100%';
-    root.style.height = 'auto';
+    root.style.height = '100%';
     root.style.display = 'block';
 
     const localByCoordinate = new Map(
@@ -238,17 +239,30 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
 
   if (!pageData || matchedAreas.length === 0) {
     return (
-      <div
+      <figure
         role="status"
-        style={{
-          minHeight: lastMeasuredHeightRef.current > 240 ? `${lastMeasuredHeightRef.current}px` : undefined,
-          overflowAnchor: 'none',
-        }}
-        className={`flex aspect-[345/550] w-full flex-col items-center justify-center gap-3 ${maxWidthClass} mx-auto ${bookHalfClass} border border-[#C59B27]/35 bg-[var(--wird-mushaf-paper)] px-4 py-12 text-center text-sm text-[#5B6F6B] shadow-xl dark:border-[#E0A96D]/25 dark:bg-[#0E1A2F] dark:text-[#F5F1E8]`}
+        style={{ overflowAnchor: 'none' }}
+        className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/35 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/25 dark:bg-[#0E1A2F] sm:p-3`}
       >
-        <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#1C4E46] dark:border-[#E0A96D] border-t-transparent" aria-hidden="true" />
-        <span>جارٍ تحميل رسم الصفحة {page} والتحقق من تطابق الآيات...</span>
-      </div>
+        {showPageHeader && (
+          <div className="mb-1 h-4 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
+            <span>صفحة {page}</span>
+          </div>
+        )}
+        <div
+          style={{
+            minHeight: lastMeasuredHeightRef.current > 240 ? undefined : undefined,
+          }}
+          className="aspect-[345/550] w-full flex flex-col items-center justify-center gap-3 px-4 text-center text-xs text-[#5B6F6B] dark:text-[#F5F1E8]"
+        >
+          <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#1C4E46] dark:border-[#E0A96D] border-t-transparent" aria-hidden="true" />
+          <span>جارٍ تحميل الصفحة {page}...</span>
+        </div>
+        <figcaption className="mt-1.5 h-4 shrink-0 flex items-center justify-between gap-2 border-t border-[#C59B27]/30 px-1.5 pt-1 text-[9px] text-[#5B6F6B] dark:border-[#E0A96D]/25 dark:text-[#8B9E9B] overflow-hidden whitespace-nowrap">
+          <span className="truncate">مجمع الملك فهد لطباعة المصحف</span>
+          <span className="shrink-0">Quran.ws</span>
+        </figcaption>
+      </figure>
     );
   }
 
@@ -256,10 +270,10 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
     <figure
       ref={figureRef}
       style={{ overflowAnchor: 'none' }}
-      className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-4 transition-colors`}
+      className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-3 transition-colors`}
     >
       {showPageHeader && (
-        <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
+        <div className="mb-1 h-4 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
           <span>صفحة {page}</span>
           {isActiveReadingPage && (
             <span className="text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">الصفحة الحالية</span>
@@ -268,12 +282,12 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
       )}
       <div
         ref={hostRef}
-        className="mushaf-facsimile-svg w-full flex-1"
+        className="mushaf-facsimile-svg aspect-[345/550] w-full overflow-hidden flex items-center justify-center"
         dangerouslySetInnerHTML={{ __html: pageData.svgMarkup }}
       />
-      <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#C59B27]/30 px-2 pt-2 text-[10px] text-[#5B6F6B] dark:border-[#E0A96D]/25 dark:text-[#8B9E9B]">
-        <span>رسم الصفحة: مجمع الملك فهد لطباعة المصحف الشريف</span>
-        <span>مواضع الآيات التفاعلية: Quran.ws · الإصدار 1.1.1</span>
+      <figcaption className="mt-1.5 h-4 shrink-0 flex items-center justify-between gap-2 border-t border-[#C59B27]/30 px-1.5 pt-1 text-[9px] text-[#5B6F6B] dark:border-[#E0A96D]/25 dark:text-[#8B9E9B] overflow-hidden whitespace-nowrap">
+        <span className="truncate">مجمع الملك فهد لطباعة المصحف الشريف</span>
+        <span className="shrink-0">Quran.ws · 1.1.1</span>
       </figcaption>
     </figure>
   );

@@ -7,7 +7,20 @@ test.describe('WIRD settings UX', () => {
     await page.goto('/#/settings');
   });
 
-  test('preference controls expose selected state and comfortable touch targets', async ({ page }) => {
+  test('preference controls expose selected state and comfortable touch targets across prioritized tabs', async ({ page }) => {
+    // Default tab is الحساب والتلاوة (highest priority)
+    const accountTab = page.getByRole('tab', { name: 'الحساب والتلاوة' });
+    await expect(accountTab).toHaveAttribute('aria-selected', 'true');
+    await expect(accountTab).toHaveCSS('min-height', '44px');
+
+    await expect(page.getByRole('combobox', { name: 'القارئ المفضل للتسميع' })).toHaveCSS('min-height', '44px');
+    await expect(page.getByRole('combobox', { name: 'عدد مرات تكرار الآية المستهدف' })).toHaveCSS('min-height', '44px');
+
+    // Switch to secondary Appearance tab (المظهر والعرض)
+    const appearanceTab = page.getByRole('tab', { name: 'المظهر والعرض' });
+    await appearanceTab.click();
+    await expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
+
     const largerFont = page.getByRole('button', { name: 'أكبر' });
     await largerFont.click();
     await expect(largerFont).toHaveAttribute('aria-pressed', 'true');
@@ -17,18 +30,22 @@ test.describe('WIRD settings UX', () => {
     await darkTheme.click();
     await expect(darkTheme).toHaveAttribute('aria-pressed', 'true');
     await expect(darkTheme).toHaveCSS('min-height', '44px');
-
-    await expect(page.getByRole('combobox', { name: 'القارئ المفضل للتسميع' })).toHaveCSS('min-height', '44px');
-    await expect(page.getByRole('combobox', { name: 'عدد مرات تكرار الآية المستهدف' })).toHaveCSS('min-height', '44px');
   });
 
   test('offline, backup, save, and reset actions remain easy to reach on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
+    // Tab 1 (Account & Recitation — default)
+    await expect(page.getByRole('button', { name: 'حفظ التعديلات' })).toHaveCSS('min-height', '44px');
+
+    // Tab 2 (Offline Readiness)
+    await page.getByRole('tab', { name: 'العمل دون إنترنت' }).click();
     await expect(page.getByRole('button', { name: /تجهيز وِرد لهذا الجهاز/ })).toHaveCSS('min-height', '44px');
+
+    // Tab 3 (Sync & Data)
+    await page.getByRole('tab', { name: 'المزامنة والبيانات' }).click();
     await expect(page.getByRole('button', { name: 'تصدير نسخة احتياطية (JSON)' })).toHaveCSS('min-height', '44px');
     await expect(page.getByRole('button', { name: 'استيراد نسخة احتياطية' })).toHaveCSS('min-height', '44px');
-    await expect(page.getByRole('button', { name: 'حفظ التعديلات' })).toHaveCSS('min-height', '44px');
     await expect(page.getByRole('button', { name: 'إعادة ضبط المصنع للبيانات' })).toHaveCSS('min-height', '44px');
 
     await page.getByRole('button', { name: 'إعادة ضبط المصنع للبيانات' }).click();

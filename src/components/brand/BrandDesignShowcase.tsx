@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   Check,
   Copy,
   Moon,
   Palette,
-  Repeat,
   RotateCcw,
-  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -25,7 +22,6 @@ import {
   WirdButton,
   WirdCard,
   WirdCardHeader,
-  WirdEmptyState,
   WirdMetadataRow,
   WirdSegmentedTabs,
 } from '../ui/WirdPrimitives';
@@ -44,9 +40,6 @@ export const BrandDesignShowcase: React.FC<BrandDesignShowcaseProps> = ({
     themePrefs.design
   );
   const [previewMode, setPreviewMode] = useState<'day' | 'night'>('day');
-  const [sampleTab, setSampleTab] = useState<'mushaf' | 'hifz' | 'adhkar'>(
-    'mushaf'
-  );
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -294,57 +287,6 @@ export const BrandDesignShowcase: React.FC<BrandDesignShowcaseProps> = ({
           ))}
         </div>
       </WirdCard>
-
-      {/* Live Hand-Crafted UI Primitives Demo */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <WirdCard className="lg:col-span-7 space-y-4">
-          <WirdCardHeader
-            title="المكونات الأساسية المصممة يدوياً"
-            subtitle="أزرار وتبويبات وبيانات وصفية خالية من الكبسولات العشوائية، متوافقة تماماً مع RTL."
-          />
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <WirdButton variant="primary">بدء ورد اليوم</WirdButton>
-            <WirdButton variant="secondary">تصفح المصحف</WirdButton>
-            <WirdButton variant="accent">تسجيل الإتمام</WirdButton>
-            <WirdButton variant="ghost">إلغاء</WirdButton>
-          </div>
-
-          <div className="pt-2 border-t border-[var(--wird-border)] space-y-3">
-            <WirdSegmentedTabs
-              ariaLabel="أقسام تجريبية"
-              value={sampleTab}
-              onChange={setSampleTab}
-              options={[
-                { id: 'mushaf', label: 'المصحف المطبوع', icon: BookOpen, count: 604 },
-                { id: 'hifz', label: 'جلسة الحفظ', icon: Sparkles },
-                { id: 'adhkar', label: 'المراجعة', icon: Repeat, count: 5 },
-              ]}
-            />
-            <WirdMetadataRow
-              items={[
-                'سورة الكهف',
-                'الجزء 15',
-                'الصفحة 293',
-                '110 آيات',
-              ]}
-            />
-          </div>
-        </WirdCard>
-
-        <div className="lg:col-span-5">
-          <WirdEmptyState
-            icon={BookOpen}
-            title="حالة فارغة موحدة وهادئة"
-            description="تُستخدم عبر الأقسام كافة عند عدم وجود بيانات، مع رسالة واضحة وإجراء واحد مباشر دون ازدحام."
-            action={
-              <WirdButton variant="primary" size="sm">
-                إضافة أول ورد
-              </WirdButton>
-            }
-          />
-        </div>
-      </div>
     </div>
   );
 };

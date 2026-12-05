@@ -3,9 +3,6 @@ import {
   Bookmark,
   BookmarkCheck,
   Check,
-  Download,
-  Flag,
-  Layers,
   Pencil,
   Plus,
   Trash2,
@@ -40,11 +37,6 @@ interface MushafBookmarksPanelProps {
     updates: { labelAr?: string; colorHex?: string; note?: string }
   ) => void;
   onDeleteCustomRibbon: (ribbonId: MushafRibbonId) => void;
-  onOpenHizbPicker?: () => void;
-  showOfflineDownload?: boolean;
-  isDownloadingMushaf?: boolean;
-  pinnedMushafStatus?: { cachedPages: number; totalPages: number; isComplete: boolean } | null;
-  onDownloadFullPrintedMushaf?: () => void;
   compactMode?: boolean;
 }
 
@@ -56,17 +48,15 @@ const PAGE_INDEX_MAP = QURAN_PAGE_INDEX as unknown as Record<
 const QUICK_RIBBON_SUGGESTIONS: ReadonlyArray<{ labelAr: string; colorHex: string }> = [
   { labelAr: 'ورد التراويح', colorHex: '#6B3FA0' },
   { labelAr: 'ختمة رمضان', colorHex: '#0F6A4B' },
-  { labelAr: 'مراجعة المتشابهات', colorHex: '#9E2A3B' },
   { labelAr: 'ورد الفجر', colorHex: '#0E7490' },
-  { labelAr: 'وقفة تدبر', colorHex: '#B8862D' },
+  { labelAr: 'مراجعة المتشابهات', colorHex: '#9E2A3B' },
 ] as const;
 
-function getPageSurahLabel(pageNumber: number): string {
+function getShortPageLabel(pageNumber: number): string {
   const segs = PAGE_INDEX_MAP[String(pageNumber)];
-  const approxJuz = Math.min(30, Math.max(1, Math.ceil((pageNumber - 1) / 20) || 1));
-  if (!segs || !segs.length) return `ص ${pageNumber} · ج ${approxJuz}`;
+  if (!segs || !segs.length) return `صفحة ${pageNumber}`;
   const surah = ALL_SURAHS.find(s => s.number === segs[0].surahNumber);
-  return surah ? `سورة ${surah.name} · ص ${pageNumber}` : `ص ${pageNumber}`;
+  return surah ? `${surah.name} · ص ${pageNumber}` : `صفحة ${pageNumber}`;
 }
 
 export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
@@ -80,24 +70,16 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
   onCreateCustomRibbon,
   onUpdateCustomRibbon,
   onDeleteCustomRibbon,
-  onOpenHizbPicker,
-  showOfflineDownload = false,
-  isDownloadingMushaf = false,
-  pinnedMushafStatus = null,
-  onDownloadFullPrintedMushaf,
-  compactMode = false,
 }) => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [newLabel, setNewLabel] = useState('');
   const [newColor, setNewColor] = useState<string>(CUSTOM_RIBBON_COLOR_PALETTE[0].hex);
-  const [newNote, setNewNote] = useState('');
   const [placeOnCurrent, setPlaceOnCurrent] = useState(true);
   const [formError, setFormError] = useState('');
 
   const [editingRibbonId, setEditingRibbonId] = useState<MushafRibbonId | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editColor, setEditColor] = useState<string>(CUSTOM_RIBBON_COLOR_PALETTE[0].hex);
-  const [editNote, setEditNote] = useState('');
 
   const isCurrentBookmarked = bookmarks.includes(currentPage);
   const customCount = useMemo(
@@ -105,11 +87,16 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
     [ribbons]
   );
 
+  const placedRibbons = useMemo(
+    () => ribbons.filter(r => r.page !== null),
+    [ribbons]
+  );
+
   const handleCreateSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = newLabel.trim();
     if (!trimmed) {
-      setFormError('أدخل اسماً واضحاً للفاصل الجديد.');
+      setFormError('أدخل اسماً للفاصل الجديد.');
       return;
     }
     setFormError('');
@@ -117,10 +104,8 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
       labelAr: trimmed,
       colorHex: newColor,
       page: placeOnCurrent ? currentPage : null,
-      note: newNote.trim() || undefined,
     });
     setNewLabel('');
-    setNewNote('');
     setNewColor(CUSTOM_RIBBON_COLOR_PALETTE[(customCount + 1) % CUSTOM_RIBBON_COLOR_PALETTE.length].hex);
     setPlaceOnCurrent(true);
     setShowAddForm(false);
@@ -130,7 +115,6 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
     setEditingRibbonId(ribbon.id);
     setEditLabel(ribbon.labelAr);
     setEditColor(ribbon.colorHex);
-    setEditNote(ribbon.note || '');
   };
 
   const handleSaveEdit = (ribbonId: MushafRibbonId) => {
@@ -139,44 +123,32 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
     onUpdateCustomRibbon(ribbonId, {
       labelAr: trimmed,
       colorHex: editColor,
-      note: editNote.trim(),
     });
     setEditingRibbonId(null);
   };
 
   return (
-    <div className="space-y-3 text-xs" dir="rtl" data-testid="mushaf-bookmarks-panel">
-      {/* Top Quick Actions */}
+    <div className="space-y-2.5 text-xs" dir="rtl" data-testid="mushaf-bookmarks-panel">
+      {/* Compact Top Control Bar: Save Page + Quick Jump Dropdown + Add Ribbon */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={onToggleCurrentPageBookmark}
             aria-label={isCurrentBookmarked ? 'إزالة العلامة المحفوظة' : 'حفظ علامة مرجعية'}
-            className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
               isCurrentBookmarked
-                ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-accent)]'
+                ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
                 : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
             }`}
           >
             {isCurrentBookmarked ? (
-              <BookmarkCheck className="h-3.5 w-3.5" />
+              <BookmarkCheck className="h-3.5 w-3.5 text-[var(--wird-accent)]" />
             ) : (
               <Bookmark className="h-3.5 w-3.5" />
             )}
-            <span>{isCurrentBookmarked ? `إزالة علامة ص ${currentPage}` : `حفظ علامة لـ ص ${currentPage}`}</span>
+            <span>{isCurrentBookmarked ? `إزالة علامة ص ${currentPage}` : `حفظ ص ${currentPage}`}</span>
           </button>
-
-          {!compactMode && onOpenHizbPicker && (
-            <button
-              type="button"
-              onClick={onOpenHizbPicker}
-              className="min-h-10 inline-flex items-center gap-1.5 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] transition-colors"
-            >
-              <Layers className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              <span>أرباع الأحزاب (240)</span>
-            </button>
-          )}
 
           {customCount < MAX_CUSTOM_MUSHAF_RIBBONS && (
             <button
@@ -186,7 +158,7 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
                 setFormError('');
               }}
               aria-expanded={showAddForm}
-              className={`min-h-10 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+              className={`min-h-9 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
                 showAddForm
                   ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
                   : 'border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)]'
@@ -198,51 +170,104 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
           )}
         </div>
 
-        {!compactMode && showOfflineDownload && onDownloadFullPrintedMushaf && (
-          <button
-            type="button"
-            onClick={onDownloadFullPrintedMushaf}
-            className={`min-h-10 px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
-              pinnedMushafStatus?.isComplete
-                ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
-                : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-            }`}
+        {(placedRibbons.length > 0 || bookmarks.length > 0) && (
+          <select
+            aria-label="الانتقال السريع إلى فاصل أو علامة محفوظة"
+            value=""
+            onChange={event => {
+              const target = Number(event.target.value);
+              if (Number.isInteger(target) && target >= 1 && target <= 604) {
+                onJumpToPage(target);
+              }
+            }}
+            className="min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
           >
-            <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span className="tabular-nums">
-              {isDownloadingMushaf
-                ? `جارٍ الحفظ (${pinnedMushafStatus?.cachedPages ?? 0}/604) — إيقاف`
-                : pinnedMushafStatus?.isComplete
-                  ? 'المصحف محفوظ أوفلاين (604/604)'
-                  : pinnedMushafStatus && pinnedMushafStatus.cachedPages > 0
-                    ? `استكمال الحفظ أوفلاين (${pinnedMushafStatus.cachedPages}/604)`
-                    : 'حفظ المصحف كاملاً أوفلاين (604 ص)'}
-            </span>
-          </button>
+            <option value="">الانتقال السريع إلى فاصل...</option>
+            {placedRibbons.map(ribbon => (
+              <option key={`jump-ribbon-${ribbon.id}`} value={ribbon.page!}>
+                {ribbon.labelAr} — {getShortPageLabel(ribbon.page!)}
+              </option>
+            ))}
+            {bookmarks.map(savedPage => (
+              <option key={`jump-bm-${savedPage}`} value={savedPage}>
+                علامة — {getShortPageLabel(savedPage)}
+              </option>
+            ))}
+          </select>
         )}
       </div>
 
-      {/* Add New Custom Ribbon Inline Form */}
+      {/* Compact Add Custom Ribbon Inline Form */}
       {showAddForm && (
         <form
           onSubmit={handleCreateSubmit}
-          className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-3 space-y-2.5"
+          className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-2.5 space-y-2"
           aria-label="إضافة فاصل مصحف جديد"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-[var(--wird-text)]">إنشاء فاصل مخصص جديد</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={newLabel}
+              onChange={e => {
+                setNewLabel(e.target.value);
+                if (formError) setFormError('');
+              }}
+              maxLength={40}
+              placeholder="اسم الفاصل (مثال: ورد التراويح)"
+              aria-label="اسم الفاصل الجديد"
+              className="flex-1 min-w-[160px] min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+            />
+
+            <select
+              aria-label="لون الفاصل الجديد"
+              value={newColor}
+              onChange={e => setNewColor(e.target.value)}
+              className="min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 text-xs font-semibold text-[var(--wird-text)]"
+            >
+              {CUSTOM_RIBBON_COLOR_PALETTE.map(swatch => (
+                <option key={swatch.hex} value={swatch.hex}>
+                  {swatch.labelAr}
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="color"
+              aria-label="اختيار لون مخصص للفاصل"
+              value={newColor}
+              onChange={e => setNewColor(e.target.value)}
+              className="w-8 h-9 rounded-lg border border-[var(--wird-border-strong)] bg-transparent cursor-pointer shrink-0"
+            />
+
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--wird-text)] cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={placeOnCurrent}
+                onChange={e => setPlaceOnCurrent(e.target.checked)}
+                className="accent-[var(--wird-primary)]"
+              />
+              <span>ص {currentPage}</span>
+            </label>
+
+            <button
+              type="submit"
+              className="min-h-9 px-3 py-1 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>حفظ الفاصل</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
               aria-label="إغلاق نموذج إضافة الفاصل"
-              className="p-1 rounded-md text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-lg border border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[10px] font-bold text-[var(--wird-muted)] me-1">اقتراحات سريعة:</span>
+          <div className="flex flex-wrap items-center gap-1.5">
             {QUICK_RIBBON_SUGGESTIONS.map(preset => (
               <button
                 key={preset.labelAr}
@@ -252,79 +277,12 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
                   setNewColor(preset.colorHex);
                   if (formError) setFormError('');
                 }}
-                className="px-2 py-0.5 rounded-full border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-[10px] font-semibold text-[var(--wird-text)] inline-flex items-center gap-1"
+                className="px-2 py-0.5 rounded-md border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-[11px] font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5"
               >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: preset.colorHex }} />
+                <span className="w-2 h-2 rounded-xs shrink-0" style={{ backgroundColor: preset.colorHex }} />
                 <span>{preset.labelAr}</span>
               </button>
             ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={newLabel}
-              onChange={e => {
-                setNewLabel(e.target.value);
-                if (formError) setFormError('');
-              }}
-              maxLength={40}
-              placeholder="اسم الفاصل (مثال: ورد التراويح، مراجعة سورة البقرة)"
-              aria-label="اسم الفاصل الجديد"
-              className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-            />
-            <input
-              type="text"
-              value={newNote}
-              onChange={e => setNewNote(e.target.value)}
-              maxLength={80}
-              placeholder="ملاحظة قصيرة اختيارية..."
-              aria-label="ملاحظة الفاصل الجديد"
-              className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold text-[var(--wird-muted)]">اللون:</span>
-              {CUSTOM_RIBBON_COLOR_PALETTE.map(swatch => {
-                const selected = newColor.toUpperCase() === swatch.hex.toUpperCase();
-                return (
-                  <button
-                    key={swatch.hex}
-                    type="button"
-                    onClick={() => setNewColor(swatch.hex)}
-                    title={swatch.labelAr}
-                    aria-label={`اختيار لون ${swatch.labelAr}`}
-                    aria-pressed={selected}
-                    className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                      selected ? 'scale-110 border-[var(--wird-text)] ring-2 ring-[var(--wird-accent)]' : 'border-white/70'
-                    }`}
-                    style={{ backgroundColor: swatch.hex }}
-                  />
-                );
-              })}
-              <label className="inline-flex items-center gap-1 text-[11px] text-[var(--wird-muted)] ms-1 cursor-pointer">
-                <span>مخصص</span>
-                <input
-                  type="color"
-                  aria-label="اختيار لون مخصص للفاصل"
-                  value={newColor}
-                  onChange={e => setNewColor(e.target.value)}
-                  className="w-6 h-6 rounded border border-[var(--wird-border-strong)] bg-transparent cursor-pointer"
-                />
-              </label>
-            </div>
-
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--wird-text)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={placeOnCurrent}
-                onChange={e => setPlaceOnCurrent(e.target.checked)}
-                className="accent-[var(--wird-primary)]"
-              />
-              <span>وضعه على ص {currentPage} الآن</span>
-            </label>
           </div>
 
           {formError && (
@@ -332,235 +290,171 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
               {formError}
             </p>
           )}
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="min-h-9 px-3 py-1 rounded-lg border border-[var(--wird-border)] text-[var(--wird-muted)] font-semibold"
-            >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              className="min-h-9 px-3.5 py-1 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>حفظ الفاصل</span>
-            </button>
-          </div>
         </form>
       )}
 
-      {/* Ribbons List (4 defaults + user custom ribbons) */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--wird-muted)]">
-            <Flag className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-            <span>الفواصل الملونة ({ribbons.length})</span>
-          </span>
-          <span className="text-[10px] text-[var(--wird-muted)]">
-            انقر «وضع هنا» لتثبيت الفاصل على ص {currentPage} أو «انتقال» للعودة إليه
-          </span>
-        </div>
+      {/* Clean Compact Ribbons Grid (Tight single-row cards, zero verbose clutter) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+        {ribbons.map(ribbon => {
+          const isOnCurrentPage = ribbon.page === currentPage;
+          const isCustom = !isDefaultMushafRibbonId(ribbon.id);
+          const isEditing = editingRibbonId === ribbon.id;
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {ribbons.map(ribbon => {
-            const isOnCurrentPage = ribbon.page === currentPage;
-            const isCustom = !isDefaultMushafRibbonId(ribbon.id);
-            const isEditing = editingRibbonId === ribbon.id;
-
-            if (isEditing && isCustom) {
-              return (
-                <div
-                  key={ribbon.id}
-                  className="rounded-xl border border-[var(--wird-accent)] bg-[var(--wird-surface-muted)] p-2.5 space-y-2"
-                >
-                  <input
-                    type="text"
-                    value={editLabel}
-                    onChange={e => setEditLabel(e.target.value)}
-                    maxLength={40}
-                    aria-label="تعديل اسم الفاصل"
-                    className="w-full min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 text-xs font-bold text-[var(--wird-text)]"
-                  />
-                  <input
-                    type="text"
-                    value={editNote}
-                    onChange={e => setEditNote(e.target.value)}
-                    maxLength={80}
-                    placeholder="ملاحظة اختيارية..."
-                    aria-label="تعديل ملاحظة الفاصل"
-                    className="w-full min-h-9 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 text-xs text-[var(--wird-text)]"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {CUSTOM_RIBBON_COLOR_PALETTE.slice(0, 6).map(swatch => (
-                        <button
-                          key={swatch.hex}
-                          type="button"
-                          onClick={() => setEditColor(swatch.hex)}
-                          aria-label={`تغيير اللون إلى ${swatch.labelAr}`}
-                          className={`w-5 h-5 rounded-full border ${
-                            editColor.toUpperCase() === swatch.hex.toUpperCase()
-                              ? 'border-[var(--wird-text)] ring-2 ring-[var(--wird-accent)]'
-                              : 'border-white/70'
-                          }`}
-                          style={{ backgroundColor: swatch.hex }}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        aria-label="تغيير لون مخصص للفاصل"
-                        value={editColor}
-                        onChange={e => setEditColor(e.target.value)}
-                        className="w-5 h-5 rounded border border-[var(--wird-border)] cursor-pointer"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setEditingRibbonId(null)}
-                        className="min-h-8 px-2.5 rounded-lg border border-[var(--wird-border)] text-[var(--wird-muted)] font-semibold"
-                      >
-                        إلغاء
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveEdit(ribbon.id)}
-                        className="min-h-8 px-2.5 rounded-lg bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] font-bold"
-                      >
-                        حفظ
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            }
-
+          if (isEditing && isCustom) {
             return (
               <div
                 key={ribbon.id}
-                data-ribbon-id={ribbon.id}
-                className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 transition-colors ${
-                  isOnCurrentPage
-                    ? 'border-[var(--wird-accent)] bg-[var(--wird-primary-soft)]'
-                    : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/75'
-                }`}
+                className="sm:col-span-2 rounded-lg border border-[var(--wird-accent)] bg-[var(--wird-surface-muted)] p-2 flex flex-wrap items-center gap-1.5"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-3 h-7 rounded-sm shrink-0 shadow-xs border border-black/15"
-                    style={{ backgroundColor: ribbon.colorHex }}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="font-bold text-[var(--wird-text)] truncate">
-                      {ribbon.labelAr}
-                    </div>
-                    <div className="text-[10px] text-[var(--wird-muted)] truncate tabular-nums">
-                      {ribbon.page !== null ? getPageSurahLabel(ribbon.page) : 'غير موضوع على صفحة بعد'}
-                    </div>
-                    {ribbon.note && (
-                      <div className="text-[10px] text-[var(--wird-muted)]/90 truncate">
-                        {ribbon.note}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onPlaceOrClearRibbon(ribbon.id, ribbon.page)}
-                    title={
-                      isOnCurrentPage
-                        ? `إزالة ${ribbon.labelAr} من ص ${currentPage}`
-                        : `وضع ${ribbon.labelAr} على ص ${currentPage}`
-                    }
-                    className={`min-h-9 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      isOnCurrentPage
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                        : 'border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-                    }`}
-                  >
-                    {isOnCurrentPage ? 'موضوع هنا' : 'وضع هنا'}
-                  </button>
-
-                  {ribbon.page !== null && !isOnCurrentPage && (
-                    <button
-                      type="button"
-                      onClick={() => onJumpToPage(ribbon.page!)}
-                      title={`الانتقال إلى ${ribbon.labelAr} (صفحة ${ribbon.page})`}
-                      className="min-h-9 px-2.5 py-1 rounded-lg border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold text-[11px] hover:border-[var(--wird-accent)] whitespace-nowrap tabular-nums"
-                    >
-                      انتقال (ص {ribbon.page})
-                    </button>
-                  )}
-
-                  {isCustom && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => startEditing(ribbon)}
-                        aria-label={`تعديل ${ribbon.labelAr}`}
-                        title="تعديل الاسم أو اللون"
-                        className="min-h-9 min-w-8 inline-flex items-center justify-center rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-accent)]"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCustomRibbon(ribbon.id)}
-                        aria-label={`حذف ${ribbon.labelAr}`}
-                        title="حذف الفاصل"
-                        className="min-h-9 min-w-8 inline-flex items-center justify-center rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-muted)] hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
+                <input
+                  type="text"
+                  value={editLabel}
+                  onChange={e => setEditLabel(e.target.value)}
+                  maxLength={40}
+                  aria-label="تعديل اسم الفاصل"
+                  className="flex-1 min-w-[120px] min-h-8 rounded-md border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 text-xs font-bold text-[var(--wird-text)]"
+                />
+                <input
+                  type="color"
+                  aria-label="تغيير لون مخصص للفاصل"
+                  value={editColor}
+                  onChange={e => setEditColor(e.target.value)}
+                  className="w-7 h-8 rounded border border-[var(--wird-border)] cursor-pointer shrink-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSaveEdit(ribbon.id)}
+                  className="min-h-8 px-2.5 rounded-md bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] font-bold"
+                >
+                  حفظ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingRibbonId(null)}
+                  className="min-h-8 px-2 rounded-md border border-[var(--wird-border)] text-[var(--wird-muted)] font-semibold"
+                >
+                  إلغاء
+                </button>
               </div>
             );
-          })}
-        </div>
+          }
+
+          return (
+            <div
+              key={ribbon.id}
+              data-ribbon-id={ribbon.id}
+              className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 transition-colors ${
+                isOnCurrentPage
+                  ? 'border-[var(--wird-accent)] bg-[var(--wird-primary-soft)]'
+                  : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/60'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="w-2 h-5 rounded-xs shrink-0"
+                  style={{ backgroundColor: ribbon.colorHex }}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 leading-tight">
+                  <div className="font-bold text-[var(--wird-text)] truncate text-xs">
+                    {ribbon.labelAr}
+                  </div>
+                  <div className="text-[10px] text-[var(--wird-muted)] truncate tabular-nums">
+                    {ribbon.page !== null ? `ص ${ribbon.page}` : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {ribbon.page !== null && !isOnCurrentPage && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToPage(ribbon.page!)}
+                    aria-label={`الانتقال إلى ${ribbon.labelAr} صفحة ${ribbon.page}`}
+                    title={`الانتقال إلى ص ${ribbon.page}`}
+                    className="min-h-8 px-2 rounded-md border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold text-[11px] hover:border-[var(--wird-accent)] whitespace-nowrap tabular-nums"
+                  >
+                    ص {ribbon.page}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onPlaceOrClearRibbon(ribbon.id, ribbon.page)}
+                  title={
+                    isOnCurrentPage
+                      ? `إزالة ${ribbon.labelAr} من ص ${currentPage}`
+                      : `وضع ${ribbon.labelAr} على ص ${currentPage}`
+                  }
+                  className={`min-h-8 px-2 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    isOnCurrentPage
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                      : 'border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  {isOnCurrentPage ? 'هنا ✓' : 'تثبيت'}
+                </button>
+
+                {isCustom && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => startEditing(ribbon)}
+                      aria-label={`تعديل ${ribbon.labelAr}`}
+                      title="تعديل"
+                      className="min-h-8 min-w-7 inline-flex items-center justify-center rounded-md text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCustomRibbon(ribbon.id)}
+                      aria-label={`حذف ${ribbon.labelAr}`}
+                      title="حذف"
+                      className="min-h-8 min-w-7 inline-flex items-center justify-center rounded-md text-[var(--wird-muted)] hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Saved Page Bookmarks */}
+      {/* Compact Saved Page Bookmarks Strip (only when saved pages exist) */}
       {bookmarks.length > 0 && (
-        <div className="space-y-1.5 pt-1 border-t border-[var(--wird-border)]">
-          <span className="text-[11px] font-bold text-[var(--wird-muted)] block">
-            الصفحات المحفوظة ({bookmarks.length}):
+        <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-[var(--wird-border)]">
+          <span className="text-[11px] font-bold text-[var(--wird-muted)]">
+            علامات الصفحات:
           </span>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {bookmarks.map(savedPage => (
-              <div
-                key={savedPage}
-                className={`inline-flex items-center rounded-lg border overflow-hidden ${
-                  savedPage === currentPage
-                    ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)] border-[var(--wird-accent)]'
-                    : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
-                }`}
+          {bookmarks.map(savedPage => (
+            <div
+              key={savedPage}
+              className={`inline-flex items-center rounded-md border overflow-hidden ${
+                savedPage === currentPage
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => onJumpToPage(savedPage)}
+                className="min-h-8 px-2 py-0.5 text-[11px] font-bold tabular-nums hover:opacity-90"
               >
-                <button
-                  type="button"
-                  onClick={() => onJumpToPage(savedPage)}
-                  className="min-h-9 px-2.5 py-1 text-[11px] font-bold tabular-nums hover:opacity-90"
-                >
-                  {getPageSurahLabel(savedPage)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRemovePageBookmark(savedPage)}
-                  aria-label={`إزالة علامة صفحة ${savedPage}`}
-                  className="min-h-9 px-1.5 border-s border-current/15 opacity-75 hover:opacity-100"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
+                ص {savedPage}
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemovePageBookmark(savedPage)}
+                aria-label={`إزالة علامة صفحة ${savedPage}`}
+                className="min-h-8 px-1.5 border-s border-current/15 opacity-75 hover:opacity-100"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

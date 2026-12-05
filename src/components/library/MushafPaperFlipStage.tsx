@@ -112,27 +112,27 @@ const MushafStaticPageLeaf: React.FC<{
 
   return (
     <figure
-      className={`mushaf-printed-leaf relative flex h-full w-full flex-col justify-between overflow-hidden border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-4 ${shapeClass}`}
+      className={`mushaf-printed-leaf relative flex h-full w-full flex-col justify-between overflow-hidden border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-3 ${shapeClass}`}
     >
       {showPageHeader && (
-        <div className="mb-1.5 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
+        <div className="mb-1 h-4 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
           <span>صفحة {page}</span>
         </div>
       )}
       {data ? (
         <div
           ref={hostRef}
-          className="mushaf-facsimile-svg min-h-0 w-full flex-1 flex items-center justify-center overflow-hidden"
+          className="mushaf-facsimile-svg aspect-[345/550] w-full flex items-center justify-center overflow-hidden"
           dangerouslySetInnerHTML={{ __html: data.svgMarkup }}
         />
       ) : (
-        <div className="flex flex-1 min-h-0 items-center justify-center text-xs font-semibold text-[var(--wird-muted)]">
+        <div className="aspect-[345/550] w-full flex items-center justify-center text-xs font-semibold text-[var(--wird-muted)]">
           صفحة {page}
         </div>
       )}
-      <figcaption className="mt-2 shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-[#C59B27]/30 px-2 pt-2 text-[10px] text-[#5B6F6B] dark:border-[#E0A96D]/25 dark:text-[#8B9E9B]">
-        <span>رسم الصفحة: مجمع الملك فهد لطباعة المصحف الشريف</span>
-        <span>مواضع الآيات التفاعلية: Quran.ws · الإصدار 1.1.1</span>
+      <figcaption className="mt-1.5 h-4 shrink-0 flex items-center justify-between gap-2 border-t border-[#C59B27]/30 px-1.5 pt-1 text-[9px] text-[#5B6F6B] dark:border-[#E0A96D]/25 dark:text-[#8B9E9B] overflow-hidden whitespace-nowrap">
+        <span className="truncate">مجمع الملك فهد لطباعة المصحف الشريف</span>
+        <span className="shrink-0">Quran.ws · 1.1.1</span>
       </figcaption>
     </figure>
   );

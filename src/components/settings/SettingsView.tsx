@@ -82,6 +82,10 @@ import {
   type WirdAppearanceMode,
   type WirdThemePreferences
 } from '../../services/themePreferences';
+import {
+  SETTINGS_TABS_ORDERED,
+  type SettingsTabId
+} from '../../services/mushafLayoutGeometry';
 
 function formatConflictSnapshotValue(value: string | null): string {
   if (value === null) return 'null';
@@ -116,12 +120,12 @@ interface SettingsViewProps {
   onResetAppearance?: () => void;
 }
 
-const SECTION_JUMP_LINKS = [
-  { id: 'settings-appearance-section', label: 'المظهر والقراءة' },
-  { id: 'settings-profile-audio-section', label: 'الحساب والتلاوة' },
-  { id: 'settings-offline-section', label: 'العمل دون إنترنت' },
-  { id: 'settings-sync-data-section', label: 'المزامنة والبيانات' }
-] as const;
+const SETTINGS_TAB_ICONS: Record<SettingsTabId, React.ComponentType<{ className?: string }>> = {
+  account: User,
+  offline: Download,
+  sync: Cloud,
+  appearance: Palette
+};
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   profile,
@@ -139,6 +143,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSetAppearanceMode,
   onResetAppearance
 }) => {
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('account');
   const [formData, setFormData] = useState<UserProfile>(profile);
   const [localThemePrefs, setLocalThemePrefs] = useState<WirdThemePreferences>(() =>
     themePreferences ?? loadThemePreferences()
@@ -716,158 +721,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onToast?.('تم تحميل البيانات التجريبية بنجاح (سجلات استعراضية للملك والنبأ)', 'info');
   };
 
-  const jumpToSection = (sectionId: string) => {
-    const el = document.getElementById(sectionId);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const handleImmediateQuranFontSize = (size: UserProfile['quranFontSize']) => {
+    const updated = { ...formData, quranFontSize: size };
+    setFormData(updated);
+    void onSaveProfile(updated);
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      {/* Header + Quick Section Jump Bar */}
-      <header className="wird-card rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="space-y-1">
-          <h2 className="text-xl font-bold text-[var(--wird-text)] flex items-center gap-2 font-quran">
+    <div className="space-y-5 max-w-4xl mx-auto">
+      {/* Header + Ruqyah-Style Sub-Page Tab Bar (Ordered by Priority) */}
+      <header className="wird-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg sm:text-xl font-bold text-[var(--wird-text)] flex items-center gap-2 font-quran">
             <Settings className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
             <span>الإعدادات</span>
           </h2>
-          <p className="text-xs text-[var(--wird-muted)]">
-            تنظيم واضح لتفضيلات القراءة والمظهر، الحساب والتلاوة، العمل دون إنترنت، والمزامنة والنسخ الاحتياطي.
-          </p>
-        </div>
-
-        <nav
-          aria-label="الانتقال السريع بين أقسام الإعدادات"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1"
-        >
-          {SECTION_JUMP_LINKS.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => jumpToSection(item.id)}
-              className="min-h-11 px-3 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-gold)] transition-colors"
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-
-      {/* SECTION 1: Appearance & Reading Experience (Unified, Zero Duplication) */}
-      <section
-        id="settings-appearance-section"
-        aria-label="المظهر وتجربة القراءة"
-        className="wird-card rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border)] pb-3">
-          <div className="flex items-center gap-2 font-bold text-sm text-[var(--wird-text)]">
-            <Palette className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span>1. المظهر وتجربة القراءة</span>
-          </div>
-          <span className="text-[11px] font-semibold text-[var(--wird-muted)]">
-            تطبيق فوري
+          <span className="text-[11px] font-medium text-[var(--wird-muted)]">
+            {SETTINGS_TABS_ORDERED.find(t => t.id === activeTab)?.shortDescAr}
           </span>
         </div>
 
-        {/* Unified Light/Dark + Quran Font Size + Live Preview */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="block text-[var(--wird-text)] font-bold">
-              وضع الإضاءة:
-            </label>
-            <div className="grid grid-cols-2 gap-2">
+        <div
+          role="tablist"
+          aria-label="أقسام الإعدادات"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+        >
+          {SETTINGS_TABS_ORDERED.map(tab => {
+            const Icon = SETTINGS_TAB_ICONS[tab.id];
+            const isSelected = activeTab === tab.id;
+            return (
               <button
+                key={tab.id}
+                id={`settings-tab-${tab.id}`}
                 type="button"
-                onClick={() => handleImmediateAppearanceMode('light')}
-                aria-pressed={effectiveAppearanceMode === 'light'}
-                className={`min-h-11 py-2 px-3 rounded-xl border flex items-center justify-center gap-2 font-bold transition-colors ${
-                  effectiveAppearanceMode === 'light'
-                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                    : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                role="tab"
+                aria-selected={isSelected}
+                aria-controls={`settings-panel-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-11 px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors wird-focus-ring ${
+                  isSelected
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
+                    : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
                 }`}
               >
-                <Sun className="w-4 h-4" />
-                <span>نهاري</span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{tab.labelAr}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => handleImmediateAppearanceMode('dark')}
-                aria-pressed={effectiveAppearanceMode === 'dark'}
-                className={`min-h-11 py-2 px-3 rounded-xl border flex items-center justify-center gap-2 font-bold transition-colors ${
-                  effectiveAppearanceMode === 'dark'
-                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                    : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                }`}
-              >
-                <Moon className="w-4 h-4" />
-                <span>داكن ليلي</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[var(--wird-text)] font-bold">
-              حجم الخط القرآني:
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {(['sm', 'md', 'lg', 'xl'] as const).map(size => (
-                <button
-                  key={size}
-                  type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, quranFontSize: size }))}
-                  aria-pressed={formData.quranFontSize === size}
-                  className={`min-h-11 py-2 rounded-xl border font-bold transition-colors ${
-                    formData.quranFontSize === size
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-xs'
-                      : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                  }`}
-                >
-                  {size === 'sm' ? 'صغير' : size === 'md' ? 'متوسط' : size === 'lg' ? 'كبير' : 'أكبر'}
-                </button>
-              ))}
-            </div>
-          </div>
+            );
+          })}
         </div>
+      </header>
 
-        <div className="p-4 bg-[var(--wird-surface-muted)] rounded-xl border border-[var(--wird-border)] text-center">
-          <div className="text-[10px] text-[var(--wird-muted)] mb-1.5">معاينة الخط القرآني:</div>
-          <p
-            className={`font-quran leading-loose text-[var(--wird-text)] ${
-              formData.quranFontSize === 'sm'
-                ? 'text-lg'
-                : formData.quranFontSize === 'md'
-                ? 'text-xl'
-                : formData.quranFontSize === 'lg'
-                ? 'text-2xl'
-                : 'text-3xl'
-            }`}
-          >
-            «إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ»
-          </p>
-        </div>
-
-        {/* Design System A/B, Paper Tone, Local Quran Font, Density, Corners, and Single App Zoom */}
-        <AppearanceSelectorPanel
-          layout="settings"
-          hideModeAxis
-          hideShowcaseAction
-          mode={effectiveAppearanceMode}
-          onSetMode={handleImmediateAppearanceMode}
-          preferences={effectiveThemePrefs}
-          onUpdatePreferences={handleUpdateThemePrefs}
-          onReset={handleResetAppearanceSettings}
-        />
-      </section>
-
-      {/* SECTION 2: Account, Profile & Recitation Preferences */}
+      {/* TAB 1 (DEFAULT — HIGHEST PRIORITY): Account, Profile & Recitation Preferences */}
+      {activeTab === 'account' && (
       <section
-        id="settings-profile-audio-section"
-        aria-label="الحساب والملف الشخصي وتفضيلات التلاوة"
+        id="settings-panel-account"
+        role="tabpanel"
+        aria-labelledby="settings-tab-account"
         className="wird-card rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border)] pb-3">
           <div className="flex items-center gap-2 font-bold text-sm text-[var(--wird-text)]">
             <User className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span>2. الحساب والملف الشخصي وتفضيلات التلاوة</span>
+            <h3>الحساب والملف الشخصي وتفضيلات التلاوة</h3>
           </div>
           {isGuest || !user ? (
             <span className="text-xs text-[var(--wird-accent-hover)] dark:text-[var(--wird-accent)] font-bold">
@@ -1046,17 +962,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </form>
       </section>
+      )}
 
-      {/* SECTION 3: Offline Readiness & Audio Library Manager */}
+      {/* TAB 2: Offline Readiness & Audio Library Manager */}
+      {activeTab === 'offline' && (
       <section
-        id="settings-offline-section"
-        aria-label="التجهيز للعمل دون إنترنت وتحميل التلاوات"
+        id="settings-panel-offline"
+        role="tabpanel"
+        aria-labelledby="settings-tab-offline"
         className="wird-card rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
       >
         <div className="flex items-center gap-2 border-b border-[var(--wird-border)] pb-3">
           <Download className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
           <h3 className="font-bold text-sm text-[var(--wird-text)]">
-            3. العمل دون إنترنت وتحميل التلاوات
+            التجهيز للعمل دون إنترنت
           </h3>
         </div>
 
@@ -1239,36 +1158,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </select>
             </label>
 
-            <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
               <span className="font-semibold text-[var(--wird-text)]">نطاق التحميل:</span>
-              <div
-                role="group"
+              <select
                 aria-label="نطاق تحميل التلاوات أوفلاين"
-                className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+                value={audioScopeKind}
+                onChange={e => setAudioScopeKind(e.target.value as OfflineAudioJobScopeKind)}
+                className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 text-xs font-semibold text-[var(--wird-text)]"
               >
-                {[
-                  { id: 'surah' as const, label: 'سورة كاملة' },
-                  { id: 'juz' as const, label: 'جزء كامل' },
-                  { id: 'plan' as const, label: 'الخطة النشطة' },
-                  { id: 'range' as const, label: 'المصحف كاملاً' }
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={audioScopeKind === item.id}
-                    disabled={item.id === 'plan' && enginePlans.length === 0}
-                    onClick={() => setAudioScopeKind(item.id)}
-                    className={`min-h-11 px-2 py-1.5 rounded-xl font-bold border transition-colors whitespace-nowrap disabled:opacity-45 ${
-                      audioScopeKind === item.id
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[#C59B27]'
-                        : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <option value="surah">سورة كاملة</option>
+                <option value="juz">جزء كامل</option>
+                <option value="plan" disabled={enginePlans.length === 0}>
+                  الخطة النشطة{enginePlans.length === 0 ? ' (لا توجد خطة)' : ''}
+                </option>
+                <option value="range">المصحف كاملاً (114 سورة)</option>
+              </select>
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
@@ -1476,17 +1381,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       </section>
+      )}
 
-      {/* SECTION 4: Cloud Sync, Personal Vault, Local Backup & Danger Zone */}
+      {/* TAB 3: Cloud Sync, Personal Vault, Local Backup & Danger Zone */}
+      {activeTab === 'sync' && (
       <section
-        id="settings-sync-data-section"
-        aria-label="المزامنة السحابية والنسخ الاحتياطي وإدارة البيانات"
+        id="settings-panel-sync"
+        role="tabpanel"
+        aria-labelledby="settings-tab-sync"
         className="wird-card rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border)] pb-3">
           <div className="flex items-center gap-2 font-bold text-sm text-[var(--wird-text)]">
             <Cloud className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span>4. المزامنة السحابية والنسخ الاحتياطي</span>
+            <h3>المزامنة السحابية والنسخ الاحتياطي</h3>
           </div>
           <div className="flex items-center gap-2 text-xs font-bold">
             {syncStatus === 'synced' ? (
@@ -2053,6 +1961,110 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </details>
         )}
       </section>
+      )}
+
+      {/* TAB 4 (SECONDARY — LAST): Appearance, Typography & Zoom */}
+      {activeTab === 'appearance' && (
+      <section
+        id="settings-panel-appearance"
+        role="tabpanel"
+        aria-labelledby="settings-tab-appearance"
+        className="wird-card rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border)] pb-3">
+          <div className="flex items-center gap-2 font-bold text-sm text-[var(--wird-text)]">
+            <Palette className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+            <h3>المظهر والعرض</h3>
+          </div>
+          <span className="text-[11px] font-medium text-[var(--wird-muted)]">
+            متاح أيضاً من الشريط العلوي
+          </span>
+        </div>
+
+        {/* Light/Dark + Quran Font Size */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <span className="block text-[var(--wird-text)] font-bold">وضع الإضاءة:</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleImmediateAppearanceMode('light')}
+                aria-pressed={effectiveAppearanceMode === 'light'}
+                className={`min-h-11 py-2 px-3 rounded-xl border flex items-center justify-center gap-2 font-bold transition-colors ${
+                  effectiveAppearanceMode === 'light'
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                    : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                }`}
+              >
+                <Sun className="w-4 h-4" />
+                <span>نهاري</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleImmediateAppearanceMode('dark')}
+                aria-pressed={effectiveAppearanceMode === 'dark'}
+                className={`min-h-11 py-2 px-3 rounded-xl border flex items-center justify-center gap-2 font-bold transition-colors ${
+                  effectiveAppearanceMode === 'dark'
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                    : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                }`}
+              >
+                <Moon className="w-4 h-4" />
+                <span>داكن ليلي</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-[var(--wird-text)] font-bold">حجم الخط القرآني:</span>
+            <div className="grid grid-cols-4 gap-2">
+              {(['sm', 'md', 'lg', 'xl'] as const).map(size => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => handleImmediateQuranFontSize(size)}
+                  aria-pressed={formData.quranFontSize === size}
+                  className={`min-h-11 py-2 rounded-xl border font-bold transition-colors ${
+                    formData.quranFontSize === size
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-xs'
+                      : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                  }`}
+                >
+                  {size === 'sm' ? 'صغير' : size === 'md' ? 'متوسط' : size === 'lg' ? 'كبير' : 'أكبر'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-3.5 bg-[var(--wird-surface-muted)] rounded-xl border border-[var(--wird-border)] text-center">
+          <p
+            className={`font-quran leading-loose text-[var(--wird-text)] ${
+              formData.quranFontSize === 'sm'
+                ? 'text-lg'
+                : formData.quranFontSize === 'md'
+                ? 'text-xl'
+                : formData.quranFontSize === 'lg'
+                ? 'text-2xl'
+                : 'text-3xl'
+            }`}
+          >
+            «إِنَّ هَٰذَا الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ»
+          </p>
+        </div>
+
+        <AppearanceSelectorPanel
+          layout="settings"
+          hideModeAxis
+          hideShowcaseAction
+          mode={effectiveAppearanceMode}
+          onSetMode={handleImmediateAppearanceMode}
+          preferences={effectiveThemePrefs}
+          onUpdatePreferences={handleUpdateThemePrefs}
+          onReset={handleResetAppearanceSettings}
+        />
+      </section>
+      )}
 
       {/* In-app Reset Confirmation Dialog */}
       {showResetConfirm && (

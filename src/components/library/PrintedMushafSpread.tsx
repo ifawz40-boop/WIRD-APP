@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Columns2, FileText, PanelLeft } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Columns2, FileText, PanelLeft } from 'lucide-react';
 import type { Ayah } from '../../types/quran';
+import { computeMushafSpreadMaxWidthCss } from '../../services/mushafLayoutGeometry';
 import {
   DESKTOP_SPREAD_BREAKPOINT_PX,
   getSavedMushafSpreadMode,
@@ -312,8 +313,30 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
     [isTwoPage, rightPage, leftPage, readingPage]
   );
 
+  const spreadMaxWidthCss = useMemo(
+    () =>
+      computeMushafSpreadMaxWidthCss({
+        isTwoPage,
+        distractionFree,
+        isOppositeTafsirActive,
+      }),
+    [isTwoPage, distractionFree, isOppositeTafsirActive]
+  );
+
+  const canStepPrev = isTwoPage && !isOppositeTafsirActive ? rightPage > 1 : readingPage > 1;
+  const canStepNext = isTwoPage && !isOppositeTafsirActive ? leftPage < 604 : readingPage < 604;
+
+  const handleSideStep = (direction: 'prev' | 'next') => {
+    const target = stepSpreadPage(readingPage, direction, isTwoPage, {
+      isOppositeTafsirActive,
+    });
+    if (target !== anchorPage) {
+      onAnchorPageChange?.(target);
+    }
+  };
+
   return (
-    <div className={`mx-auto w-full ${maxWidthClass} space-y-2.5`} style={{ overflowAnchor: 'none' }}>
+    <div className={`mx-auto w-full ${maxWidthClass} space-y-2`} style={{ overflowAnchor: 'none' }}>
       {/* Ultra-Compact Spread & Opposite-Page Tafsir Bar (hidden in Mushaf-Only distraction-free mode) */}
       {!distractionFree && (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/85 px-3 py-1.5 text-xs">
@@ -426,11 +449,33 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
       </div>
       )}
 
-      {/* Main Facing Spread inside Planar RTL Physical Paper-Curl Stage + Optional Desktop Side Panel */}
-      <div className="flex flex-col lg:flex-row items-stretch gap-4" dir="rtl" style={{ overflowAnchor: 'none' }}>
-        <div className="flex-1 min-w-0">
+      {/* Main Facing Spread inside Viewport-Fitted Fixed-Aspect Stage + Flanking RTL Turn Buttons */}
+      <div className="flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-3" dir="rtl" style={{ overflowAnchor: 'none' }}>
+        {/* Flanking Right Arrow = Previous Page in RTL (Desktop) */}
+        {isDesktopViewport && onAnchorPageChange && !showSideSlideOverPanel && (
+          <div className="hidden lg:flex items-center shrink-0">
+            <button
+              type="button"
+              disabled={!canStepPrev}
+              onClick={() => handleSideStep('prev')}
+              aria-label="الصفحة السابقة من الجانب"
+              title="الصفحة السابقة"
+              className="w-11 h-11 rounded-full border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] disabled:opacity-30 shadow-xs inline-flex items-center justify-center transition-colors"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+
+        <div
+          className="w-full min-w-0 mx-auto"
+          style={{
+            maxWidth: showSideSlideOverPanel ? undefined : spreadMaxWidthCss,
+            overflowAnchor: 'none',
+          }}
+        >
           {isOppositeTafsirActive && activeTafsirAyah ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch">
               {spreadSlots.map((pageNum, slotIdx) => {
                 const shouldReplaceThisSlot =
                   (pageNum === rightPage && replaceRightSlotWithTafsir) ||
@@ -441,7 +486,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                     <section
                       key={`opposite-tafsir-slot-${slotIdx}`}
                       aria-label="التفسير بدلاً من الصفحة المقابلة"
-                      className="flex flex-col min-h-[520px] max-h-[820px] rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
+                      className="flex flex-col aspect-[345/550] max-h-[760px] rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
                     >
                       <TafsirContentPane
                         ayah={activeTafsirAyah}
@@ -564,11 +609,27 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
           )}
         </div>
 
+        {/* Flanking Left Arrow = Next Page in RTL (Desktop) */}
+        {isDesktopViewport && onAnchorPageChange && !showSideSlideOverPanel && (
+          <div className="hidden lg:flex items-center shrink-0">
+            <button
+              type="button"
+              disabled={!canStepNext}
+              onClick={() => handleSideStep('next')}
+              aria-label="الصفحة التالية من الجانب"
+              title="الصفحة التالية"
+              className="w-11 h-11 rounded-full border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] disabled:opacity-30 shadow-xs inline-flex items-center justify-center transition-colors"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+
         {/* Desktop Slide-Over Side Panel Option (keeps both facing pages visible) */}
         {showSideSlideOverPanel && activeTafsirAyah && (
           <aside
             aria-label="لوحة التفسير الجانبية"
-            className="w-full lg:w-[400px] xl:w-[440px] shrink-0 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-xl overflow-hidden max-h-[820px] flex flex-col bg-[var(--wird-surface)]"
+            className="w-full lg:w-[400px] xl:w-[440px] shrink-0 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-xl overflow-hidden max-h-[760px] flex flex-col bg-[var(--wird-surface)]"
           >
             <TafsirContentPane
               ayah={activeTafsirAyah}

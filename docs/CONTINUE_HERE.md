@@ -1,12 +1,32 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-05 (Per-Section Ruqyah Counter Isolation, Ruqyah-to-Adhkar Favorites, 3-Source Tasbih Addition with Adhkar-Style Cards & Reorganized Clutter-Free Settings — `83` suites / `990 PASSED`)  
+**Last reconciled:** 2026-12-05 (Fixed-Size Zero-Jump Printed Mushaf, Compact Bookmarks Panel, Showcase Handcrafted-Demo Removal & 4-Tab Priority Settings — `84` suites / `997 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Per-Section Ruqyah Isolation, Ruqyah-to-Adhkar Favorites, 3-Source Tasbih & Settings Cleanup (2026-12-05)
+## Active Checkpoint — Fixed-Size Zero-Jump Printed Mushaf, Compact Bookmarks, Showcase Cleanup & 4-Tab Priority Settings (2026-12-05)
+
+1. **Rock-Solid Fixed Size & Zero-Jump Printed Mushaf Page Turning (`src/services/mushafLayoutGeometry.ts`, `src/components/library/QuranMushafFacsimilePage.tsx`, `src/components/library/MushafPaperFlipStage.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/library/QuranMushafReader.tsx`):**
+   - Locked every facsimile page (`1..604`, including opening pages `1–2` and loading frames) inside canonical `aspect-[345/550]` with `preserveAspectRatio="xMidYMid meet"` and viewport-fitted spread sizing (`computeMushafSpreadMaxWidthCss`, `w: 387px × h: 646px` per page on `1440×900`, matching `goldenquran.org/mushaf/11/`).
+   - Added desktop flanking RTL Previous/Next buttons (`الصفحة السابقة من الجانب` / `الصفحة التالية من الجانب`) and verified **`Δw = 0px`, `Δh = 0px`, `Δtop = 0px`, `ΔscrollY = 0px`** across page turns (`1–2 -> 3–4 -> 5–6`) on Desktop and Mobile (`w: 328px × h: 534px`, full 15-line page + single-line `4 / 604` nav visible together).
+2. **Compact, Clutter-Free Mushaf Bookmarks Panel (`src/components/library/MushafBookmarksPanel.tsx`, `src/components/library/QuranMushafReader.tsx`):**
+   - Shrunk the `الفواصل` dropdown from sprawling cards to a `92px`-tall compact layout with top actions (`حفظ ص X`, `+ إضافة فاصل جديد`, quick-jump `<select>`), tight 4-column single-line ribbon chips, and zero confusing helper copy; moved unrelated Hizb quarters & 604p offline download buttons into the Mushaf `الإعدادات` menu.
+3. **Removed Handcrafted UI Components Block from Colors Showcase (`src/components/brand/BrandDesignShowcase.tsx`):**
+   - Deleted the «المكونات الأساسية المصممة يدوياً» demo block and unused imports from `#/showcase` while retaining the Design A/B comparison and «توكنز الألوان» color swatches.
+4. **4-Tab Priority-Ordered Settings Sub-Pages & Dropdown Controls (`src/components/settings/SettingsView.tsx`, `src/components/ui/AppearanceSelectorPanel.tsx`, `e2e/settings-ux.spec.ts`, `e2e/wird-navigation-tafsir.spec.ts`):**
+   - Rebuilt Settings into 4 true tabbed sub-pages (`role="tablist"`, Ruqyah-style `min-h-11` navigation bar) ordered by importance: **1. `الحساب والتلاوة` (default)** -> **2. `العمل دون إنترنت`** (preserving `<h3>التجهيز للعمل دون إنترنت</h3>` and converting download scope into a `<select>`) -> **3. `المزامنة والبيانات`** (Cloud Sync V4, `#settings-personal-cloud-vault`, JSON backup, Factory Reset, dev-only `<details>`) -> **4. `المظهر والعرض` (last, secondary)** with instant Quran font-size save and clean dropdown `<select>` controls in `AppearanceSelectorPanel`.
+   - Updated `e2e/settings-ux.spec.ts` and `e2e/wird-navigation-tafsir.spec.ts` for exact tab-navigation parity.
+5. **Verification (local AI Studio workspace):**
+   - Added and registered `runMushafStabilityAndSettingsTabsTests` (`7` assertions) in `src/tests/runAllTests.ts`.
+   - `npm test`: **PASS** (`84` suites, **`997 PASSED | 0 FAILED`**).
+   - `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+   - Live Desktop (`1440×900`) & Mobile (`390×844`) Chromium verification via `playwright-cli`: **PASS** (`Δw=0, Δh=0, Δtop=0, ΔscrollY=0` across Desktop Mushaf turns; `92px` compact Bookmarks panel; all 4 Settings tabs `44px` tall with `Account` default & `Appearance` last; `#/showcase` has `0` handcrafted demo text; `0` mobile overflow; `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Per-Section Ruqyah Isolation, Ruqyah-to-Adhkar Favorites, 3-Source Tasbih & Settings Cleanup (2026-12-05 — Historical)
 
 1. **Per-Section Ruqyah Shar'iyyah Counter Isolation (`src/services/ruqyahProgressSchema.ts`, `src/components/ruqyah/RuqyahView.tsx`):**
    - Added `getRuqyahScopedCounterKey(scopeKey, itemId)` (`cat-${scope}--${itemId}`) and raised `MAX_ITEMS` (`200 -> 400`) & `MAX_TOTAL_COMPONENTS` (`2000 -> 4000`) while keeping Ruqyah Progress V2 CRDT merge & Firestore Rules compatibility intact.

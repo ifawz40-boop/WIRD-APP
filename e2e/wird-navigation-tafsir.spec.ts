@@ -86,6 +86,7 @@ test.describe('WIRD navigation and memorization tafsir UX', () => {
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
     await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
+    await page.getByRole('tab', { name: 'العمل دون إنترنت' }).click();
     await expect(page.getByRole('heading', { name: 'التجهيز للعمل دون إنترنت' })).toBeVisible();
     await page.getByRole('button', { name: 'تجهيز وِرد لهذا الجهاز' }).click();
     await expect(page.getByRole('status')).toContainText(/اكتمل تنزيل \d+ ملفًا/, { timeout: 150_000 });
@@ -121,6 +122,7 @@ test.describe('WIRD navigation and memorization tafsir UX', () => {
     await page.getByRole('button', { name: 'المزيد من الأقسام' }).click();
     const drawerNav = page.getByRole('navigation', { name: 'القائمة الرئيسية' });
     await drawerNav.getByRole('button', { name: 'الإعدادات', exact: true }).click();
+    await page.getByRole('tab', { name: 'العمل دون إنترنت' }).click();
     await expect(page.getByRole('heading', { name: 'التجهيز للعمل دون إنترنت' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'تجهيز وِرد لهذا الجهاز' })).toBeVisible();
   });
