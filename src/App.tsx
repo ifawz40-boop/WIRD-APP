@@ -69,8 +69,29 @@ export default function App() {
   const [isThemeCustomizerOpen, setIsThemeCustomizerOpen] = useState(false);
   const [themePrefs, setThemePrefs] = useState<WirdThemePreferences>(() => loadThemePreferences());
   const [appZoomPercent, setAppZoomPercent] = useState<number>(() => loadAppZoomPercent());
+  const [zoomHudVisible, setZoomHudVisible] = useState(false);
+  const zoomHudTimerRef = useRef<number | null>(null);
   const appZoomRef = useRef(appZoomPercent);
   appZoomRef.current = appZoomPercent;
+
+  const flashZoomHud = () => {
+    setZoomHudVisible(true);
+    if (zoomHudTimerRef.current !== null) {
+      window.clearTimeout(zoomHudTimerRef.current);
+    }
+    zoomHudTimerRef.current = window.setTimeout(() => {
+      setZoomHudVisible(false);
+      zoomHudTimerRef.current = null;
+    }, 1800);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (zoomHudTimerRef.current !== null) {
+        window.clearTimeout(zoomHudTimerRef.current);
+      }
+    };
+  }, []);
 
   // Apply persisted app-wide zoom before paint and sync across tabs/controls
   useLayoutEffect(() => {
@@ -79,19 +100,22 @@ export default function App() {
 
   useEffect(() => subscribeAppZoom(setAppZoomPercent), []);
 
-  // App-wide zoom gestures: Ctrl/Cmd +/-/0, trackpad/mouse Ctrl+wheel, and two-finger touch pinch
+  // App-wide zoom gestures: Ctrl/Cmd +/-/0, laptop trackpad pinch / Ctrl+wheel, and smooth two-finger touch pinch
   useEffect(() => {
     const handleZoomKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       if (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd') {
         event.preventDefault();
         setAppZoomPercent(saveAppZoomPercent(stepAppZoomPercent(appZoomRef.current, 'in')));
+        flashZoomHud();
       } else if (event.key === '-' || event.code === 'NumpadSubtract') {
         event.preventDefault();
         setAppZoomPercent(saveAppZoomPercent(stepAppZoomPercent(appZoomRef.current, 'out')));
+        flashZoomHud();
       } else if (event.key === '0' || event.code === 'Numpad0') {
         event.preventDefault();
         setAppZoomPercent(resetAppZoomPercent());
+        flashZoomHud();
       }
     };
 
@@ -99,7 +123,11 @@ export default function App() {
       if (!event.ctrlKey) return;
       event.preventDefault();
       const direction = event.deltaY < 0 ? 'in' : 'out';
-      setAppZoomPercent(saveAppZoomPercent(stepAppZoomPercent(appZoomRef.current, direction, 5)));
+      const next = stepAppZoomPercent(appZoomRef.current, direction, 5);
+      if (next !== appZoomRef.current) {
+        setAppZoomPercent(saveAppZoomPercent(next));
+      }
+      flashZoomHud();
     };
 
     let pinchStartDistance: number | null = null;
@@ -113,9 +141,14 @@ export default function App() {
     };
 
     const handleTouchStart = (event: TouchEvent) => {
+      // Allow native focal pinch-pan when browser visualViewport is already zoomed in (>1.05x)
+      if (window.visualViewport && window.visualViewport.scale > 1.05) {
+        pinchStartDistance = null;
+        return;
+      }
       if (event.touches.length === 2) {
         const dist = getTouchDistance(event.touches);
-        if (dist > 10) {
+        if (dist > 16) {
           pinchStartDistance = dist;
           pinchStartZoom = appZoomRef.current;
         }
@@ -126,12 +159,14 @@ export default function App() {
 
     const handleTouchMove = (event: TouchEvent) => {
       if (event.touches.length !== 2 || pinchStartDistance === null) return;
+      if (window.visualViewport && window.visualViewport.scale > 1.05) return;
       const currentDist = getTouchDistance(event.touches);
-      if (currentDist <= 10) return;
+      if (currentDist <= 16) return;
       const nextZoom = computePinchZoomPercent(pinchStartZoom, pinchStartDistance, currentDist);
       if (Math.abs(nextZoom - appZoomRef.current) >= 5) {
-        event.preventDefault();
+        if (event.cancelable) event.preventDefault();
         setAppZoomPercent(saveAppZoomPercent(nextZoom));
+        flashZoomHud();
       }
     };
 
@@ -1139,6 +1174,32 @@ export default function App() {
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Transient App-Wide Zoom HUD Pill */}
+      {zoomHudVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="app-zoom-hud"
+          className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[85] inline-flex items-center gap-2 rounded-full border border-[var(--wird-border-gold)] bg-[var(--wird-surface)]/95 backdrop-blur-md px-4 py-1.5 shadow-xl text-xs font-bold text-[var(--wird-text)]"
+        >
+          <span className="font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+            حجم الصفحة: {appZoomPercent}%
+          </span>
+          {appZoomPercent !== 100 && (
+            <button
+              type="button"
+              onClick={() => {
+                setAppZoomPercent(resetAppZoomPercent());
+                setZoomHudVisible(false);
+              }}
+              className="px-2 py-0.5 rounded-full bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-primary)] hover:text-[var(--wird-primary-ink)] text-[11px] transition-colors"
+            >
+              إعادة 100%
+            </button>
+          )}
         </div>
       )}
 

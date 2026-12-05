@@ -21,12 +21,30 @@ import {
   updateCustomMushafRibbon,
 } from '../services/mushafRibbonBookmarksService';
 import {
+  applyMergedAuxiliaryDomainSnapshot,
   captureAuxiliaryDomainSnapshot,
   isValidAuxiliaryDomainSnapshot,
   mergeAuxiliaryDomainSnapshots,
 } from '../services/auxiliaryDomainsSchema';
+import {
+  compactSingleEnginePlan,
+  expandCompactEnginePlan,
+} from '../services/accountCloudBundleService';
 import { PlanningEngine, type PlanGenerationInput } from '../services/planningEngine';
 import { summarizeScheduleMilestones } from '../services/planConsolidationEngine';
+import { readRuqyahFavorites, toggleRuqyahFavorite } from '../services/ruqyahFavoritesService';
+import {
+  SeerahAudioDownloadManager,
+} from '../services/seerahAudioDownloadManager';
+import {
+  isSeerahAutoCacheOnPlayEnabled,
+  setSeerahAutoCacheOnPlay,
+} from '../services/seerahAudioNarratorService';
+import type {
+  SeerahBookManifest,
+  SeerahChapterDocument,
+  SeerahCharacterDocument,
+} from '../services/seerahBookService';
 import { StorageService } from '../services/storageService';
 
 function createMemoryLocalStorage(): Storage {
@@ -234,6 +252,226 @@ export async function runUxPlatformUpgradesTests(): Promise<{ passed: number; fa
       (d) => d.majorRevisionTask?.milestoneKind === 'surah' && Boolean(d.majorRevisionTask.milestoneLabelAr)
     );
     assert(reloadedSurahMilestone, 'StorageService round-trip preserves milestoneKind and milestoneLabelAr');
+
+    // 4. Hierarchical Stop Consolidation Mode (Page 1 -> Pages 1-2 -> Dedicated Rub' Day -> Two-Rub' Day)
+    const hierarchicalPlan = PlanningEngine.generatePlan({
+      ...baseInput,
+      title: 'خطة الجمع المرحلي المتقن',
+      consolidationMode: 'hierarchical_stop',
+    });
+    const consolidationDays = hierarchicalPlan.schedule.filter((d) => d.isConsolidationDay);
+    assert(
+      consolidationDays.length >= 8,
+      `Hierarchical stop mode inserts dedicated consolidation days for Rub/Half-Hizb/Hizb/Juz (got ${consolidationDays.length})`
+    );
+    assert(
+      consolidationDays.every((d) => !d.memorizationTask && Boolean(d.majorRevisionTask)),
+      'Dedicated consolidation days carry no new memorization task and focus on major milestone recitation'
+    );
+    // Verify no daily memorization chunk crosses Rub' 1 end (2:25 -> Rub' 2 starts at 2:26)
+    const crossesFirstRub = hierarchicalPlan.schedule.some(
+      (d) =>
+        d.memorizationTask &&
+        d.memorizationTask.surahNumber === 2 &&
+        d.memorizationTask.startAyah <= 25 &&
+        d.memorizationTask.endAyah >= 26
+    );
+    assert(!crossesFirstRub, 'Hierarchical stop mode slices cleanly at Rub boundaries before starting next Rub');
+
+    const compactedHierarchical = compactSingleEnginePlan(hierarchicalPlan);
+    const expandedHierarchical = expandCompactEnginePlan(compactedHierarchical);
+    assert(
+      expandedHierarchical !== null &&
+        expandedHierarchical.schedule.filter((d) => d.isConsolidationDay).length === consolidationDays.length,
+      'Cloud Sync V4 compact/expand round-trips hierarchical_stop consolidation days losslessly'
+    );
+
+    // 5. Seerah Audio Download Queue, Multi-Select Chapters & Characters, and Auto-Cache Toggle
+    assert(isSeerahAutoCacheOnPlayEnabled() === true, 'Seerah auto-cache on play defaults to enabled');
+    setSeerahAutoCacheOnPlay(false);
+    assert(isSeerahAutoCacheOnPlayEnabled() === false, 'setSeerahAutoCacheOnPlay disables auto-cache on play');
+
+    const mockManifest = {
+      schemaVersion: 1,
+      title: 'السيرة',
+      subtitle: '',
+      totalEras: 1,
+      totalSections: 1,
+      totalChapters: 2,
+      totalCharacters: 2,
+      eras: [],
+      sections: [],
+      places: [],
+      sources: [],
+      chapters: [
+        {
+          id: 'ch-1',
+          order: 1,
+          eraId: 'e1',
+          sectionId: 's1',
+          title: 'الفصل الأول',
+          subtitle: 'مدخل',
+          periodLabel: 'مكة',
+          datePrecision: 'approximate',
+          status: 'published',
+          wordCount: 100,
+          estimatedReadingMinutes: 3,
+        },
+        {
+          id: 'ch-2',
+          order: 2,
+          eraId: 'e1',
+          sectionId: 's1',
+          title: 'الفصل الثاني',
+          subtitle: 'البعثة',
+          periodLabel: 'مكة',
+          datePrecision: 'approximate',
+          status: 'published',
+          wordCount: 100,
+          estimatedReadingMinutes: 4,
+        },
+      ],
+      characters: [
+        {
+          id: 'char-1',
+          name: 'أبو بكر الصديق',
+          epithet: 'الصديق',
+          category: 'العشرة المبشرون',
+          summary: 'رفيق الهجرة',
+          estimatedReadingMinutes: 3,
+          linkedChapterIds: ['ch-1'],
+        },
+      ],
+    } as unknown as SeerahBookManifest;
+
+    const testManager = new SeerahAudioDownloadManager();
+    let downloadedSegmentCalls = 0;
+    let deletedSegmentBatches = 0;
+    testManager.configureForTesting({
+      loadChapter: async (id: string) =>
+        ({
+          id,
+          order: id === 'ch-1' ? 1 : 2,
+          eraId: 'e1',
+          sectionId: 's1',
+          title: id,
+          subtitle: 'فرعي',
+          periodLabel: 'مكة',
+          datePrecision: 'approximate',
+          status: 'published',
+          reviews: { historical: 'ok', language: 'ok', quotation: 'ok' },
+          wordCount: 50,
+          estimatedReadingMinutes: 2,
+          openingHook: 'مقدمة الفصل',
+          historicalContext: '',
+          scenes: [],
+          closingBridge: '',
+          keyTakeaways: [],
+          characterIds: [],
+          placeIds: [],
+          sourceIds: [],
+          encyclopediaSourceRefs: [],
+          disputeIds: [],
+          previousChapterId: null,
+          nextChapterId: null,
+        }) as unknown as SeerahChapterDocument,
+      loadCharacter: async (id: string) =>
+        ({
+          id,
+          name: 'أبو بكر الصديق',
+          epithet: 'الصديق',
+          category: 'الصحابة',
+          introduction: 'مقدمة الشخصية',
+          backgroundAndContext: 'سياق',
+          relationshipWithProphet: 'صحبة',
+          narrativeStoryParagraphs: ['فقرة قصصية أولى'],
+          documentedVirtues: [],
+          moments: [],
+          linkedChapterIds: [],
+          encyclopediaStats: { pagesCount: 5, volumes: [1] },
+        }) as unknown as SeerahCharacterDocument,
+      downloadSegment: async () => {
+        downloadedSegmentCalls++;
+        return true;
+      },
+      deleteCachedSegments: async () => {
+        deletedSegmentBatches++;
+      },
+    });
+
+    // When autoCacheOnPlay is false, auto_play enqueue must be ignored
+    const skippedAuto = testManager.enqueueDirectItem({
+      kind: 'chapter',
+      targetId: 'ch-1',
+      titleAr: 'الفصل الأول',
+      source: 'auto_play',
+    });
+    assert(skippedAuto === null, 'Auto-play download is skipped when auto-cache toggle is disabled');
+
+    // Re-enable auto-cache and verify auto_play enqueues
+    setSeerahAutoCacheOnPlay(true);
+    const acceptedAuto = testManager.enqueueDirectItem({
+      kind: 'chapter',
+      targetId: 'ch-1',
+      titleAr: 'الفصل الأول',
+      source: 'auto_play',
+    });
+    assert(acceptedAuto !== null, 'Auto-play download enqueues item when auto-cache toggle is enabled');
+
+    // Multi-select batch enqueue for chapters + characters
+    testManager.enqueueChapters(['ch-1', 'ch-2'], mockManifest, 'manual');
+    testManager.enqueueCharacters(['char-1'], mockManifest, 'manual');
+
+    await new Promise((r) => setTimeout(r, 40));
+    const dlSnap = testManager.getSnapshot();
+    assert(
+      dlSnap.completedCount === 3 && downloadedSegmentCalls >= 3,
+      `SeerahDownloadManager completes batch chapters + character downloads (completed=${dlSnap.completedCount})`
+    );
+
+    await testManager.cancelOrRemoveItem('character:char-1');
+    assert(
+      testManager.getSnapshot().completedCount === 2 && deletedSegmentBatches === 1,
+      'cancelOrRemoveItem removes item and cleans up cached segments'
+    );
+
+    // 6. Ruqyah Favorites + Cloud Sync V4 CRDT & HLC Tombstone Anti-Resurrection
+    assert(readRuqyahFavorites().length === 0, 'Ruqyah favorites starts empty');
+    const favAdded = toggleRuqyahFavorite('ruqyah-fatiha');
+    toggleRuqyahFavorite('ruqyah-kursi');
+    assert(
+      favAdded.added === true && readRuqyahFavorites().length === 2,
+      'toggleRuqyahFavorite adds Ruqyah items to favorites'
+    );
+
+    const snapWithRuqyahFavs = captureAuxiliaryDomainSnapshot((k) => StorageService.getRawItem(k));
+    assert(
+      isValidAuxiliaryDomainSnapshot(snapWithRuqyahFavs) &&
+        snapWithRuqyahFavs.ruqyahFavorites?.includes('ruqyah-fatiha') === true,
+      'Auxiliary snapshot captures and validates ruqyahFavorites'
+    );
+
+    // Unfavorite 'ruqyah-fatiha' -> HLC tombstone must block resurrection from stale remote snapshot
+    const favRemoved = toggleRuqyahFavorite('ruqyah-fatiha');
+    assert(
+      favRemoved.added === false && !readRuqyahFavorites().includes('ruqyah-fatiha'),
+      'toggleRuqyahFavorite removes unfavorited item'
+    );
+    const snapAfterUnfav = captureAuxiliaryDomainSnapshot((k) => StorageService.getRawItem(k));
+    const mergedRuqyahFavs = mergeAuxiliaryDomainSnapshots(snapAfterUnfav, snapWithRuqyahFavs);
+    const reverseMergedRuqyahFavs = mergeAuxiliaryDomainSnapshots(snapWithRuqyahFavs, snapAfterUnfav);
+    assert(
+      !mergedRuqyahFavs.ruqyahFavorites?.includes('ruqyah-fatiha') &&
+        mergedRuqyahFavs.ruqyahFavorites?.includes('ruqyah-kursi') === true &&
+        !reverseMergedRuqyahFavs.ruqyahFavorites?.includes('ruqyah-fatiha'),
+      'Commutative Cloud Sync V4 merge honors HLC tombstone for unfavorited Ruqyah item while keeping remaining favorites'
+    );
+    assert(
+      applyMergedAuxiliaryDomainSnapshot(mergedRuqyahFavs, (k, v) => StorageService.setRawItem(k, v)) &&
+        readRuqyahFavorites().length === 1 &&
+        readRuqyahFavorites()[0] === 'ruqyah-kursi',
+      'applyMergedAuxiliaryDomainSnapshot persists merged Ruqyah favorites cleanly'
+    );
   } finally {
     Object.defineProperty(globalThis, 'localStorage', {
       value: originalLocalStorage,

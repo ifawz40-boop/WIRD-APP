@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 
 test('connected reading displays official Tanzil Simple text by coordinate and fits the viewport', async ({ page }) => {
   await page.goto('/');
@@ -313,5 +313,41 @@ test('reading khatma supports a daily plan, actual page progress, pause, resume,
     const active = store?.khatmas?.find((item: any) => item.id === store?.activeKhatmaId) || store?.khatmas?.[0];
     return [active?.plan?.durationDays, active?.plan?.sessionsPerDay];
   })).toEqual([90, 4]);
+});
+
+test('Printed Mushaf keeps vertical level steady across page turns and supports Mushaf-Only mode with custom bookmarks', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'المتابعة كزائر دون تسجيل حساب' }).click();
+  await page.goto('/#/library');
+  await page.getByRole('button', { name: 'فتح المصحف بالصفحات (604)' }).click();
+  const mushaf1 = page.getByRole('main', { name: 'صفحة المصحف 1' });
+  await expect(mushaf1).toBeVisible();
+  await page.waitForTimeout(1500);
+
+  await page.getByRole('button', { name: 'الصفحة التالية' }).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const beforeTop = await mushaf1.evaluate(el => el.getBoundingClientRect().top);
+
+  await page.getByRole('button', { name: 'الصفحة التالية' }).click();
+  const mushaf2 = page.getByRole('main', { name: 'صفحة المصحف 2' });
+  await expect(mushaf2).toBeVisible();
+  await page.waitForTimeout(1500);
+  const afterTop = await mushaf2.evaluate(el => el.getBoundingClientRect().top);
+  expect(Math.abs(afterTop - beforeTop)).toBeLessThanOrEqual(8);
+
+  await page.getByRole('button', { name: 'عرض المصحف فقط' }).first().click();
+  await expect(page.getByTestId('mushaf-only-view')).toBeVisible();
+  await expect(page.getByTestId('mushaf-top-toolbar')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'الفواصل في عرض المصحف فقط' }).click();
+  await page.getByRole('button', { name: /إضافة فاصل جديد/ }).click();
+  await page.getByLabel('اسم الفاصل الجديد').fill('ورد القيام');
+  await page.getByRole('button', { name: 'حفظ الفاصل' }).click();
+  await expect(page.getByText('ورد القيام').first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'إنهاء عرض المصحف فقط' }).click();
+  await expect(page.getByTestId('mushaf-only-view')).toHaveCount(0);
+  await expect(page.getByTestId('mushaf-top-toolbar')).toBeVisible();
 });
 

@@ -46,6 +46,7 @@ interface PrintedMushafSpreadProps {
   sessionAyahKeys?: Set<string>;
   autoOpenTafsirOnSelect?: boolean;
   onSpreadContextChange?: (context: PrintedMushafSpreadContext) => void;
+  distractionFree?: boolean;
 }
 
 export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
@@ -63,7 +64,8 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   maxWidthClass = 'max-w-5xl',
   sessionAyahKeys,
   autoOpenTafsirOnSelect = true,
-  onSpreadContextChange
+  onSpreadContextChange,
+  distractionFree = false,
 }) => {
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
@@ -311,8 +313,9 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   );
 
   return (
-    <div className={`mx-auto w-full ${maxWidthClass} space-y-2.5`}>
-      {/* Ultra-Compact Spread & Opposite-Page Tafsir Bar */}
+    <div className={`mx-auto w-full ${maxWidthClass} space-y-2.5`} style={{ overflowAnchor: 'none' }}>
+      {/* Ultra-Compact Spread & Opposite-Page Tafsir Bar (hidden in Mushaf-Only distraction-free mode) */}
+      {!distractionFree && (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/85 px-3 py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums pe-1">
@@ -421,13 +424,14 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Main Facing Spread inside Planar RTL Physical Paper-Curl Stage + Optional Desktop Side Panel */}
-      <div className="flex flex-col lg:flex-row items-stretch gap-4" dir="rtl">
+      <div className="flex flex-col lg:flex-row items-stretch gap-4" dir="rtl" style={{ overflowAnchor: 'none' }}>
         <div className="flex-1 min-w-0">
           {isOppositeTafsirActive && activeTafsirAyah ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 items-stretch">
-              {spreadSlots.map(pageNum => {
+              {spreadSlots.map((pageNum, slotIdx) => {
                 const shouldReplaceThisSlot =
                   (pageNum === rightPage && replaceRightSlotWithTafsir) ||
                   (pageNum === leftPage && replaceLeftSlotWithTafsir);
@@ -435,7 +439,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                 if (shouldReplaceThisSlot) {
                   return (
                     <section
-                      key={`opposite-tafsir-${pageNum}`}
+                      key={`opposite-tafsir-slot-${slotIdx}`}
                       aria-label="التفسير بدلاً من الصفحة المقابلة"
                       className="flex flex-col min-h-[520px] max-h-[820px] rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
                     >
@@ -459,7 +463,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                 }
 
                 return (
-                  <div key={`opposite-mushaf-slot-${pageNum}`} className="min-w-0">
+                  <div key={`opposite-mushaf-slot-${slotIdx}`} className="min-w-0">
                     <MushafPaperFlipStage
                       anchorPage={readingPage}
                       isTwoPage={false}
@@ -532,8 +536,8 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                   isTwoPage ? 'grid-cols-1 md:grid-cols-2 gap-0' : 'grid-cols-1'
                 }`}
               >
-                {spreadSlots.map(pageNum => (
-                  <div key={`spread-page-${pageNum}`} className="min-w-0 h-full">
+                {spreadSlots.map((pageNum, slotIdx) => (
+                  <div key={`spread-slot-${slotIdx}`} className="min-w-0 h-full">
                     <QuranMushafFacsimilePage
                       page={pageNum}
                       onAyahsResolved={handleAyahsResolved}

@@ -68,6 +68,7 @@ export const AUXILIARY_SCOPED_KEYS = [
   'wird.quran.lastPage.v1',
   'wird.quran.lastReadingPosition.v1',
   'wird.adhkar.progress.v1',
+  'wird.ruqyah.favorites.v1',
   'wird.seerah.progress.v1',
   'wird.seerah.v2',
   'wird.prayer.cache.v1',
@@ -789,6 +790,7 @@ function isValidPlanGenerationInput(value: unknown): boolean {
     validDays(value.activeDays, false) &&
     validDays(value.restDays, true) &&
     (value.schedulePreference == null || typeof value.schedulePreference === 'string') &&
+    (value.consolidationMode == null || ['hierarchical_stop', 'milestone_ladder', 'standard'].includes(value.consolidationMode)) &&
     existingValid;
 }
 

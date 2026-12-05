@@ -231,6 +231,68 @@ export const AppearanceSelectorPanel: React.FC<AppearanceSelectorPanelProps> = (
         </div>
       </div>
 
+      {/* Quick App-Wide Zoom Control at Top (Works on Phone, Tablet, and Desktop across all screens) */}
+      <section
+        aria-label="حجم صفحة التطبيق الشامل"
+        className="p-3.5 rounded-[var(--wird-radius-card)] bg-[var(--wird-surface)] border border-[var(--wird-border-gold)] space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold text-[var(--wird-text)]">
+              حجم صفحة الويب في كل الواجهات
+            </h3>
+            <p className="text-[11px] text-[var(--wird-muted)]">
+              يدعم التكبير والتصغير بإصبعين أو بـ Ctrl + عجلة الفأرة
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSetAppZoom(appZoomPercent - 10)}
+              disabled={appZoomPercent <= APP_ZOOM_MIN_PERCENT}
+              aria-label="تصغير حجم التطبيق"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-lg text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-40"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppZoomPercent(resetAppZoomPercent())}
+              className="min-h-9 px-2 font-mono tabular-nums text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
+              title="إعادة الحجم إلى 100%"
+            >
+              {appZoomPercent}%
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetAppZoom(appZoomPercent + 10)}
+              disabled={appZoomPercent >= APP_ZOOM_MAX_PERCENT}
+              aria-label="تكبير حجم التطبيق"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-lg text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-40"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {APP_ZOOM_PRESETS.map((preset) => (
+            <button
+              key={`top-zoom-preset-${preset}`}
+              type="button"
+              aria-pressed={appZoomPercent === preset}
+              onClick={() => handleSetAppZoom(preset)}
+              className={`min-h-9 px-2.5 rounded-lg border text-[11px] font-mono tabular-nums font-bold transition-colors ${
+                appZoomPercent === preset
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              {preset}%
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Axis 1: Independent Appearance Mode (Light vs Dark) */}
       <section className="space-y-2.5" aria-label="وضع الإضاءة">
         <div className="flex items-center justify-between gap-2">

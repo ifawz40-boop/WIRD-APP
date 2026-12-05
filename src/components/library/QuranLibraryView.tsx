@@ -1373,6 +1373,17 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
 
                       <button
                         type="button"
+                        onClick={handleToggleStudySegmentAudio}
+                        className={`min-h-9 px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                          isSegmentPlaying ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]' : 'bg-[var(--wird-primary)] text-white hover:bg-[var(--wird-primary-hover)]'
+                        }`}
+                      >
+                        {isSegmentPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        <span>{isSegmentPlaying ? 'إيقاف المقطع' : isSegmentPaused ? 'استئناف المقطع' : 'تشغيل الآن'}</span>
+                      </button>
+
+                      <button
+                        type="button"
                         aria-expanded={showTypographyLab}
                         onClick={() => setShowTypographyLab(value => !value)}
                         className="min-h-9 rounded-lg border border-[var(--wird-border)] px-2.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-surface-muted)] transition-colors whitespace-nowrap"

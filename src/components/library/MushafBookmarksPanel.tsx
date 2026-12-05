@@ -53,9 +53,18 @@ const PAGE_INDEX_MAP = QURAN_PAGE_INDEX as unknown as Record<
   Array<{ surahNumber: number; startAyah: number; endAyah: number }>
 >;
 
+const QUICK_RIBBON_SUGGESTIONS: ReadonlyArray<{ labelAr: string; colorHex: string }> = [
+  { labelAr: 'ورد التراويح', colorHex: '#6B3FA0' },
+  { labelAr: 'ختمة رمضان', colorHex: '#0F6A4B' },
+  { labelAr: 'مراجعة المتشابهات', colorHex: '#9E2A3B' },
+  { labelAr: 'ورد الفجر', colorHex: '#0E7490' },
+  { labelAr: 'وقفة تدبر', colorHex: '#B8862D' },
+] as const;
+
 function getPageSurahLabel(pageNumber: number): string {
   const segs = PAGE_INDEX_MAP[String(pageNumber)];
-  if (!segs || !segs.length) return `ص ${pageNumber}`;
+  const approxJuz = Math.min(30, Math.max(1, Math.ceil((pageNumber - 1) / 20) || 1));
+  if (!segs || !segs.length) return `ص ${pageNumber} · ج ${approxJuz}`;
   const surah = ALL_SURAHS.find(s => s.number === segs[0].surahNumber);
   return surah ? `سورة ${surah.name} · ص ${pageNumber}` : `ص ${pageNumber}`;
 }
@@ -230,6 +239,25 @@ export const MushafBookmarksPanel: React.FC<MushafBookmarksPanelProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-[10px] font-bold text-[var(--wird-muted)] me-1">اقتراحات سريعة:</span>
+            {QUICK_RIBBON_SUGGESTIONS.map(preset => (
+              <button
+                key={preset.labelAr}
+                type="button"
+                onClick={() => {
+                  setNewLabel(preset.labelAr);
+                  setNewColor(preset.colorHex);
+                  if (formError) setFormError('');
+                }}
+                className="px-2 py-0.5 rounded-full border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-[10px] font-semibold text-[var(--wird-text)] inline-flex items-center gap-1"
+              >
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: preset.colorHex }} />
+                <span>{preset.labelAr}</span>
+              </button>
+            ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

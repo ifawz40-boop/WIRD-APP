@@ -62,6 +62,7 @@ interface SeerahChapterReaderProps {
   onOpenCharacter: (characterId: string) => void;
   onBackToIndex: () => void;
   onSceneFocus?: (sceneId: string) => void;
+  onOpenDownloadsModal?: () => void;
 }
 
 export const SeerahChapterReader: React.FC<SeerahChapterReaderProps> = ({
@@ -78,6 +79,7 @@ export const SeerahChapterReader: React.FC<SeerahChapterReaderProps> = ({
   onOpenCharacter,
   onBackToIndex,
   onSceneFocus,
+  onOpenDownloadsModal,
 }) => {
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
   const [showDisplaySettings, setShowDisplaySettings] = useState(false);
@@ -285,9 +287,12 @@ export const SeerahChapterReader: React.FC<SeerahChapterReaderProps> = ({
       {/* Realistic Classical Arabic Audio Narrator + Qari Interleaving */}
       <SeerahAudioPlayerBar
         docKey={chapter.id}
-        titleAr={chapter.title}
+        itemKind="chapter"
+        titleAr={`الفصل ${chapter.order}: ${chapter.title}`}
+        subtitleAr={chapter.periodLabel}
         segments={audioSegments}
         onActiveSegmentChange={handleActiveAudioSegment}
+        onOpenDownloadsModal={onOpenDownloadsModal}
         exposeJumpToSceneRef={jumpToSceneAudioRef}
       />
 

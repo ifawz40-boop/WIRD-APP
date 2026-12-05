@@ -26,6 +26,7 @@ import {
   subscribeAudioPreferences
 } from '../../services/audioPreferences';
 import { globalAudioCoordinator } from '../../services/globalAudioCoordinator';
+import { readRuqyahFavorites, toggleRuqyahFavorite } from '../../services/ruqyahFavoritesService';
 import { RuqyahApiLibrary } from './RuqyahApiLibrary';
 import { RuqyahCountdownRing } from './RuqyahCountdownRing';
 import { AudioRuqyahStudio } from './AudioRuqyahStudio';
@@ -143,6 +144,8 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
     resetPreferences: resetDisplayPreferences,
   } = useReadingDisplayPreferences('ruqyah');
   const [activeCategory, setActiveCategory] = useState<RuqyahCategory>('brief');
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState<boolean>(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => readRuqyahFavorites());
   const [viewMode, setViewMode] = useState<RuqyahWorkspaceMode>('interactive');
   const [sourceFilter, setSourceFilter] = useState<RuqyahSourceFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -222,8 +225,58 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   const audioBuildRequestIdRef = useRef(0);
   const autoAdvanceTimerRef = useRef<number | null>(null);
 
-  const currentItems = useMemo(() => getRuqyahItemsByCategory(activeCategory), [activeCategory]);
-  const activeCategoryMeta = useMemo(() => getRuqyahCategoryMeta(activeCategory), [activeCategory]);
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  useEffect(() => {
+    const refreshFavorites = () => setFavoriteIds(readRuqyahFavorites());
+    window.addEventListener('wird:cloud-sync-applied', refreshFavorites);
+    window.addEventListener('wird:auxiliary-sync-applied', refreshFavorites);
+    window.addEventListener('wird:ruqyah-favorites-changed', refreshFavorites);
+    return () => {
+      window.removeEventListener('wird:cloud-sync-applied', refreshFavorites);
+      window.removeEventListener('wird:auxiliary-sync-applied', refreshFavorites);
+      window.removeEventListener('wird:ruqyah-favorites-changed', refreshFavorites);
+    };
+  }, [currentStorageScope]);
+
+  const handleToggleFavoriteItem = (item: RuqyahItem) => {
+    const res = toggleRuqyahFavorite(item.id);
+    setFavoriteIds(res.favorites);
+    onToast?.(
+      res.added
+        ? `تمت إضافة «${item.title}» إلى مفضلة الرقية.`
+        : `تمت إزالة «${item.title}» من مفضلة الرقية.`,
+      res.added ? 'success' : 'info'
+    );
+  };
+
+  const favoriteItems = useMemo(() => {
+    const uniqueById = new Map<string, RuqyahItem>();
+    for (const item of RUQYAH_ITEMS) {
+      if (item.type !== 'guideline' && favoriteIdSet.has(item.id) && !uniqueById.has(item.id)) {
+        uniqueById.set(item.id, item);
+      }
+    }
+    const quranList = Array.from(uniqueById.values()).filter((i) => i.type === 'quran');
+    const duaList = Array.from(uniqueById.values()).filter((i) => i.type !== 'quran');
+    return [...quranList, ...duaList];
+  }, [favoriteIdSet]);
+
+  const currentItems = useMemo(
+    () => (showFavoritesOnly ? favoriteItems : getRuqyahItemsByCategory(activeCategory)),
+    [showFavoritesOnly, favoriteItems, activeCategory]
+  );
+  const activeCategoryMeta = useMemo(
+    () =>
+      showFavoritesOnly
+        ? {
+            id: 'brief' as RuqyahCategory,
+            label: 'مفضلة الرقية الشرعية',
+            description: 'آياتك وأدعيتك المحفوظة للوصول السريع والمزامنة عبر حسابك',
+          }
+        : getRuqyahCategoryMeta(activeCategory),
+    [showFavoritesOnly, activeCategory]
+  );
 
   const categoryQuranCount = useMemo(() => currentItems.filter(i => i.type === 'quran').length, [currentItems]);
   const categoryDuaCount = useMemo(() => currentItems.filter(i => i.type === 'dua').length, [currentItems]);
@@ -1384,11 +1437,11 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
           <section aria-label="تصنيفات الرقية">
             <HorizontalScrollRail
               ariaLabel="أقسام الرقية المقروءة"
-              activeKey={activeCategory}
+              activeKey={showFavoritesOnly ? 'favorites' : activeCategory}
               contentClassName="gap-2"
             >
               {RECITATION_CATEGORIES.map(cat => {
-                const isActive = activeCategory === cat.id;
+                const isActive = !showFavoritesOnly && activeCategory === cat.id;
                 const catItems = getRuqyahItemsByCategory(cat.id);
                 const catCompleted = catItems.filter(i =>
                   i.repeatTarget === null ? (counts[i.id] || 0) > 0 : (counts[i.id] || 0) >= i.repeatTarget
@@ -1405,6 +1458,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                       setShowResetConfirmation(false);
                       setSearchQuery('');
                       setSourceFilter('all');
+                      setShowFavoritesOnly(false);
                       setActiveCategory(cat.id);
                     }}
                     className={`min-h-12 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
@@ -1423,6 +1477,38 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                aria-pressed={showFavoritesOnly}
+                aria-label="الرقية المفضلة"
+                onClick={() => {
+                  stopRuqyahAudio();
+                  setShowResetConfirmation(false);
+                  setSearchQuery('');
+                  setSourceFilter('all');
+                  setShowFavoritesOnly(true);
+                }}
+                className={`min-h-12 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                  showFavoritesOnly
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-xs'
+                    : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border-gold)] hover:border-[var(--wird-accent)]'
+                }`}
+              >
+                <Heart
+                  className={`w-4 h-4 ${
+                    showFavoritesOnly
+                      ? 'text-[#E9C176] fill-[#E9C176]'
+                      : favoriteItems.length > 0
+                        ? 'text-rose-600 dark:text-rose-400 fill-current'
+                        : 'text-[var(--wird-accent)]'
+                  }`}
+                />
+                <span>المفضلة</span>
+                <span className={`text-[11px] font-mono tabular-nums ${showFavoritesOnly ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
+                  ({favoriteItems.length})
+                </span>
+              </button>
             </HorizontalScrollRail>
           </section>
 
@@ -1776,6 +1862,25 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
               </div>
             )}
 
+            {showFavoritesOnly && favoriteItems.length === 0 && (
+              <div className="wird-card rounded-3xl p-8 text-center space-y-3 border-dashed border-[var(--wird-border-gold)]">
+                <Heart className="w-9 h-9 mx-auto text-[var(--wird-accent)]" />
+                <h3 className="text-base font-bold text-[var(--wird-text)]">
+                  قائمة مفضلة الرقية الشرعية فارغة حالياً
+                </h3>
+                <p className="text-xs text-[var(--wird-muted)] max-w-md mx-auto leading-relaxed">
+                  اضغط على زر القلب بجانب أي آية أو دعاء نبوي لإضافته إلى مفضلتك الخاصة والوصول إليه فوراً، مع مزامنته تلقائياً عبر أجهزتك.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowFavoritesOnly(false)}
+                  className="wird-btn-primary min-h-11 px-5 py-2.5 text-xs font-bold"
+                >
+                  استعراض أقسام الرقية الشرعية
+                </button>
+              </div>
+            )}
+
             {/* Redesigned Interactive Ruqyah Cards with Clear Quran vs Prophetic Sunnah Division */}
             <div className={ruqyahListSpacing}>
               {filteredItems.map((item, idx) => {
@@ -1867,7 +1972,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                         </div>
                       </div>
 
-                      {/* Utility Actions (Audio, Copy, Single-Item Reset) */}
+                      {/* Utility Actions (Audio, Favorite, Copy, Single-Item Reset) */}
                       <div className="flex items-center gap-1.5 shrink-0">
                         {item.type === 'quran' && (
                           <button
@@ -1885,6 +1990,25 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                             <span>{isPlayingThis ? 'إيقاف مؤقت' : 'استمع للآيات'}</span>
                           </button>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFavoriteItem(item)}
+                          aria-pressed={favoriteIdSet.has(item.id)}
+                          aria-label={
+                            favoriteIdSet.has(item.id)
+                              ? `إزالة ${item.title} من المفضلة`
+                              : `إضافة ${item.title} إلى المفضلة`
+                          }
+                          title={favoriteIdSet.has(item.id) ? 'إزالة من مفضلة الرقية' : 'إضافة إلى مفضلة الرقية'}
+                          className={`min-h-11 min-w-11 rounded-xl border flex items-center justify-center transition-colors ${
+                            favoriteIdSet.has(item.id)
+                              ? 'border-rose-500/45 bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                              : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] hover:text-rose-600 dark:hover:text-rose-400'
+                          }`}
+                        >
+                          <Heart className={`w-4 h-4 ${favoriteIdSet.has(item.id) ? 'fill-current' : ''}`} />
+                        </button>
 
                         <button
                           type="button"

@@ -11,6 +11,7 @@ export type SyncTombstoneDomain =
   | 'pageBookmarks'
   | 'ribbons'
   | 'adhkarFavorites'
+  | 'ruqyahFavorites'
   | 'adhkarCounts'
   | 'customTasbih'
   | 'seerahChapters'
@@ -29,6 +30,7 @@ export const ALL_SYNC_TOMBSTONE_DOMAINS: readonly SyncTombstoneDomain[] = [
   'pageBookmarks',
   'ribbons',
   'adhkarFavorites',
+  'ruqyahFavorites',
   'adhkarCounts',
   'customTasbih',
   'seerahChapters',

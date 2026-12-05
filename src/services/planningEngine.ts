@@ -5,6 +5,7 @@ import {
   createPlanConsolidationTracker,
   PlanConsolidationMode,
   PlanMilestoneKind,
+  sliceRangeAtConsolidationBoundaries,
 } from './planConsolidationEngine';
 
 export interface PlanGenerationInput {
@@ -61,6 +62,7 @@ export interface ScheduledDayPlan {
   dayOfWeek: number; // 0-6
   dayNameAr: string;
   isRestDay: boolean;
+  isConsolidationDay?: boolean;
   memorizationTask?: ScheduledTaskUnit;
   minorRevisionTask?: ScheduledRevisionUnit;
   majorRevisionTask?: ScheduledRevisionUnit;
@@ -301,8 +303,13 @@ export const PlanningEngine = {
       input.dailyRevisionMinutes
     );
 
-    // Slicing into verse ranges
-    const chunks = QuranMath.sliceRangeIntoChunks(startCoord, endCoord, dailyPaceVerses);
+    const consolidationMode: PlanConsolidationMode = input.consolidationMode || 'milestone_ladder';
+    const isHierarchicalStop = consolidationMode === 'hierarchical_stop';
+
+    // Slicing into verse ranges (cleanly stopping at Rub' & Surah boundaries in hierarchical_stop mode)
+    const chunks = isHierarchicalStop
+      ? sliceRangeAtConsolidationBoundaries(startCoord, endCoord, dailyPaceVerses)
+      : QuranMath.sliceRangeIntoChunks(startCoord, endCoord, dailyPaceVerses);
 
     // Generate Scheduled Day-by-Day Calendar
     const schedule: ScheduledDayPlan[] = [];
@@ -313,14 +320,14 @@ export const PlanningEngine = {
 
     // Rolling window of recent memorized passages for Minor Revision (المراجعة الصغرى)
     const recentMemorizedPool: ScheduledTaskUnit[] = [];
-    const consolidationMode: PlanConsolidationMode = input.consolidationMode || 'milestone_ladder';
     const milestoneTracker =
-      consolidationMode === 'milestone_ladder'
-        ? createPlanConsolidationTracker(startCoord, endCoord)
+      consolidationMode !== 'standard'
+        ? createPlanConsolidationTracker(startCoord, endCoord, { dailyPaceVerses })
         : null;
     let totalMilestonesCount = 0;
+    let pendingDedicatedMilestone: ScheduledRevisionUnit | null = null;
 
-    while (chunkIndex < chunks.length) {
+    while (chunkIndex < chunks.length || pendingDedicatedMilestone !== null) {
       const dateStr = this.formatDate(curDate);
       const dayOfWeek = curDate.getDay();
       const isRest = restDays.includes(dayOfWeek) || !activeDays.includes(dayOfWeek);
@@ -337,6 +344,21 @@ export const PlanningEngine = {
           status: 'pending',
           notes: 'يوم استراحة أسبوعي لراحة الذاكرة أو مراجعة خفيفة حرة'
         });
+      } else if (pendingDedicatedMilestone) {
+        // Dedicated Consolidation Day before opening the next Rub' / Hizb / Surah
+        activeDaysCount++;
+        schedule.push({
+          id: `task-${dateStr}`,
+          date: dateStr,
+          dayOfWeek,
+          dayNameAr: ARABIC_DAY_NAMES[dayOfWeek],
+          isRestDay: false,
+          isConsolidationDay: true,
+          majorRevisionTask: pendingDedicatedMilestone,
+          status: 'pending',
+          notes: 'يوم جمع وتثبيت مرحلي مستقل دون حفظ جديد لإحكام المحطة قبل الانتقال لما بعدها'
+        });
+        pendingDedicatedMilestone = null;
       } else {
         activeDaysCount++;
         const chunk = chunks[chunkIndex];
@@ -406,7 +428,7 @@ export const PlanningEngine = {
         let majorRevTask: ScheduledRevisionUnit | undefined;
         if (dayMilestones.majorMilestone) {
           const m = dayMilestones.majorMilestone;
-          majorRevTask = {
+          const builtMajorTask: ScheduledRevisionUnit = {
             description: m.description,
             ...(m.surahNumber != null && m.startAyah != null && m.endAyah != null
               ? {
@@ -423,7 +445,14 @@ export const PlanningEngine = {
             milestoneKind: m.kind,
             milestoneLabelAr: m.labelAr,
           };
-        } else if (input.existingMemorized && input.existingMemorized.length > 0 && activeDaysCount % 2 === 0) {
+          if (isHierarchicalStop) {
+            // Schedule a dedicated consolidation day right after finishing this Rub'/Half-Hizb/Hizb/Juz/Surah!
+            pendingDedicatedMilestone = builtMajorTask;
+          } else {
+            majorRevTask = builtMajorTask;
+          }
+        }
+        if (!majorRevTask && input.existingMemorized && input.existingMemorized.length > 0 && activeDaysCount % 2 === 0) {
           const portion = input.existingMemorized[(activeDaysCount / 2) % input.existingMemorized.length];
           const portionSurah = QuranMath.getSurah(portion.surahNumber);
           const portionVerses = portion.endAyah - portion.startAyah + 1;
@@ -469,9 +498,12 @@ export const PlanningEngine = {
     // Generate Pedagogical Explanation in Arabic
     const startSurahName = QuranMath.getSurah(input.startSurah)?.name;
     const endSurahName = QuranMath.getSurah(input.endSurah)?.name;
+    const consolidationDaysCount = schedule.filter(d => d.isConsolidationDay).length;
     const milestoneRationale =
-      consolidationMode === 'milestone_ladder' && totalMilestonesCount > 0
-        ? `\nوتطبّق الخطة منهجية «التثبيت بالمحطات المتدرجة» (${totalMilestonesCount} محطة تثبيت): عند إتمام كل صفحة تُسمَّع كاملة، وعند إتمام صفحتين تُسمَّعان معاً، ثم يُسمَّع الربع كاملاً قبل الانتقال للربع التالي، ثم الربعان معاً حتى إتقان السورة كاملة.`
+      consolidationMode !== 'standard' && totalMilestonesCount > 0
+        ? consolidationMode === 'hierarchical_stop'
+          ? `\nوتطبّق الخطة منهجية «الجمع المرحلي المتقن» (${totalMilestonesCount} محطة تثبيت، منها ${consolidationDaysCount} أيام جمع مستقلة): عند إتمام كل صفحة تُسمَّع كاملة في الماضي القريب، وعند إتمام صفحتين تُسمَّعان معاً، وعند إتمام الربع يُخصَّص يوم جمع لتسميعه كاملاً قبل بدء الربع الجديد، ثم يُسمَّع الربعان معاً حتى إتقان السورة كاملة.`
+          : `\nوتطبّق الخطة منهجية «التثبيت بالمحطات المتدرجة» (${totalMilestonesCount} محطة تثبيت): عند إتمام كل صفحة تُسمَّع كاملة، وعند إتمام صفحتين تُسمَّعان معاً، ثم يُسمَّع الربع كاملاً قبل الانتقال للربع التالي، ثم الربعان معاً حتى إتقان السورة كاملة.`
         : '';
     const rationale = `صُممت هذه الخطة لحفظ ${totalVerses} آية كريمة (من ${startSurahName} ${input.startAyah} إلى ${endSurahName} ${input.endAyah}) بمعدل علمي مدروس قدره ${dailyPaceVerses} آيات في كل يوم دراسة. 
 اعتمد المحرك توزيع الورد على ${activeDaysCount} يوماً نشطاً مع تخصيص ${restDaysCount} يوماً للاستراحة وتفريغ الذاكرة، مما يمنع التشتت والنسيان.

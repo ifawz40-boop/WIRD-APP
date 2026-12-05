@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import type { Ayah } from '../../types/quran';
 import { loadAyahByCoordinate } from '../../data/quranDataLoader';
@@ -43,12 +43,23 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
   isActiveReadingPage = false,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const figureRef = useRef<HTMLElement | null>(null);
+  const lastMeasuredHeightRef = useRef<number>(0);
   const [pageData, setPageData] = useState<MushafFacsimilePageData | null>(() =>
     getCachedMushafFacsimilePageSync(page)
   );
   const [matchedAreas, setMatchedAreas] = useState<MatchedAyahArea[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = figureRef.current;
+    if (!el || !pageData || matchedAreas.length === 0) return;
+    const h = el.getBoundingClientRect().height;
+    if (h > 240) {
+      lastMeasuredHeightRef.current = Math.round(h);
+    }
+  }, [pageData, matchedAreas]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,7 +97,7 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
     return () => controller.abort();
   }, [page, retry, onAyahsResolved]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host || !pageData || matchedAreas.length === 0) return;
     const root = host.querySelector('svg');
@@ -180,9 +191,8 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
     host.addEventListener('click', handleClick);
     host.addEventListener('keydown', handleKeyDown);
 
-    // Only the opening spread (pages 1–2) has a deliberately oversized viewBox.
-    // Preserve the publisher's exact page bounds for all ordinary pages.
-    const frame = page <= 2 ? requestAnimationFrame(() => {
+    // Synchronously normalize opening spread (pages 1–2) viewBox before paint so height never shifts.
+    if (page <= 2) {
       try {
         const bounds = root.getBBox();
         if (bounds.width > 0 && bounds.height > 0) {
@@ -190,12 +200,11 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
           root.setAttribute('viewBox', `${bounds.x - padding} ${bounds.y - padding} ${bounds.width + padding * 2} ${bounds.height + padding * 2}`);
         }
       } catch {
-        // Keep the publisher's original viewBox if the browser cannot measure SVG ink.
+        // Keep publisher's original viewBox if SVG ink cannot be measured.
       }
-    }) : 0;
+    }
 
     return () => {
-      cancelAnimationFrame(frame);
       host.removeEventListener('click', handleClick);
       host.removeEventListener('keydown', handleKeyDown);
     };
@@ -220,15 +229,6 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
     );
   }
 
-  if (!pageData || matchedAreas.length === 0) {
-    return (
-      <div role="status" className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-2xl border border-[#C59B27]/30 bg-[#F9F6EE]/90 px-4 py-12 text-center text-sm text-[#5B6F6B] dark:border-[#E0A96D]/25 dark:bg-[#0E1A2F] dark:text-[#F5F1E8]">
-        <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#1C4E46] dark:border-[#E0A96D] border-t-transparent" aria-hidden="true" />
-        جارٍ تحميل رسم الصفحة والتحقق من تطابق جميع الآيات...
-      </div>
-    );
-  }
-
   const bookHalfClass =
     bookHalf === 'right'
       ? 'md:rounded-r-2xl md:rounded-l-none md:border-l-0 rounded-2xl'
@@ -236,8 +236,28 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
         ? 'md:rounded-l-2xl md:rounded-r-none md:border-r-0 rounded-2xl'
         : 'rounded-2xl';
 
+  if (!pageData || matchedAreas.length === 0) {
+    return (
+      <div
+        role="status"
+        style={{
+          minHeight: lastMeasuredHeightRef.current > 240 ? `${lastMeasuredHeightRef.current}px` : undefined,
+          overflowAnchor: 'none',
+        }}
+        className={`flex aspect-[345/550] w-full flex-col items-center justify-center gap-3 ${maxWidthClass} mx-auto ${bookHalfClass} border border-[#C59B27]/35 bg-[var(--wird-mushaf-paper)] px-4 py-12 text-center text-sm text-[#5B6F6B] shadow-xl dark:border-[#E0A96D]/25 dark:bg-[#0E1A2F] dark:text-[#F5F1E8]`}
+      >
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#1C4E46] dark:border-[#E0A96D] border-t-transparent" aria-hidden="true" />
+        <span>جارٍ تحميل رسم الصفحة {page} والتحقق من تطابق الآيات...</span>
+      </div>
+    );
+  }
+
   return (
-    <figure className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-4 transition-colors`}>
+    <figure
+      ref={figureRef}
+      style={{ overflowAnchor: 'none' }}
+      className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-4 transition-colors`}
+    >
       {showPageHeader && (
         <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
           <span>صفحة {page}</span>

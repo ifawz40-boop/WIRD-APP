@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  Check,
   CheckCircle2,
   Circle,
   Clock,
+  Download,
   Layers,
+  Loader2,
   Search,
   Users,
   X
@@ -16,31 +19,77 @@ import {
   type SeerahProgressState,
   type SeerahSearchItem
 } from '../../services/seerahBookService';
+import {
+  seerahAudioDownloadManager,
+  type SeerahAudioDownloadsSnapshot,
+} from '../../services/seerahAudioDownloadManager';
 import { WirdIslamicPattern } from '../brand/WirdPattern';
 
 interface SeerahBookLandingProps {
   manifest: SeerahBookManifest;
   progressState: SeerahProgressState;
   searchIndex: SeerahSearchItem[] | null;
+  downloadsSnapshot: SeerahAudioDownloadsSnapshot;
   onEnsureSearchIndex: () => void;
   onOpenChapter: (chapterId: string, sceneId?: string) => void;
   onToggleChapterRead: (chapterId: string) => void;
   onOpenCharacterDirectory: () => void;
   onOpenCharacter: (characterId: string) => void;
+  onOpenDownloadsModal: () => void;
+  onToast?: (message: string, type?: 'success' | 'info' | 'warn' | 'error') => void;
 }
 
 export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
   manifest,
   progressState,
   searchIndex,
+  downloadsSnapshot,
   onEnsureSearchIndex,
   onOpenChapter,
   onToggleChapterRead,
   onOpenCharacterDirectory,
   onOpenCharacter,
+  onOpenDownloadsModal,
+  onToast,
 }) => {
   const [selectedEraId, setSelectedEraId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [batchSelectMode, setBatchSelectMode] = useState(false);
+  const [selectedChapterIds, setSelectedChapterIds] = useState<string[]>([]);
+
+  const downloadStatusByKey = useMemo(
+    () => new Map(downloadsSnapshot.items.map((item) => [item.itemKey, item])),
+    [downloadsSnapshot.items]
+  );
+
+  const toggleSelectChapterForAudio = (chapterId: string) => {
+    setSelectedChapterIds((prev) =>
+      prev.includes(chapterId) ? prev.filter((id) => id !== chapterId) : [...prev, chapterId]
+    );
+  };
+
+  const visibleChapterIds = useMemo(() => {
+    const visibleSecIds = new Set(
+      manifest.sections
+        .filter((s) => selectedEraId === 'all' || s.eraId === selectedEraId)
+        .map((s) => s.id)
+    );
+    return manifest.chapters.filter((c) => visibleSecIds.has(c.sectionId)).map((c) => c.id);
+  }, [manifest.chapters, manifest.sections, selectedEraId]);
+
+  const handleBatchDownloadSelected = () => {
+    if (selectedChapterIds.length === 0) return;
+    const count = seerahAudioDownloadManager.enqueueChapters(selectedChapterIds, manifest, 'manual');
+    setSelectedChapterIds([]);
+    setBatchSelectMode(false);
+    onToast?.(
+      count > 0
+        ? `تمت إضافة ${count} فصل إلى قائمة التنزيلات الصوتية.`
+        : 'الفصول المحددة مضافة بالفعل إلى قائمة التنزيلات.',
+      'success'
+    );
+    onOpenDownloadsModal();
+  };
 
   const summary = useMemo(
     () => computeSeerahBookProgress(progressState, manifest),
@@ -208,7 +257,84 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
           <Users className="w-4 h-4 shrink-0" />
           <span>دليل الشخصيات ({manifest.totalCharacters})</span>
         </button>
+
+        <button
+          type="button"
+          aria-pressed={batchSelectMode}
+          onClick={() => {
+            setBatchSelectMode((v) => !v);
+            if (batchSelectMode) setSelectedChapterIds([]);
+          }}
+          className={`min-h-11 px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            batchSelectMode
+              ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+              : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-[var(--wird-text)]'
+          }`}
+        >
+          <Download className="w-4 h-4 shrink-0 text-[var(--wird-accent)]" />
+          <span>{batchSelectMode ? 'إنهاء تحديد الفصول' : 'تحميل عدة فصول'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenDownloadsModal}
+          className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+        >
+          <Download className="w-4 h-4 shrink-0 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+          <span>قائمة التنزيلات</span>
+          {(downloadsSnapshot.activeCount > 0 || downloadsSnapshot.completedCount > 0) && (
+            <span className="px-1.5 py-0.5 rounded-full bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-mono text-[10px]">
+              {downloadsSnapshot.activeCount > 0
+                ? `جارٍ ${downloadsSnapshot.activeCount}`
+                : downloadsSnapshot.completedCount}
+            </span>
+          )}
+        </button>
       </div>
+
+      {/* Multi-Chapter Audio Batch Selection Bar */}
+      {batchSelectMode && (
+        <section
+          aria-label="شريط التحميل الصوتي الجماعي للفصول"
+          className="wird-card p-4 border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)]/35 dark:bg-[var(--wird-surface)] flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="space-y-0.5">
+            <div className="font-bold text-[var(--wird-text)]">
+              تم تحديد {selectedChapterIds.length} فصل للتحميل الصوتي بدون إنترنت
+            </div>
+            <p className="text-[11px] text-[var(--wird-muted)]">
+              اختر الفصول التي ترغب بسماعها لاحقاً دون الحاجة للدخول إلى كل فصل على حدة.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedChapterIds(visibleChapterIds)}
+              className="min-h-11 px-3 py-2 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] font-bold whitespace-nowrap"
+            >
+              تحديد الفصول المعروضة ({visibleChapterIds.length})
+            </button>
+            {selectedChapterIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedChapterIds([])}
+                className="min-h-11 px-3 py-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-muted)] font-bold whitespace-nowrap"
+              >
+                مسح التحديد
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={selectedChapterIds.length === 0}
+              onClick={handleBatchDownloadSelected}
+              className="wird-btn-primary min-h-11 px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              <span>تحميل الفصول المحددة ({selectedChapterIds.length})</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Instant Search Results Panel */}
       {searchResults !== null && (
@@ -311,48 +437,124 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                           const isDone = completedSet.has(ch.id);
                           const isLastRead =
                             progressState.lastPosition?.chapterId === ch.id;
+                          const dlItem = downloadStatusByKey.get(`chapter:${ch.id}`);
+                          const isAudioSelected = selectedChapterIds.includes(ch.id);
 
                           return (
                             <div
                               key={ch.id}
                               className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                             >
-                              <div className="space-y-1 min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                  <span className="font-mono font-bold text-[var(--wird-accent)]">
-                                    الفصل {ch.order}
-                                  </span>
-                                  <span className="text-[var(--wird-muted)]">·</span>
-                                  <span className="text-[var(--wird-muted)]">
-                                    {ch.periodLabel}
-                                  </span>
-                                  <span className="text-[var(--wird-muted)]">·</span>
-                                  <span className="inline-flex items-center gap-1 text-[var(--wird-muted)]">
-                                    <Clock className="w-3 h-3" />
-                                    <span>{ch.estimatedReadingMinutes} د</span>
-                                  </span>
-                                  {isLastRead && (
-                                    <span className="px-2 py-0.5 rounded-full bg-[var(--wird-primary)]/15 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold">
-                                      آخر موضع قراءة
-                                    </span>
-                                  )}
-                                </div>
+                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                {batchSelectMode && (
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={isAudioSelected}
+                                    aria-label={`تحديد الفصل ${ch.order}: ${ch.title} للتحميل الصوتي`}
+                                    onClick={() => toggleSelectChapterForAudio(ch.id)}
+                                    className={`mt-1 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                      isAudioSelected
+                                        ? 'bg-[var(--wird-primary)] border-[var(--wird-primary)] text-white'
+                                        : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border-strong)]'
+                                    }`}
+                                  >
+                                    {isAudioSelected && <Check className="w-3.5 h-3.5" />}
+                                  </button>
+                                )}
 
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenChapter(ch.id)}
-                                  className="text-right group block w-full"
-                                >
-                                  <h4 className="text-sm sm:text-base font-bold font-quran text-[var(--wird-text)] group-hover:text-[var(--wird-primary)] dark:group-hover:text-[var(--wird-accent)] transition-colors">
-                                    {ch.title}
-                                  </h4>
-                                  <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
-                                    {ch.subtitle}
-                                  </p>
-                                </button>
+                                <div className="space-y-1 min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                    <span className="font-mono font-bold text-[var(--wird-accent)]">
+                                      الفصل {ch.order}
+                                    </span>
+                                    <span className="text-[var(--wird-muted)]">·</span>
+                                    <span className="text-[var(--wird-muted)]">
+                                      {ch.periodLabel}
+                                    </span>
+                                    <span className="text-[var(--wird-muted)]">·</span>
+                                    <span className="inline-flex items-center gap-1 text-[var(--wird-muted)]">
+                                      <Clock className="w-3 h-3" />
+                                      <span>{ch.estimatedReadingMinutes} د</span>
+                                    </span>
+                                    {isLastRead && (
+                                      <span className="px-2 py-0.5 rounded-full bg-[var(--wird-primary)]/15 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold">
+                                        آخر موضع قراءة
+                                      </span>
+                                    )}
+                                    {dlItem?.status === 'completed' && (
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 font-bold">
+                                        محمّل صوتياً
+                                      </span>
+                                    )}
+                                    {dlItem && (dlItem.status === 'downloading' || dlItem.status === 'queued') && (
+                                      <span className="px-2 py-0.5 rounded-full bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold inline-flex items-center gap-1">
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                        <span>
+                                          {dlItem.status === 'downloading' && dlItem.totalSegments > 0
+                                            ? `جارٍ التحميل ${Math.round((dlItem.completedSegments / dlItem.totalSegments) * 100)}%`
+                                            : 'في قائمة التنزيل'}
+                                        </span>
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      batchSelectMode
+                                        ? toggleSelectChapterForAudio(ch.id)
+                                        : onOpenChapter(ch.id)
+                                    }
+                                    className="text-right group block w-full"
+                                  >
+                                    <h4 className="text-sm sm:text-base font-bold font-quran text-[var(--wird-text)] group-hover:text-[var(--wird-primary)] dark:group-hover:text-[var(--wird-accent)] transition-colors">
+                                      {ch.title}
+                                    </h4>
+                                    <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
+                                      {ch.subtitle}
+                                    </p>
+                                  </button>
+                                </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                              <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+                                {!batchSelectMode && (
+                                  <button
+                                    type="button"
+                                    aria-label={
+                                      dlItem?.status === 'completed'
+                                        ? `الصوت محمّل لـ ${ch.title}`
+                                        : `تحميل صوت الفصل ${ch.order}: ${ch.title}`
+                                    }
+                                    title={
+                                      dlItem?.status === 'completed'
+                                        ? 'الصوت محمّل بدون إنترنت (اضغط لفتح قائمة التنزيلات)'
+                                        : 'تحميل الفصل صوتياً للعمل بدون إنترنت'
+                                    }
+                                    onClick={() => {
+                                      if (dlItem?.status === 'completed') {
+                                        onOpenDownloadsModal();
+                                      } else {
+                                        seerahAudioDownloadManager.enqueueChapters([ch.id], manifest, 'manual');
+                                        onToast?.(`بدء تحميل صوت «${ch.title}» في الخلفية.`, 'info');
+                                      }
+                                    }}
+                                    className={`min-h-10 min-w-10 px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+                                      dlItem?.status === 'completed'
+                                        ? 'bg-emerald-600/15 border-emerald-600/40 text-emerald-800 dark:text-emerald-300'
+                                        : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                                    }`}
+                                  >
+                                    {dlItem?.status === 'completed' ? (
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                    ) : dlItem?.status === 'downloading' ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--wird-accent)]" />
+                                    ) : (
+                                      <Download className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   aria-pressed={isDone}

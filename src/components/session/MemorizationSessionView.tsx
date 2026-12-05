@@ -1429,9 +1429,9 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         {isSettingsOpen && (
           <div
             id={settingsPanelId}
-            className="border-t border-[var(--wird-border)] pt-4 mt-1 grid grid-cols-1 lg:grid-cols-2 gap-6"
+            className="border-t border-[var(--wird-border)] pt-4 mt-1"
           >
-            {/* Column 1: Display & Mushaf Controls */}
+            {/* Display & Mushaf Controls (Audio, Reciter, Range & Repeat are now unified directly in the Audio Bar below) */}
             <section aria-label="إعدادات عرض جلسة الحفظ" className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--wird-border)]">
                 <h3 className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
@@ -1620,63 +1620,8 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
               </div>
 
               <p className="text-[11px] text-[var(--wird-muted)]">
-                تُحفظ إعدادات العرض على هذا الجهاز فقط دون مزامنة مع تقدم الحفظ.
+                تُحفظ إعدادات العرض على هذا الجهاز فقط دون مزامنة مع تقدم الحفظ. جميع عناصر التلاوة وتحديد المقطع والتكرار مدمجة مباشرة في شريط التشغيل الصوتي أسفل الآيات.
               </p>
-            </section>
-
-            {/* Column 2: Audio & Segment Repetition Controls */}
-            <section aria-label="إعدادات الصوت والمقطع الصوتي" className="space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--wird-border)]">
-                <h3 className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                  إعدادات الصوت والمقطع
-                </h3>
-                {sessionAyahs[segmentStartIndex] && sessionAyahs[segmentEndIndex] && (
-                  <span className="text-[11px] font-bold text-[var(--wird-muted)]">
-                    المقطع: من آية {sessionAyahs[segmentStartIndex].numberInSurah} إلى آية {sessionAyahs[segmentEndIndex].numberInSurah}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <label className="flex flex-col gap-1 text-xs text-[var(--wird-muted)] sm:col-span-2">
-                  <span className="font-bold text-[var(--wird-text)]">القارئ المعتمد</span>
-                  <select
-                    aria-label="اختيار القارئ في الجلسة"
-                    value={activeReciter}
-                    onChange={event => handleReciterChange(event.target.value as ReciterId)}
-                    className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-3 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
-                  >
-                    {RECITERS.map(reciter => (
-                      <option key={reciter.id} value={reciter.id}>{reciter.name}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="flex flex-col justify-end">
-                  <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
-                </div>
-
-                <label className="flex flex-col gap-1 text-xs text-[var(--wird-muted)]">
-                  <span className="font-bold text-[var(--wird-text)]">تكرار الآية الواحدة</span>
-                  <select
-                    aria-label="عدد مرات تكرار الصوت"
-                    value={audioRepeatCount}
-                    onChange={event => handleAudioRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
-                    className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-3 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
-                  >
-                    <option value={1}>مرة واحدة</option>
-                    <option value={2}>مرتان</option>
-                    <option value={3}>3 مرات</option>
-                    <option value={5}>5 مرات</option>
-                    <option value={10}>10 مرات</option>
-                    <option value={-1}>حتى الإيقاف</option>
-                  </select>
-                </label>
-
-                <div className="sm:col-span-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)]/75 px-3 py-2 text-[11px] text-[var(--wird-muted)] leading-relaxed">
-                  تحديد نطاق المقطع الصوتي (من آية / إلى آية) وعدد مرات تكراره متاح مباشرةً بجانب زر التشغيل في شريط الصوت أسفل الآيات.
-                </div>
-              </div>
             </section>
           </div>
         )}
@@ -2145,136 +2090,154 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         </div>
       </div>
 
-      {/* 3. Unified Quick Audio & Inline Segment Bar */}
-      <section aria-label="التشغيل الصوتي السريع" className="wird-card rounded-2xl p-4 shadow-xs space-y-3">
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.45fr)] gap-4 items-center">
-          {/* Single Ayah Playback */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={handleToggleAudio}
-                className={`w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center shadow-xs transition-all ${
-                  isPlaying
-                    ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
-                    : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
-                }`}
-                title={isPlaying ? 'إيقاف مؤقت' : 'استماع للآية'}
-                aria-label={isPlaying ? 'إيقاف مؤقت' : 'استماع للآية'}
-              >
-                {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-white mr-0.5" />}
-              </button>
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-1.5">
-                  <Volume2 className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
-                  <h4 className="font-bold text-xs text-[var(--wird-text)]">تلاوة الآية الحالية</h4>
-                </div>
-                <p className="text-[11px] text-[var(--wird-muted)] truncate">
-                  السرعة {playbackRate}× · تكرار الآية: {formatRepeatBadge(audioRepeatCount, 'مستمر')}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {isAudioLoading && (
-                <span role="status" className="text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
-                  جارٍ تحميل التلاوة…
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setSettingsOpenPersist(true);
-                  settingsToggleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-                className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-[11px] font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
-                title="القارئ والسرعة وتكرار الآية"
-              >
-                القارئ والسرعة
-              </button>
-            </div>
+      {/* 3. Unified Co-Located Audio Studio (Reciter, Speed, Single-Ayah Repeat & Bounded Segment Repeat ALL in one place) */}
+      <section aria-label="إعدادات الصوت والمقطع الصوتي" className="wird-card rounded-2xl p-4 shadow-xs space-y-3.5">
+        {/* Top Row: Shared Reciter + Speed + Per-Ayah Repeat + Single-Ayah Play */}
+        <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--wird-border)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={handleToggleAudio}
+              className={`min-h-11 px-4 rounded-xl inline-flex items-center justify-center gap-2 text-xs font-bold shadow-xs transition-all shrink-0 ${
+                isPlaying
+                  ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
+                  : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
+              }`}
+              title={isPlaying ? 'إيقاف مؤقت' : 'استماع للآية'}
+              aria-label={isPlaying ? 'إيقاف مؤقت' : 'استماع للآية'}
+            >
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+              <span>{isPlaying ? 'إيقاف الآية' : `استماع للآية ${currentAyah.numberInSurah}`}</span>
+            </button>
+
+            {isAudioLoading && (
+              <span role="status" className="text-xs font-semibold text-[var(--wird-muted)] whitespace-nowrap">
+                جارٍ تحميل التلاوة…
+              </span>
+            )}
           </div>
 
-          {/* Inline Segment Selection + Repeat + Playback (unified in one place) */}
-          <div className="space-y-2.5 border-t border-[var(--wird-border)] pt-3 lg:border-t-0 lg:pt-0 lg:border-r lg:border-[var(--wird-border)] lg:pr-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Repeat className="w-3.5 h-3.5 text-[var(--wird-accent)] shrink-0" />
-                <span className="font-bold text-xs text-[var(--wird-text)]">تحديد وتشغيل مقطع مكرر</span>
-              </div>
-              <span className="text-[11px] text-[var(--wird-muted)] tabular-nums">
-                {sessionAyahs[segmentStartIndex] && sessionAyahs[segmentEndIndex]
-                  ? `آية ${sessionAyahs[segmentStartIndex].numberInSurah}–${sessionAyahs[segmentEndIndex].numberInSurah}`
-                  : 'نطاق الجلسة'}
-                {' · '}
-                {formatRepeatBadge(segmentRepeatCount, 'مستمر')}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto] gap-2 items-end">
-              <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)]">
-                <span className="font-bold text-[var(--wird-text)]">من</span>
-                <select
-                  aria-label="بداية المقطع الصوتي في الجلسة"
-                  value={segmentStartIndex}
-                  disabled={!sessionAyahs.length}
-                  onChange={event => {
-                    const next = Number(event.target.value);
-                    setSegmentStartIndex(next);
-                    if (segmentEndIndex < next) setSegmentEndIndex(next);
-                  }}
-                  className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
-                >
-                  {sessionAyahs.map((ayah, index) => (
-                    <option key={ayah.number} value={index}>آية {ayah.numberInSurah}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)]">
-                <span className="font-bold text-[var(--wird-text)]">إلى</span>
-                <select
-                  aria-label="نهاية المقطع الصوتي في الجلسة"
-                  value={segmentEndIndex}
-                  disabled={!sessionAyahs.length}
-                  onChange={event => setSegmentEndIndex(Number(event.target.value))}
-                  className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
-                >
-                  {sessionAyahs.slice(segmentStartIndex).map((ayah, offset) => (
-                    <option key={ayah.number} value={segmentStartIndex + offset}>آية {ayah.numberInSurah}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] col-span-2 sm:col-span-1">
-                <span className="font-bold text-[var(--wird-text)]">تكرار المقطع</span>
-                <select
-                  aria-label="عدد مرات تكرار المقطع الصوتي"
-                  value={segmentRepeatCount}
-                  onChange={event => handleSegmentRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
-                  className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
-                >
-                  <option value={1}>مرة واحدة</option>
-                  <option value={2}>مرتان</option>
-                  <option value={3}>3 مرات</option>
-                  <option value={5}>5 مرات</option>
-                  <option value={10}>10 مرات</option>
-                  <option value={-1}>مستمر</option>
-                </select>
-              </label>
-
-              <button
-                type="button"
-                disabled={!sessionAyahs.length}
-                onClick={handleToggleSegmentAudio}
-                className={`col-span-2 sm:col-span-1 min-h-11 rounded-xl px-4 text-xs font-bold transition-colors disabled:opacity-50 whitespace-nowrap ${
-                  isSegmentPlaying
-                    ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
-                    : 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] hover:bg-[var(--wird-primary-hover)]'
-                }`}
+          <div className="flex flex-wrap items-end gap-2.5 flex-1 justify-end">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] min-w-[155px] flex-1 sm:flex-initial">
+              <span className="font-bold text-[var(--wird-text)]">القارئ</span>
+              <select
+                aria-label="اختيار القارئ في الجلسة"
+                value={activeReciter}
+                onChange={event => handleReciterChange(event.target.value as ReciterId)}
+                className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
               >
-                {isSegmentPlaying ? 'إيقاف مؤقت للمقطع الصوتي' : isSegmentPaused ? 'استئناف المقطع الصوتي' : 'تشغيل المقطع الصوتي المحدد'}
-              </button>
+                {RECITERS.map(reciter => (
+                  <option key={reciter.id} value={reciter.id}>{reciter.name}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)]">
+              <span className="font-bold text-[var(--wird-text)]">تكرار كل آية</span>
+              <select
+                aria-label="عدد مرات تكرار الصوت"
+                value={audioRepeatCount}
+                onChange={event => handleAudioRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
+                className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+              >
+                <option value={1}>مرة واحدة</option>
+                <option value={2}>مرتان</option>
+                <option value={3}>3 مرات</option>
+                <option value={5}>5 مرات</option>
+                <option value={10}>10 مرات</option>
+                <option value={-1}>حتى الإيقاف</option>
+              </select>
+            </label>
+
+            <div className="flex flex-col justify-end">
+              <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
             </div>
+          </div>
+        </div>
+
+        {/* Bottom Row: Co-Located Segment Range (From / To) + Segment Repeat + Play Segment */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Repeat className="w-3.5 h-3.5 text-[var(--wird-accent)] shrink-0" />
+              <span className="font-bold text-xs text-[var(--wird-text)]">تحديد المقطع الصوتي وتكراره وتشغيله مباشرة</span>
+            </div>
+            <span className="text-[11px] text-[var(--wird-muted)] tabular-nums">
+              {sessionAyahs[segmentStartIndex] && sessionAyahs[segmentEndIndex]
+                ? `من آية ${sessionAyahs[segmentStartIndex].numberInSurah} إلى آية ${sessionAyahs[segmentEndIndex].numberInSurah}`
+                : 'نطاق الجلسة'}
+              {' · كل آية '}
+              {formatRepeatBadge(normalizeAyahSegmentRepeatCount(audioRepeatCount) as AudioRepeatCount, 'مستمر')}
+              {' · المقطع '}
+              {formatRepeatBadge(segmentRepeatCount, 'مستمر')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2.5 items-end">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)]">
+              <span className="font-bold text-[var(--wird-text)]">من آية</span>
+              <select
+                aria-label="بداية المقطع الصوتي في الجلسة"
+                value={segmentStartIndex}
+                disabled={!sessionAyahs.length}
+                onChange={event => {
+                  const next = Number(event.target.value);
+                  setSegmentStartIndex(next);
+                  if (segmentEndIndex < next) setSegmentEndIndex(next);
+                }}
+                className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+              >
+                {sessionAyahs.map((ayah, index) => (
+                  <option key={ayah.number} value={index}>آية {ayah.numberInSurah}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)]">
+              <span className="font-bold text-[var(--wird-text)]">إلى آية</span>
+              <select
+                aria-label="نهاية المقطع الصوتي في الجلسة"
+                value={segmentEndIndex}
+                disabled={!sessionAyahs.length}
+                onChange={event => setSegmentEndIndex(Number(event.target.value))}
+                className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+              >
+                {sessionAyahs.slice(segmentStartIndex).map((ayah, offset) => (
+                  <option key={ayah.number} value={segmentStartIndex + offset}>آية {ayah.numberInSurah}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] col-span-2 sm:col-span-1">
+              <span className="font-bold text-[var(--wird-text)]">تكرار المقطع</span>
+              <select
+                aria-label="عدد مرات تكرار المقطع الصوتي"
+                value={segmentRepeatCount}
+                onChange={event => handleSegmentRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
+                className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+              >
+                <option value={1}>مرة واحدة</option>
+                <option value={2}>مرتان</option>
+                <option value={3}>3 مرات</option>
+                <option value={5}>5 مرات</option>
+                <option value={10}>10 مرات</option>
+                <option value={-1}>مستمر</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              disabled={!sessionAyahs.length}
+              onClick={handleToggleSegmentAudio}
+              className={`col-span-2 sm:col-span-1 min-h-11 rounded-xl px-4 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap ${
+                isSegmentPlaying
+                  ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
+                  : 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] hover:bg-[var(--wird-primary-hover)]'
+              }`}
+            >
+              {isSegmentPlaying ? <Pause className="w-4 h-4 shrink-0" /> : <Play className="w-4 h-4 fill-current shrink-0" />}
+              <span>{isSegmentPlaying ? 'إيقاف مؤقت للمقطع الصوتي' : isSegmentPaused ? 'استئناف المقطع الصوتي' : 'تشغيل المقطع الصوتي المحدد'}</span>
+            </button>
           </div>
         </div>
 

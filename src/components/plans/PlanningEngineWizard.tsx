@@ -188,7 +188,7 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
   const [activeDays, setActiveDays] = useState<number[]>([0, 1, 2, 3, 4, 6]);
   const [restDays, setRestDays] = useState<number[]>([5]);
   const [consolidationMode, setConsolidationMode] =
-    useState<PlanConsolidationMode>('milestone_ladder');
+    useState<PlanConsolidationMode>('hierarchical_stop');
   const [existingMemorizedRanges, setExistingMemorizedRanges] = useState<MemorizedAyahRange[]>([]);
 
   const startSurahMeta = ALL_SURAHS.find(s => s.number === startSurah);
@@ -439,6 +439,31 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
       }
     } finally {
       setIsApplyingRecovery(false);
+    }
+  };
+
+  const handleMarkConsolidationDayDone = async (dayId: string) => {
+    if (!activePlan) return;
+    const nextSchedule = activePlan.schedule.map(day => {
+      if (day.id !== dayId) return day;
+      return {
+        ...day,
+        status: 'completed' as const,
+        majorRevisionTask: day.majorRevisionTask
+          ? { ...day.majorRevisionTask, completed: true }
+          : undefined,
+        minorRevisionTask: day.minorRevisionTask
+          ? { ...day.minorRevisionTask, completed: true }
+          : undefined,
+      };
+    });
+    const updatedPlan: EngineGeneratedPlan = {
+      ...activePlan,
+      schedule: nextSchedule,
+    };
+    const nextPlans = enginePlans.map(p => (p.id === activePlan.id ? updatedPlan : p));
+    if (await onUpdateEnginePlans(nextPlans)) {
+      onToast?.('تم تسجيل إتمام يوم الجمع والتثبيت المرحلي بنجاح.', 'success');
     }
   };
 
@@ -961,18 +986,36 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-[var(--wird-border)] space-y-2">
+                  <div className="pt-3 border-t border-[var(--wird-border)] space-y-2.5">
                     <span className="block font-semibold text-[var(--wird-text)]">
                       منهجية التثبيت والمراجعة التراكمية:
                     </span>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] rounded-xl px-3 py-2">
+                      <span>سُلّم الإتقان القرآني:</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--wird-surface)] border border-[var(--wird-border)]">صفحة كاملة</span>
+                      <span>←</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--wird-surface)] border border-[var(--wird-border)]">صفحتان معاً</span>
+                      <span>←</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--wird-surface)] border border-[var(--wird-border)]">الربع كاملاً</span>
+                      <span>←</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--wird-surface)] border border-[var(--wird-border)]">الربعان معاً</span>
+                      <span>←</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--wird-surface)] border border-[var(--wird-border)]">ختم السورة</span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       {(
                         [
                           {
-                            id: 'milestone_ladder' as const,
-                            title: 'سُلّم المحطات التراكمية (موصى به)',
+                            id: 'hierarchical_stop' as const,
+                            title: 'الجمع المرحلي المتقن (موصى به)',
                             detail:
-                              'تسميع الصفحة كاملة عند إتمامها ← صفحتين معاً ← الربع كاملاً ← ربعين ← الحزب ← السورة كاملة',
+                              'تسميع الصفحة فصفحتين في الماضي القريب، مع تخصيص يوم جمع لتسميع الربع كاملاً قبل بدء الربع الجديد، ثم الربعين معاً حتى ختم السورة',
+                          },
+                          {
+                            id: 'milestone_ladder' as const,
+                            title: 'المحطات المدمجة في نفس اليوم',
+                            detail:
+                              'تسميع الصفحة ← صفحتين ← الربع ← الربعين كمهام مراجعة مرافقة للحفظ الجديد دون أيام توقف إضافية',
                           },
                           {
                             id: 'standard' as const,
@@ -1122,6 +1165,10 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                                 </span>
                                 {day.isRestDay ? (
                                   <span className="text-[10px]">استراحة</span>
+                                ) : day.isConsolidationDay ? (
+                                  <span className="text-[10px] font-bold text-[var(--wird-accent)]">
+                                    يوم جمع مرحلي
+                                  </span>
                                 ) : (
                                   <span className="text-[10px] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">
                                     {day.memorizationTask?.versesCount} آيات
@@ -1566,7 +1613,10 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
               {activePlan.schedule
                 .slice(0, scheduleViewMode === 'weekly' ? 14 : activePlan.schedule.length)
                 .map((day: ScheduledDayPlan) => {
-                  const isDone = day.memorizationTask?.completed;
+                  const isConsolidation = Boolean(day.isConsolidationDay && !day.memorizationTask);
+                  const isDone = isConsolidation
+                    ? day.status === 'completed' || Boolean(day.majorRevisionTask?.completed)
+                    : day.memorizationTask?.completed;
 
                   if (day.isRestDay) {
                     return (
@@ -1590,19 +1640,35 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                     <div
                       key={day.id}
                       className={`wird-card p-5 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                        isDone ? 'border-[var(--wird-border-strong)] dark:border-[var(--wird-border-gold)]' : ''
+                        isConsolidation
+                          ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)]/35 dark:bg-[var(--wird-surface)]'
+                          : isDone
+                            ? 'border-[var(--wird-border-strong)] dark:border-[var(--wird-border-gold)]'
+                            : ''
                       }`}
                     >
                       <div className="space-y-1.5">
-                        <div className="flex items-center gap-2.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs">
                           <span className="font-mono font-bold tabular-nums text-[var(--wird-muted)]">
                             {day.date}
                           </span>
                           <span className="font-bold text-[var(--wird-text)]">
                             ({day.dayNameAr})
                           </span>
+                          {isConsolidation && (
+                            <span className="px-2 py-0.5 rounded-lg bg-[var(--wird-accent-soft)] border border-[var(--wird-border-gold)] text-[10px] font-bold text-[var(--wird-text)]">
+                              يوم جمع وتثبيت مرحلي · بدون حفظ جديد
+                            </span>
+                          )}
                           <span className="text-[var(--wird-muted)]">·</span>
                           {isDone ? (() => {
+                            if (isConsolidation) {
+                              return (
+                                <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] inline-flex items-center gap-1">
+                                  <Check className="w-3.5 h-3.5" /> تم التثبيت والجمع
+                                </span>
+                              );
+                            }
                             const task = day.memorizationTask!;
                             const completedDate = task.completedDate || (typeof task.completedAt === 'string' ? task.completedAt.slice(0, 10) : day.date);
                             const timing = task.completionTiming || (completedDate < day.date ? 'completed_early' : completedDate === day.date ? 'completed_on_time' : 'completed_late');
@@ -1701,7 +1767,24 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {isConsolidation && !isDone && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkConsolidationDayDone(day.id)}
+                            className="wird-btn-primary min-h-11 flex items-center gap-1.5 px-4 py-2 text-xs whitespace-nowrap"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>إتمام التثبيت</span>
+                          </button>
+                        )}
+
+                        {isConsolidation && isDone && (
+                          <span className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                            تم التثبيت بنجاح
+                          </span>
+                        )}
+
                         {day.memorizationTask && !isDone && (
                           <button
                             type="button"

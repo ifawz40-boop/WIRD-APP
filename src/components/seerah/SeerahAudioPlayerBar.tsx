@@ -13,18 +13,24 @@ import {
 } from 'lucide-react';
 import {
   SeerahAudioNarratorController,
+  isSeerahAutoCacheOnPlayEnabled,
+  setSeerahAutoCacheOnPlay,
   type SeerahAudioSegment,
   type SeerahNarratorState,
   type SeerahNarratorVoicePreset,
   type SeerahSleepTimerOption,
 } from '../../services/seerahAudioNarratorService';
+import { seerahAudioDownloadManager } from '../../services/seerahAudioDownloadManager';
 
 interface SeerahAudioPlayerBarProps {
   docKey: string;
+  itemKind?: 'chapter' | 'character';
   titleAr: string;
+  subtitleAr?: string;
   segments: SeerahAudioSegment[];
   onActiveSegmentChange?: (segment: SeerahAudioSegment | null) => void;
   exposeJumpToSceneRef?: React.MutableRefObject<((sceneId: string) => void) | null>;
+  onOpenDownloadsModal?: () => void;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -38,15 +44,27 @@ function formatSleepCountdown(seconds: number | null): string {
 
 export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
   docKey,
+  itemKind = 'chapter',
   titleAr,
+  subtitleAr,
   segments,
   onActiveSegmentChange,
   exposeJumpToSceneRef,
+  onOpenDownloadsModal,
 }) => {
   const controllerRef = useRef<SeerahAudioNarratorController | null>(null);
   const downloadAbortRef = useRef<AbortController | null>(null);
   const [state, setState] = useState<SeerahNarratorState | null>(null);
   const [downloadProgressLabel, setDownloadProgressLabel] = useState<string | null>(null);
+  const [autoCacheEnabled, setAutoCacheEnabled] = useState<boolean>(() =>
+    isSeerahAutoCacheOnPlayEnabled()
+  );
+
+  useEffect(() => {
+    const syncAuto = () => setAutoCacheEnabled(isSeerahAutoCacheOnPlayEnabled());
+    window.addEventListener('wird:seerah-auto-cache-changed', syncAuto);
+    return () => window.removeEventListener('wird:seerah-auto-cache-changed', syncAuto);
+  }, []);
 
   useEffect(() => {
     const ctrl = new SeerahAudioNarratorController(segments, titleAr);
@@ -95,6 +113,29 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
           ? 'راوٍ صوتي عصبي (Gemini TTS)'
           : 'الراوي الصوتي العربي';
 
+  const handleTogglePlayWithAutoCache = () => {
+    const ctrl = controllerRef.current;
+    if (!ctrl) return;
+    const startingPlayback = state.status !== 'playing' && state.status !== 'loading';
+    ctrl.togglePlayPause();
+    if (
+      startingPlayback &&
+      autoCacheEnabled &&
+      state.cloudTtsAvailable &&
+      state.voicePreset !== 'local-neural' &&
+      !isFullyCachedOffline
+    ) {
+      seerahAudioDownloadManager.enqueueDirectItem({
+        kind: itemKind,
+        targetId: docKey,
+        titleAr,
+        subtitleAr,
+        segments,
+        source: 'auto_play',
+      });
+    }
+  };
+
   const handleOfflineDownload = async () => {
     const ctrl = controllerRef.current;
     if (!ctrl) return;
@@ -102,6 +143,14 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
       downloadAbortRef.current?.abort();
       return;
     }
+    seerahAudioDownloadManager.enqueueDirectItem({
+      kind: itemKind,
+      targetId: docKey,
+      titleAr,
+      subtitleAr,
+      segments,
+      source: 'manual',
+    });
     const abort = new AbortController();
     downloadAbortRef.current = abort;
     setDownloadProgressLabel(`0/${spokenSegmentsCount}`);
@@ -124,7 +173,7 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={() => controllerRef.current?.togglePlayPause()}
+            onClick={handleTogglePlayWithAutoCache}
             aria-label={state.status === 'playing' ? 'إيقاف الاستماع مؤقتاً' : 'الاستماع الصوتي لهذا الفصل'}
             className="min-h-11 px-4 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors shrink-0"
           >
@@ -251,6 +300,31 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
                   </span>
                 </>
               )}
+            </button>
+          )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoCacheEnabled}
+            onClick={() => setAutoCacheEnabled(setSeerahAutoCacheOnPlay(!autoCacheEnabled))}
+            className={`min-h-10 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              autoCacheEnabled
+                ? 'bg-[var(--wird-primary-soft)] border-[var(--wird-border-strong)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
+            }`}
+            title="عند التفعيل يتم حفظ الملف الصوتي تلقائياً بمجرد تشغيله على الإنترنت"
+          >
+            <span>تحميل تلقائي: {autoCacheEnabled ? 'مفعّل' : 'متوقف'}</span>
+          </button>
+
+          {onOpenDownloadsModal && (
+            <button
+              type="button"
+              onClick={onOpenDownloadsModal}
+              className="min-h-10 px-2.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[11px] font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
+              <span>قائمة التنزيلات</span>
             </button>
           )}
         </div>

@@ -17,6 +17,11 @@ import {
   type SeerahSearchItem
 } from '../../services/seerahBookService';
 import { navigateTo, parseRoute } from '../../services/router';
+import {
+  seerahAudioDownloadManager,
+  type SeerahAudioDownloadsSnapshot,
+} from '../../services/seerahAudioDownloadManager';
+import { SeerahAudioDownloadsModal } from './SeerahAudioDownloadsModal';
 import { SeerahBookLanding } from './SeerahBookLanding';
 import { SeerahChapterReader } from './SeerahChapterReader';
 import {
@@ -58,6 +63,16 @@ export const SeerahView: React.FC<SeerahViewProps> = ({ onToast }) => {
   const [progress, setProgress] = useState<SeerahProgressState>(() =>
     readSeerahProgress()
   );
+  const [downloadsSnapshot, setDownloadsSnapshot] = useState<SeerahAudioDownloadsSnapshot>(() =>
+    seerahAudioDownloadManager.getSnapshot()
+  );
+  const [showDownloadsModal, setShowDownloadsModal] = useState(false);
+
+  useEffect(() => {
+    return seerahAudioDownloadManager.subscribe((snap) => {
+      setDownloadsSnapshot(snap);
+    });
+  }, []);
 
   useEffect(() => {
     const handleRemoteSync = () => {
@@ -260,62 +275,92 @@ export const SeerahView: React.FC<SeerahViewProps> = ({ onToast }) => {
     );
   }
 
+  const downloadsModal = (
+    <SeerahAudioDownloadsModal
+      open={showDownloadsModal}
+      snapshot={downloadsSnapshot}
+      onClose={() => setShowDownloadsModal(false)}
+      onOpenChapter={handleOpenChapter}
+      onOpenCharacter={handleOpenCharacter}
+    />
+  );
+
   if (screen.mode === 'chapter') {
     return (
-      <SeerahChapterReader
-        manifest={manifest}
-        chapter={activeChapter}
-        loading={loadingChapter}
-        error={chapterError}
-        isCompleted={progress.completedChapterIds.includes(screen.chapterId)}
-        fontSize={progress.fontSize}
-        initialSceneId={screen.sceneId}
-        onChangeFontSize={handleChangeFontSize}
-        onToggleCompleted={handleToggleChapterRead}
-        onOpenChapter={handleOpenChapter}
-        onOpenCharacter={handleOpenCharacter}
-        onBackToIndex={handleOpenLanding}
-        onSceneFocus={handleSceneFocus}
-      />
+      <>
+        <SeerahChapterReader
+          manifest={manifest}
+          chapter={activeChapter}
+          loading={loadingChapter}
+          error={chapterError}
+          isCompleted={progress.completedChapterIds.includes(screen.chapterId)}
+          fontSize={progress.fontSize}
+          initialSceneId={screen.sceneId}
+          onChangeFontSize={handleChangeFontSize}
+          onToggleCompleted={handleToggleChapterRead}
+          onOpenChapter={handleOpenChapter}
+          onOpenCharacter={handleOpenCharacter}
+          onBackToIndex={handleOpenLanding}
+          onSceneFocus={handleSceneFocus}
+          onOpenDownloadsModal={() => setShowDownloadsModal(true)}
+        />
+        {downloadsModal}
+      </>
     );
   }
 
   if (screen.mode === 'characters') {
     return (
-      <SeerahCharacterDirectory
-        manifest={manifest}
-        onOpenCharacter={handleOpenCharacter}
-        onBackToBook={handleOpenLanding}
-      />
+      <>
+        <SeerahCharacterDirectory
+          manifest={manifest}
+          downloadsSnapshot={downloadsSnapshot}
+          onOpenCharacter={handleOpenCharacter}
+          onBackToBook={handleOpenLanding}
+          onOpenDownloadsModal={() => setShowDownloadsModal(true)}
+          onToast={onToast}
+        />
+        {downloadsModal}
+      </>
     );
   }
 
   if (screen.mode === 'character') {
     return (
-      <SeerahCharacterProfile
-        manifest={manifest}
-        character={activeCharacter}
-        loading={loadingCharacter}
-        error={characterError}
-        fontSize={progress.fontSize}
-        onChangeFontSize={handleChangeFontSize}
-        onOpenChapter={handleOpenChapter}
-        onBackToDirectory={handleOpenCharacterDirectory}
-        onBackToBook={handleOpenLanding}
-      />
+      <>
+        <SeerahCharacterProfile
+          manifest={manifest}
+          character={activeCharacter}
+          loading={loadingCharacter}
+          error={characterError}
+          fontSize={progress.fontSize}
+          onChangeFontSize={handleChangeFontSize}
+          onOpenChapter={handleOpenChapter}
+          onBackToDirectory={handleOpenCharacterDirectory}
+          onBackToBook={handleOpenLanding}
+          onOpenDownloadsModal={() => setShowDownloadsModal(true)}
+        />
+        {downloadsModal}
+      </>
     );
   }
 
   return (
-    <SeerahBookLanding
-      manifest={manifest}
-      progressState={progress}
-      searchIndex={searchIndex}
-      onEnsureSearchIndex={ensureSearchIndex}
-      onOpenChapter={handleOpenChapter}
-      onToggleChapterRead={handleToggleChapterRead}
-      onOpenCharacterDirectory={handleOpenCharacterDirectory}
-      onOpenCharacter={handleOpenCharacter}
-    />
+    <>
+      <SeerahBookLanding
+        manifest={manifest}
+        progressState={progress}
+        searchIndex={searchIndex}
+        downloadsSnapshot={downloadsSnapshot}
+        onEnsureSearchIndex={ensureSearchIndex}
+        onOpenChapter={handleOpenChapter}
+        onToggleChapterRead={handleToggleChapterRead}
+        onOpenCharacterDirectory={handleOpenCharacterDirectory}
+        onOpenCharacter={handleOpenCharacter}
+        onOpenDownloadsModal={() => setShowDownloadsModal(true)}
+        onToast={onToast}
+      />
+      {downloadsModal}
+    </>
   );
 };

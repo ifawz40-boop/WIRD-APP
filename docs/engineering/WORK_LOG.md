@@ -1340,3 +1340,20 @@ After fast-forwarding `main` to `4cd9a2b8e41a74c6b9e2ae21b2d1908f19142ee8` (inte
 - **Observed Check Evidence on `63beebb31778c5d4a0d65482682965e8a07e7564`:** Vercel Production deployed `READY` (`https://wird-app.vercel.app/` `200 OK`, `/__/firebase/init.json` `200 OK` -> `projectId: "wird-quran-app"`). GitHub Actions `WIRD Quality Gate` run `46978705842` (`job 143813385758`) passed `bun install --frozen-lockfile` (Step 6) and failed at Step 7 (`Audit the committed Bun dependency graph`) due to newly published upstream advisories in transitive `websocket-driver@0.7.5` (`GHSA-v36f-rjg3-3v46`, `GHSA-c4gv-fww2-jp3r`, `GHSA-9g4r-f5gq-qjrr`, `GHSA-7487-9gcw-9w8w`, `GHSA-v674-7268-hvqh`) and `ws@8.22.1` (`GHSA-37g9-w4hg-h9qr`).
 - **Fix Applied:** Added `"websocket-driver": "0.8.3"` and `"ws": "8.23.1"` to `package.json` `overrides` (alongside existing `"@grpc/grpc-js": "1.14.6"`), updated `bun.lock` with `bun@1.4.4`, and verified `bun@1.4.4 install --frozen-lockfile` + `bun@1.4.4 audit --audit-level=high` (`0` vulnerabilities) + `npm run lint` + `npm run smoke:api-imports` + `npm test` (`890 PASSED | 0 FAILED`) + `vite build`.
 - **Observed Check Evidence on `0382f00c92c2d52ef00d89d624908d13d8f97640` (`WIRD Quality Gate` run `47030821826`):** Vercel Production `HQ7nc9vTP1QfudF6fz3m5WjNN6SL` deployed `READY` (`200 OK`); CI Steps 1–20 all passed (`bun install --frozen-lockfile`, `bun audit --audit-level=high`, `80` test suites, API smoke, Quran audio CDN check, Java 21 `Firestore Security Rules Emulator Tests`, `tsc --noEmit`, `vite build`, `smoke:server`). Step 21 ran 185/186 Playwright checks before hitting one outdated mobile bottom-bar label (`'القرآن'` vs `'المصحف'`) at `e2e/wird-navigation-tafsir.spec.ts:160`; updated to `'المصحف'` and verified both Desktop & Mobile Chromium pass (`183 passed, 3 skipped, 0 failed` across all 20 specs).
+
+
+---
+
+## 2026-12-04 — Complete 9-Feature UX, Mushaf Page-Turn Stability, Hierarchical Consolidation, Seerah Batch Audio Queue & Synced Ruqyah Favorites
+
+### Context & Audit of `e00856dc71729f40ef741709cc6db6704baf2f4c`
+Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part specification plus the Mushaf page-turn upward-jump bug:
+1. **Mushaf Page-Turn Scroll Jump Root Causes:** `PrintedMushafSpread` keyed children by `spread-page-${pageNum}` (destroying `QuranMushafFacsimilePage` on every flip so it briefly rendered a `320px` `min-h-80` loading box and clamped `window.scrollY` upward), Khatma buttons above `<main>` wrapped onto a second line after page 1, and pages 1–2 adjusted SVG `viewBox` inside `requestAnimationFrame` after paint.
+2. **Gaps Rebuilt/Added:** Hid inner spread chrome in `mushafOnlyMode`; unified Session audio range/repeat/reciter/speed in the bottom playback bar (`إعدادات الصوت والمقطع الصوتي`) and Surah study popover; built `'hierarchical_stop'` plan consolidation with clean Rub' slicing and dedicated consolidation days before opening new Rub's; rebuilt `CumulativeMemorizationStudio` with embedded live Quranic step text + inline recall masking; built `SeerahAudioDownloadManager` + `SeerahAudioDownloadsModal` + multi-select batch downloads on both Chapters landing and Character directory + auto-cache on play toggle; and built Cloud-Sync-V4-backed Ruqyah Favorites (`wird.ruqyah.favorites.v1` + `'ruqyahFavorites'` HLC tombstones).
+
+### Verification Executed (2026-12-04)
+- `npm.cmd run lint` (`tsc --noEmit` + Tanzil validation + 114 Surah split): **PASS** (`0` errors).
+- `npm.cmd run smoke:api-imports`: **PASS**.
+- `npm.cmd test` (`81` suites incl. `53/53` in `uxPlatformUpgrades.test.ts`): **PASS** (`943 PASSED | 0 FAILED`).
+- `$env:NODE_ENV='production'; npx.cmd vite build` + `node scripts/smoke-server.mjs`: **PASS** (`2.82s`, `0` chunks > 500 kB).
+- Protected files (`completeQuranData.json`, `quran-simple-1.1.xml`, `tanzilReferenceData.json`, `docs/seerah/MASTER_DIRECTIVE.md`, `firestore.rules`, `bun.lock`): **PASS** (`0` bytes diff).

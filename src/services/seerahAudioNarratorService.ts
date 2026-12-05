@@ -9,8 +9,37 @@ import { offlineQuranAudioLibrary } from './offlineQuranAudioLibrary';
 import type { SeerahChapterDocument, SeerahCharacterDocument } from './seerahBookService';
 
 export const SEERAH_AUDIO_CACHE_NAME = 'wird-app-seerah-audio-v1';
+export const SEERAH_AUTO_CACHE_ON_PLAY_KEY = 'wird.seerah.autoCacheOnPlay.v1';
 const SEERAH_VOICE_PREF_KEY = 'wird.seerah.narratorVoice.v1';
 const SEERAH_RATE_PREF_KEY = 'wird.seerah.narratorRate.v1';
+
+export function isSeerahAutoCacheOnPlayEnabled(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    const raw = localStorage.getItem(SEERAH_AUTO_CACHE_ON_PLAY_KEY);
+    if (raw === null) return true;
+    return raw !== 'false' && raw !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setSeerahAutoCacheOnPlay(enabled: boolean): boolean {
+  const normalized = Boolean(enabled);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SEERAH_AUTO_CACHE_ON_PLAY_KEY, normalized ? 'true' : 'false');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('wird:seerah-auto-cache-changed', { detail: { enabled: normalized } })
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return normalized;
+}
 
 export type SeerahNarratorVoicePreset = 'Charon' | 'Kore' | 'local-neural';
 export type SeerahSleepTimerOption = null | 15 | 30 | 45 | 'end_of_chapter';
@@ -288,8 +317,16 @@ export function saveSeerahPlaybackRate(rate: number): void {
   }
 }
 
-function buildCacheUrlForSegment(voice: string, spokenText: string): string {
+export function buildSeerahSegmentCacheUrl(voice: string, spokenText: string): string {
   return `/__wird_seerah_tts_v1__/${encodeURIComponent(voice)}/${hashTextKey(spokenText)}.wav`;
+}
+
+export function buildSeerahQariAyahCacheUrl(reciterId: string, globalAyah: number): string {
+  return `/__wird_seerah_qari_v1__/${encodeURIComponent(reciterId)}/${globalAyah}.mp3`;
+}
+
+function buildCacheUrlForSegment(voice: string, spokenText: string): string {
+  return buildSeerahSegmentCacheUrl(voice, spokenText);
 }
 
 function pickBestArabicSpeechVoice(): SpeechSynthesisVoice | null {
@@ -560,7 +597,11 @@ export class SeerahAudioNarratorController {
     }
   }
 
-  private async fetchOrReadCachedTtsBlob(spokenText: string, voice: 'Charon' | 'Kore'): Promise<{ blob: Blob; fromCache: boolean } | null> {
+  private async fetchOrReadCachedTtsBlob(
+    spokenText: string,
+    voice: 'Charon' | 'Kore',
+    forceCacheWrite = false
+  ): Promise<{ blob: Blob; fromCache: boolean } | null> {
     const cacheUrl = buildCacheUrlForSegment(voice, spokenText);
     if (typeof caches !== 'undefined') {
       try {
@@ -596,7 +637,8 @@ export class SeerahAudioNarratorController {
       const blob = await res.blob();
       if (blob.size < 128) return null;
 
-      if (typeof caches !== 'undefined') {
+      const shouldPersistToCache = forceCacheWrite || isSeerahAutoCacheOnPlayEnabled();
+      if (shouldPersistToCache && typeof caches !== 'undefined') {
         try {
           const cache = await caches.open(SEERAH_AUDIO_CACHE_NAME);
           await cache.put(
@@ -616,6 +658,7 @@ export class SeerahAudioNarratorController {
 
   private prefetchNextSpokenSegment(fromIndex: number): void {
     if (this.state.voicePreset === 'local-neural' || this.serverTtsUnavailable) return;
+    if (!isSeerahAutoCacheOnPlayEnabled()) return;
     const nextSeg = this.segments[fromIndex + 1];
     if (!nextSeg || nextSeg.kind === 'quran_ayahs' || !nextSeg.spokenText) return;
     void this.fetchOrReadCachedTtsBlob(nextSeg.spokenText, this.state.voicePreset);
@@ -636,7 +679,7 @@ export class SeerahAudioNarratorController {
     try {
       for (const seg of targets) {
         if (signal?.aborted) break;
-        const hit = await this.fetchOrReadCachedTtsBlob(seg.spokenText!, voice);
+        const hit = await this.fetchOrReadCachedTtsBlob(seg.spokenText!, voice, true);
         if (hit) completed++;
         onProgress?.(completed, targets.length);
       }
@@ -673,11 +716,28 @@ export class SeerahAudioNarratorController {
       this.cleanupActiveAudioResources();
       const fallbackUrl = formatAyahAudioUrl(surah, ayahNum, reciter);
       const globalAyah = computeGlobalAyahNumber(surah, ayahNum);
-      const resolved = await offlineQuranAudioLibrary.resolvePlaybackSource(
+      let resolved = await offlineQuranAudioLibrary.resolvePlaybackSource(
         approvedReciter,
         globalAyah,
         fallbackUrl
       );
+      if (resolved.sourceKind !== 'local-cache' && typeof caches !== 'undefined') {
+        try {
+          const cache = await caches.open(SEERAH_AUDIO_CACHE_NAME);
+          const cachedResp = await cache.match(buildSeerahQariAyahCacheUrl(reciter, globalAyah));
+          if (cachedResp) {
+            const blob = await cachedResp.blob();
+            const objUrl = URL.createObjectURL(blob);
+            resolved = {
+              sourceKind: 'local-cache',
+              src: objUrl,
+              revoke: () => URL.revokeObjectURL(objUrl),
+            };
+          }
+        } catch {
+          // ignore cache read error
+        }
+      }
       if (seq !== this.playSeq) {
         resolved.revoke?.();
         return;

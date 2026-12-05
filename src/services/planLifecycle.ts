@@ -9,7 +9,7 @@ const DAY_NAMES_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'ال�
 
 type PendingTaskBundle = Pick<
   ScheduledDayPlan,
-  'memorizationTask' | 'minorRevisionTask' | 'majorRevisionTask' | 'notes'
+  'memorizationTask' | 'minorRevisionTask' | 'majorRevisionTask' | 'notes' | 'isConsolidationDay'
 >;
 
 function splitDayTasks(day: ScheduledDayPlan): {
@@ -63,7 +63,8 @@ function splitDayTasks(day: ScheduledDayPlan): {
         memorizationTask: pendingMemorization,
         minorRevisionTask: pendingMinorRevision,
         majorRevisionTask: pendingMajorRevision,
-        notes: day.notes
+        notes: day.notes,
+        isConsolidationDay: day.isConsolidationDay
       }
     : undefined;
 
@@ -114,6 +115,7 @@ function schedulePendingBundles(
         dayOfWeek,
         dayNameAr: DAY_NAMES_AR[dayOfWeek],
         isRestDay: false,
+        ...(bundle.isConsolidationDay ? { isConsolidationDay: true } : {}),
         memorizationTask: bundle.memorizationTask,
         minorRevisionTask: bundle.minorRevisionTask,
         majorRevisionTask: bundle.majorRevisionTask,

@@ -12,7 +12,7 @@ export type PlanMilestoneKind =
   | 'juz'
   | 'surah';
 
-export type PlanConsolidationMode = 'milestone_ladder' | 'standard';
+export type PlanConsolidationMode = 'hierarchical_stop' | 'milestone_ladder' | 'standard';
 
 export interface PlanConsolidationMilestone {
   kind: PlanMilestoneKind;
@@ -184,13 +184,79 @@ export interface DayMilestoneEvaluation {
   firedMilestones: PlanConsolidationMilestone[];
 }
 
+export interface ConsolidationBoundaryChunk {
+  start: VerseCoordinate;
+  end: VerseCoordinate;
+  totalVerses: number;
+}
+
+/**
+ * Slices a Quranic range into daily memorization chunks while respecting
+ * Surah boundaries AND (when pace <= 20 verses/day) Rub' al-Hizb boundaries,
+ * so the learner finishes an entire Rub' cleanly and recites it before starting the next Rub'.
+ */
+export function sliceRangeAtConsolidationBoundaries(
+  startCoord: VerseCoordinate,
+  endCoord: VerseCoordinate,
+  chunkSizeVerses: number
+): ConsolidationBoundaryChunk[] {
+  const safeChunk = Math.max(1, Math.trunc(chunkSizeVerses));
+  if (safeChunk > 20) {
+    return QuranMath.sliceRangeIntoChunks(startCoord, endCoord, safeChunk);
+  }
+
+  const boundaries = buildQuranBoundaries();
+  const startAbs = QuranMath.getAbsoluteAyahIndex(startCoord.surahNumber, startCoord.ayahNumber);
+  const endAbs = QuranMath.getAbsoluteAyahIndex(endCoord.surahNumber, endCoord.ayahNumber);
+  if (startAbs <= 0 || endAbs < startAbs) return [];
+
+  const majorStops = new Set<number>();
+  for (const rub of boundaries.rubs) {
+    if (rub.endAbs >= startAbs && rub.endAbs < endAbs) {
+      majorStops.add(rub.endAbs);
+    }
+  }
+  for (const surah of boundaries.surahs) {
+    if (surah.endAbs >= startAbs && surah.endAbs < endAbs) {
+      majorStops.add(surah.endAbs);
+    }
+  }
+
+  const sortedStops = Array.from(majorStops).sort((a, b) => a - b);
+  const chunks: ConsolidationBoundaryChunk[] = [];
+  let cursorAbs = startAbs;
+  let stopPtr = 0;
+
+  while (cursorAbs <= endAbs) {
+    while (stopPtr < sortedStops.length && sortedStops[stopPtr] < cursorAbs) {
+      stopPtr++;
+    }
+    let chunkEndAbs = Math.min(endAbs, cursorAbs + safeChunk - 1);
+    if (stopPtr < sortedStops.length && sortedStops[stopPtr] <= chunkEndAbs) {
+      chunkEndAbs = sortedStops[stopPtr];
+    }
+    const start = QuranMath.getCoordinateFromAbsoluteIndex(cursorAbs);
+    const end = QuranMath.getCoordinateFromAbsoluteIndex(chunkEndAbs);
+    chunks.push({
+      start,
+      end,
+      totalVerses: chunkEndAbs - cursorAbs + 1,
+    });
+    cursorAbs = chunkEndAbs + 1;
+  }
+
+  return chunks;
+}
+
 export function createPlanConsolidationTracker(
   planStart: VerseCoordinate,
-  planEnd: VerseCoordinate
+  planEnd: VerseCoordinate,
+  options?: { dailyPaceVerses?: number }
 ) {
   const boundaries = buildQuranBoundaries();
   const planStartAbs = QuranMath.getAbsoluteAyahIndex(planStart.surahNumber, planStart.ayahNumber);
   const planEndAbs = QuranMath.getAbsoluteAyahIndex(planEnd.surahNumber, planEnd.ayahNumber);
+  const dailyPaceVerses = options?.dailyPaceVerses ?? 15;
 
   const completedPages: Array<{ pageNumber: number; startAbs: number; endAbs: number }> = [];
   const completedRubs: Array<{ rubNumber: number; startAbs: number; endAbs: number }> = [];
@@ -199,6 +265,7 @@ export function createPlanConsolidationTracker(
   const emittedHizbIds = new Set<number>();
   const emittedJuzIds = new Set<number>();
   const emittedSurahIds = new Set<number>();
+  let deferredSinglePageMilestone: PlanConsolidationMilestone | undefined;
 
   return {
     advanceDay(taskStart: VerseCoordinate, taskEnd: VerseCoordinate): DayMilestoneEvaluation {
@@ -210,6 +277,11 @@ export function createPlanConsolidationTracker(
 
       const minorCandidates: PlanConsolidationMilestone[] = [];
       const majorCandidates: PlanConsolidationMilestone[] = [];
+
+      if (deferredSinglePageMilestone) {
+        minorCandidates.push(deferredSinglePageMilestone);
+        deferredSinglePageMilestone = undefined;
+      }
 
       // 1. Page & Two-Page Consolidation Ladder
       for (const page of boundaries.pages) {
@@ -227,13 +299,14 @@ export function createPlanConsolidationTracker(
         });
 
         if (completedPages.length >= 2 && completedPages.length % 2 === 0) {
+          deferredSinglePageMilestone = undefined;
           const prevPage = completedPages[completedPages.length - 2];
           const currPage = completedPages[completedPages.length - 1];
           minorCandidates.push(
             createMilestoneFromAbs(
               'two_pages',
               `تسميع صفحتين (ص ${prevPage.pageNumber}–${currPage.pageNumber})`,
-              `محطة تثبيت: تسميع الصفحتين معاً (ص ${prevPage.pageNumber}–${currPage.pageNumber})`,
+              `محطة تثبيت: تسميع الصفحتين معاً في الماضي القريب (ص ${prevPage.pageNumber}–${currPage.pageNumber})`,
               prevPage.startAbs,
               currPage.endAbs,
               20,
@@ -252,6 +325,18 @@ export function createPlanConsolidationTracker(
               10,
               'minor'
             )
+          );
+        } else if (dailyPaceVerses < 12 && page.endAbs < planEndAbs) {
+          // Short Mushaf page (e.g. p. 2 with 5 ayahs) completed in 1 day while learner pace < 1 page:
+          // schedule full-page near-past recitation on the next active day!
+          deferredSinglePageMilestone = createMilestoneFromAbs(
+            'page',
+            `تسميع الصفحة كاملة (ص ${page.index})`,
+            `محطة تثبيت: تسميع الصفحة كاملة في الماضي القريب (ص ${page.index})`,
+            clampedStart,
+            page.endAbs,
+            12,
+            'minor'
           );
         }
       }

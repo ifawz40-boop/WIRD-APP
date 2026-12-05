@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -261,6 +261,10 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
     catch { return 'printed'; }
   });
   const mushafStageRef = useRef<HTMLElement | null>(null);
+  const mushafOnlyContainerRef = useRef<HTMLDivElement | null>(null);
+  const lockedStageViewportTopRef = useRef<number | null>(null);
+  const lockedMushafOnlyScrollTopRef = useRef<number | null>(null);
+  const shouldRestoreStageTopRef = useRef<boolean>(false);
   const [showHizbPicker, setShowHizbPicker] = useState(false);
   const [printedAyahsByPage, setPrintedAyahsByPage] = useState<Record<number, Ayah[]>>({});
   const [printedSpreadContext, setPrintedSpreadContext] = useState<PrintedMushafSpreadContext | null>(null);
@@ -544,6 +548,12 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
 
   const changePage = (nextPage: number, _options?: { scrollToStage?: boolean }) => {
     if (!Number.isInteger(nextPage) || nextPage < 1 || nextPage > 604) return;
+    if (mushafOnlyMode && mushafOnlyContainerRef.current) {
+      lockedMushafOnlyScrollTopRef.current = mushafOnlyContainerRef.current.scrollTop;
+    } else if (mushafStageRef.current && typeof window !== 'undefined') {
+      lockedStageViewportTopRef.current = mushafStageRef.current.getBoundingClientRect().top;
+      shouldRestoreStageTopRef.current = true;
+    }
     setPageJumpError('');
     setPageTurnDirection(nextPage > page ? 'next' : 'previous');
     pendingTargetRef.current = null;
@@ -789,6 +799,55 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
   );
   const khatmaProgress = readingKhatma ? getReadingKhatmaProgress(readingKhatma) : null;
 
+  // Release stage-top lock as soon as the user manually scrolls with wheel or touch
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const releaseLock = () => {
+      shouldRestoreStageTopRef.current = false;
+    };
+    window.addEventListener('wheel', releaseLock, { passive: true });
+    window.addEventListener('touchmove', releaseLock, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', releaseLock);
+      window.removeEventListener('touchmove', releaseLock);
+    };
+  }, []);
+
+  // Synchronously keep the Mushaf reading stage pinned at the exact viewport vertical level across page turns
+  useLayoutEffect(() => {
+    if (mushafOnlyMode) {
+      if (mushafOnlyContainerRef.current && lockedMushafOnlyScrollTopRef.current !== null) {
+        mushafOnlyContainerRef.current.scrollTop = lockedMushafOnlyScrollTopRef.current;
+      }
+      return;
+    }
+    if (
+      shouldRestoreStageTopRef.current &&
+      lockedStageViewportTopRef.current !== null &&
+      mushafStageRef.current &&
+      typeof window !== 'undefined'
+    ) {
+      const currentTop = mushafStageRef.current.getBoundingClientRect().top;
+      const drift = currentTop - lockedStageViewportTopRef.current;
+      if (Math.abs(drift) > 0.5) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + drift), behavior: 'auto' });
+      }
+      if (!isLoading) {
+        // Keep lock active for one animation frame after settle in case async SVG resolves on next microtask
+        const raf = window.requestAnimationFrame(() => {
+          if (shouldRestoreStageTopRef.current && lockedStageViewportTopRef.current !== null && mushafStageRef.current) {
+            const settledTop = mushafStageRef.current.getBoundingClientRect().top;
+            const settledDrift = settledTop - lockedStageViewportTopRef.current;
+            if (Math.abs(settledDrift) > 0.5) {
+              window.scrollTo({ top: Math.max(0, window.scrollY + settledDrift), behavior: 'auto' });
+            }
+          }
+        });
+        return () => window.cancelAnimationFrame(raf);
+      }
+    }
+  }, [page, visibleSpreadPages.join(','), isLoading, printedAyahsByPage[page]?.length, mushafOnlyMode]);
+
   useEffect(() => {
     if (!mushafOnlyMode || typeof document === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
@@ -800,11 +859,13 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
 
   const readerContent = (
     <div
+      ref={mushafOnlyMode ? mushafOnlyContainerRef : undefined}
       data-testid={mushafOnlyMode ? 'mushaf-only-view' : 'mushaf-reader-view'}
       dir={mushafOnlyMode ? 'rtl' : undefined}
+      style={{ overflowAnchor: 'none' }}
       className={
         mushafOnlyMode
-          ? 'fixed inset-0 z-[70] bg-[var(--wird-bg)] text-[var(--wird-text)] overflow-y-auto px-2 sm:px-6 py-3 sm:py-4 space-y-3'
+          ? 'fixed inset-0 z-[70] bg-[var(--wird-bg)] text-[var(--wird-text)] overflow-y-auto px-2 sm:px-6 py-2.5 sm:py-4 space-y-2.5'
           : `space-y-3 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-12`
       }
     >
@@ -1070,6 +1131,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors whitespace-nowrap"
             >
               <Maximize2 className="h-3.5 w-3.5" />
+              <span className="sm:hidden">المصحف فقط</span>
               <span className="hidden sm:inline">عرض المصحف فقط</span>
             </button>
           </div>
@@ -1522,7 +1584,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       <main
         ref={mushafStageRef}
         key={readerLayout === 'printed' ? 'printed-mushaf-surface' : 'flow-mushaf-surface'}
-        style={{ zoom: uiScale / 100 }}
+        style={{ zoom: uiScale / 100, overflowAnchor: 'none' }}
         onTouchStart={event => {
           // Printed Mushaf delegates all pointer/touch turning exclusively to MushafPaperFlipStage.
           if (readerLayout === 'printed' || event.touches.length !== 1) {
@@ -1565,6 +1627,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
             onSpreadContextChange={setPrintedSpreadContext}
             onFallback={() => selectReaderLayout('flow')}
             maxWidthClass={isFullWidth ? 'max-w-none' : 'max-w-7xl'}
+            distractionFree={mushafOnlyMode}
           />
         ) : (
           <div className="space-y-0">

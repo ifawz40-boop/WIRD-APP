@@ -22,6 +22,7 @@ export const SYNCED_AUXILIARY_KEYS = {
   LAST_PAGE: 'wird.quran.lastPage.v1',
   LAST_READING_POS: 'wird.quran.lastReadingPosition.v1',
   ADHKAR_PROGRESS: 'wird.adhkar.progress.v1',
+  RUQYAH_FAVORITES: 'wird.ruqyah.favorites.v1',
   SEERAH_V2: 'wird.seerah.v2',
   VIDEO_SERIES: 'wird.video.series.v1',
   TOMBSTONES: SYNC_TOMBSTONES_STORAGE_KEY,
@@ -36,6 +37,7 @@ export interface AuxiliaryDomainSnapshotV1 {
   lastReadingPositionRaw: string | null;
   readingKhatmasRaw: string | null;
   adhkarProgressRaw: string | null;
+  ruqyahFavorites?: string[];
   seerahV2Raw: string | null;
   videoSeriesRaw: string | null;
   tombstoneLedger?: SyncTombstoneLedgerV1;
@@ -57,6 +59,21 @@ function sanitizePageBookmarks(raw: unknown): number[] {
 
 function sanitizeRibbons(raw: unknown): MushafRibbonBookmark[] {
   return normalizeMushafRibbonsList(raw);
+}
+
+function sanitizeRuqyahFavorites(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const trimmed = item.trim();
+      if (trimmed.length > 0 && trimmed.length <= 80) {
+        unique.add(trimmed);
+      }
+    }
+    if (unique.size >= 200) break;
+  }
+  return Array.from(unique);
 }
 
 function safeJsonParse(raw: string | null): unknown {
@@ -94,7 +111,16 @@ export function isValidAuxiliaryDomainSnapshot(value: unknown): value is Auxilia
   const nullableBoundedString = (field: unknown, maxLen: number) =>
     field === null || (typeof field === 'string' && field.length <= maxLen);
 
+  const validRuqyahFavorites =
+    value.ruqyahFavorites === undefined ||
+    (Array.isArray(value.ruqyahFavorites) &&
+      value.ruqyahFavorites.length <= 200 &&
+      value.ruqyahFavorites.every(
+        (id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 80
+      ));
+
   return (
+    validRuqyahFavorites &&
     nullableBoundedString(value.lastReadingPositionRaw, 8_000) &&
     nullableBoundedString(value.readingKhatmasRaw, 120_000) &&
     nullableBoundedString(value.adhkarProgressRaw, 120_000) &&
@@ -231,6 +257,7 @@ export function captureAuxiliaryDomainSnapshot(
 ): AuxiliaryDomainSnapshotV1 {
   const bookmarksParsed = safeJsonParse(getRawItem(SYNCED_AUXILIARY_KEYS.PAGE_BOOKMARKS));
   const ribbonsParsed = safeJsonParse(getRawItem(SYNCED_AUXILIARY_KEYS.RIBBONS));
+  const ruqyahFavoritesParsed = safeJsonParse(getRawItem(SYNCED_AUXILIARY_KEYS.RUQYAH_FAVORITES));
   const lastPageRaw = getRawItem(SYNCED_AUXILIARY_KEYS.LAST_PAGE);
   const lastPageNum = lastPageRaw ? Number(lastPageRaw) : NaN;
   const tombstonesParsed = safeJsonParse(getRawItem(SYNCED_AUXILIARY_KEYS.TOMBSTONES));
@@ -244,6 +271,7 @@ export function captureAuxiliaryDomainSnapshot(
     lastReadingPositionRaw: pruneValidJsonBounded(getRawItem(SYNCED_AUXILIARY_KEYS.LAST_READING_POS), 8_000),
     readingKhatmasRaw: pruneReadingKhatmasRawForSync(getRawItem(SYNCED_AUXILIARY_KEYS.READING_KHATMAS_V2)),
     adhkarProgressRaw: pruneAdhkarRawForSync(getRawItem(SYNCED_AUXILIARY_KEYS.ADHKAR_PROGRESS)),
+    ruqyahFavorites: sanitizeRuqyahFavorites(ruqyahFavoritesParsed),
     seerahV2Raw: pruneValidJsonBounded(getRawItem(SYNCED_AUXILIARY_KEYS.SEERAH_V2), 48_000),
     videoSeriesRaw: pruneVideoSeriesRawForSync(getRawItem(SYNCED_AUXILIARY_KEYS.VIDEO_SERIES)),
     tombstoneLedger: normalizeSyncTombstoneLedger(tombstonesParsed),
@@ -722,6 +750,11 @@ export function mergeAuxiliaryDomainSnapshots(
     ? remote.lastReadingPositionRaw ?? local.lastReadingPositionRaw
     : local.lastReadingPositionRaw ?? remote.lastReadingPositionRaw;
 
+  const ruqyahFavorites = sanitizeRuqyahFavorites([
+    ...(local.ruqyahFavorites || []),
+    ...(remote.ruqyahFavorites || []),
+  ]).filter((itemId) => !isItemDeletedInLedger(mergedLedger, 'ruqyahFavorites', itemId));
+
   return {
     schemaVersion: 1,
     updatedAtMs: Math.max(local.updatedAtMs, remote.updatedAtMs, mergedLedger.updatedAtMs),
@@ -731,6 +764,7 @@ export function mergeAuxiliaryDomainSnapshots(
     lastReadingPositionRaw,
     readingKhatmasRaw: mergeReadingKhatmasJson(local.readingKhatmasRaw, remote.readingKhatmasRaw, mergedLedger),
     adhkarProgressRaw: mergeAdhkarJson(local.adhkarProgressRaw, remote.adhkarProgressRaw, mergedLedger),
+    ruqyahFavorites,
     seerahV2Raw: mergeSeerahV2Json(local.seerahV2Raw, remote.seerahV2Raw, mergedLedger),
     videoSeriesRaw: mergeVideoSeriesJson(local.videoSeriesRaw, remote.videoSeriesRaw, mergedLedger),
     tombstoneLedger: mergedLedger,
@@ -754,6 +788,12 @@ export function applyMergedAuxiliaryDomainSnapshot(
     return false;
   }
   if (merged.adhkarProgressRaw !== null && !setRawItem(SYNCED_AUXILIARY_KEYS.ADHKAR_PROGRESS, merged.adhkarProgressRaw)) {
+    return false;
+  }
+  if (
+    Array.isArray(merged.ruqyahFavorites) &&
+    !setRawItem(SYNCED_AUXILIARY_KEYS.RUQYAH_FAVORITES, JSON.stringify(merged.ruqyahFavorites))
+  ) {
     return false;
   }
   if (merged.seerahV2Raw !== null && !setRawItem(SYNCED_AUXILIARY_KEYS.SEERAH_V2, merged.seerahV2Raw)) {
