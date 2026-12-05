@@ -1,12 +1,33 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-05 (Fixed-Size Zero-Jump Printed Mushaf, Compact Bookmarks Panel, Showcase Handcrafted-Demo Removal & 4-Tab Priority Settings — `84` suites / `997 PASSED`)  
+**Last reconciled:** 2026-12-05 (Opposite-Page Tafsir Compact Settings Redesign & Site-Wide Multi-Viewport Responsive Fixes — `84` suites / `999 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Fixed-Size Zero-Jump Printed Mushaf, Compact Bookmarks, Showcase Cleanup & 4-Tab Priority Settings (2026-12-05)
+## Active Checkpoint — Opposite-Page Tafsir Compact Settings & Site-Wide Multi-Viewport Responsive Audit (2026-12-05)
+
+1. **Opposite-Page Tafsir Redesign with Small «إعدادات التفسير» Toggle (`src/components/library/TafsirContentPane.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/services/mushafLayoutGeometry.ts`, `e2e/ux-restructuring.spec.ts`):**
+   - Replaced the tall 4–6-row stacked Tafsir header (`~260–390px` tall, which pushed all Tafsir text out of view on `1024×768` tablets) with a sleek single-row header (`55px` tall) containing book title, Surah/Ayah subtitle, compact Prev/Next Ayah arrows, a small **`إعدادات التفسير`** (`SlidersHorizontal`, `aria-expanded`, collapsed by default) button, and Close/Return (`X`).
+   - Organized all secondary Tafsir controls cleanly inside the collapsible settings panel (`data-testid="tafsir-settings-panel"`): Tafsir book `<select>`, font size `- / +`, desktop layout switcher (`لوحة جانبية` / `استبدال المقابلة`), page ayah index toggle, and quick actions (`نسخ التفسير`, `أضف للمسبحة`, `بطاقة مشاركة`).
+   - Preserved exact `TafsirSheet` dialog keyboard focus-trap order (`إغلاق التفسير` -> `Shift+Tab` -> `نسخ الآية والتفسير` -> `Shift+Tab` -> `منصة مطوري Quran.com` -> `Escape`, matching `e2e/quran-display.spec.ts`) and updated `e2e/ux-restructuring.spec.ts` for the collapsed default toggle.
+   - Locked the opposite-page Tafsir slot via `relative md:h-full` + `md:absolute md:inset-0` and slightly expanded `computeMushafSpreadMaxWidthCss` (`isOppositeTafsirActive: true`) so both columns stay proportional with generous reading width and smooth internal scrolling (`>85%` vertical reading space on `1024×768`, `768×1024`, and `1440×900`).
+2. **Site-Wide Multi-Viewport Responsive Audit & Clipped-Feature Fixes (`src/components/layout/Header.tsx`, `src/components/series/VideoSeriesView.tsx`, `src/components/seerah/SeerahBookLanding.tsx`, `src/components/library/QuranLibraryView.tsx`, `src/components/library/QuranMushafReader.tsx`, `src/components/adhkar/AdhkarView.tsx`, `src/components/adhkar/AdhkarCard.tsx`):**
+   - **`Header.tsx`:** Fixed `360px`/`390px` mobile header crowding where page `<h1>` titles collapsed to `0–20px` and PWA Install was hidden (`hidden sm:inline-flex`), by wrapping `WirdSymbol` in a responsive `hidden sm:inline-flex` wrapper, compacting mobile action padding/CTA copy (`aria-label="جلسة اليوم"`), moving `sectionGroup` to `xl:inline-flex` and `syncLabel` to `lg:inline`, and keeping PWA Install reachable on mobile.
+   - **`VideoSeriesView.tsx`:** Fixed mobile clipping (`l:-150, r:-33`) where `إضافة سلسلة` and `معروضة بالرئيسية` were pushed off-screen on `360px`/`390px` phones by removing `shrink-0` and bounding the series `<select>` with `w-full sm:w-auto sm:max-w-[260px] max-w-full min-w-0`.
+   - **`SeerahBookLanding.tsx`:** Constrained the era filter `<select>` with `w-full sm:w-auto max-w-full min-w-0` so long era titles never overflow `360px`/`390px` cards.
+   - **`QuranLibraryView.tsx`:** Switched Surah and Juz directory grids from `lg:grid-cols-3` to `xl:grid-cols-3` and allowed card footers to wrap (`flex-wrap gap-2`) so `بدء جلسة حفظ` buttons no longer clip off-screen on `1024×768` landscape tablets with the Sidebar open.
+   - **`QuranMushafReader.tsx`, `AdhkarView.tsx`, `AdhkarCard.tsx`:** Kept the Mushaf toolbar neatly on 2 rows at `768×1024` and `1024×768` (`xl:hidden` short label on `عرض المصحف فقط`), added crisp mobile short labels on the 4 Adhkar tabs (zero `...` truncation at `360px`), and surfaced `للمسبحة` labels from `sm:` upward.
+3. **Verification (local AI Studio workspace):**
+   - Extended `src/tests/mushafStabilityAndSettingsTabs.test.ts` (`9/9` PASS) for opposite-page Tafsir geometry and responsive bounds.
+   - `npm test`: **PASS** (`84` suites, **`999 PASSED | 0 FAILED`**).
+   - `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+   - Live multi-viewport Chromium audit via `playwright-cli` across all `13` main routes × `5` viewports (`360×800`, `390×844`, `768×1024`, `1024×768`, `1280×800`) + `1440×900` opposite-page Tafsir: **PASS** (`0` overflow, `0` clipped controls, `0` hidden `<h1>`, `TafsirSheet` keyboard focus-trap verified live). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Fixed-Size Zero-Jump Printed Mushaf, Compact Bookmarks, Showcase Cleanup & 4-Tab Priority Settings (2026-12-05 — Historical)
 
 1. **Rock-Solid Fixed Size & Zero-Jump Printed Mushaf Page Turning (`src/services/mushafLayoutGeometry.ts`, `src/components/library/QuranMushafFacsimilePage.tsx`, `src/components/library/MushafPaperFlipStage.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/library/QuranMushafReader.tsx`):**
    - Locked every facsimile page (`1..604`, including opening pages `1–2` and loading frames) inside canonical `aspect-[345/550]` with `preserveAspectRatio="xMidYMid meet"` and viewport-fitted spread sizing (`computeMushafSpreadMaxWidthCss`, `w: 387px × h: 646px` per page on `1440×900`, matching `goldenquran.org/mushaf/11/`).

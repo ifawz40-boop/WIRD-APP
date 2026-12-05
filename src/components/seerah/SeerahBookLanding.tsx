@@ -286,7 +286,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
           aria-label="تصفية حسب العصر التاريخي"
           value={selectedEraId}
           onChange={(e) => setSelectedEraId(e.target.value)}
-          className="min-h-11 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+          className="min-h-11 w-full sm:w-auto max-w-full min-w-0 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
         >
           <option value="all">جميع العصور ({manifest.totalEras})</option>
           {manifest.eras.map((era) => (

@@ -348,7 +348,7 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
             <select
               aria-label="اختيار السلسلة المرئية"
               value={activeSeries.id}
@@ -356,7 +356,7 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
                 const chosen = allSeries.find((s) => s.id === e.target.value);
                 if (chosen) handleSelectSeries(chosen);
               }}
-              className="min-h-11 max-w-[260px] px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+              className="min-h-11 w-full sm:w-auto sm:max-w-[260px] max-w-full min-w-0 px-3 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
             >
               {allSeries.map((series) => {
                 const summary = getSeriesProgressSummary(series, store);

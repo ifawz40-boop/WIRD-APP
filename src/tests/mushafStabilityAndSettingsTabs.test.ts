@@ -139,5 +139,74 @@ export function runMushafStabilityAndSettingsTabsTests(): { passed: number; fail
     );
   });
 
+  test('Opposite-page Tafsir spread gives generous reading width while staying viewport-fitted', () => {
+    const regular = estimateMushafSpreadDimensions({
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      isTwoPage: true,
+      isOppositeTafsirActive: false,
+    });
+    const opposite = estimateMushafSpreadDimensions({
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      isTwoPage: true,
+      isOppositeTafsirActive: true,
+    });
+    assert(
+      opposite.spreadWidth > regular.spreadWidth,
+      `Opposite-page Tafsir spread (${opposite.spreadWidth}) should be wider than standard spread (${regular.spreadWidth})`
+    );
+    assert(opposite.leafWidth >= 420, `Opposite-page Tafsir column width ${opposite.leafWidth} should be >= 420px on 1440px desktop`);
+    assert(opposite.fitsViewportHeight, 'Opposite-page Tafsir spread must remain viewport-fitted');
+
+    const tabletOpposite = estimateMushafSpreadDimensions({
+      viewportWidth: 1024,
+      viewportHeight: 768,
+      isTwoPage: true,
+      isOppositeTafsirActive: true,
+    });
+    assert(tabletOpposite.spreadWidth <= 1000, `Tablet opposite spread ${tabletOpposite.spreadWidth} must not overflow 1024px`);
+  });
+
+  test('TafsirContentPane collapses settings behind compact toggle and preserves responsive bounds across views', () => {
+    const tafsirSource = fs.readFileSync(
+      path.resolve('./src/components/library/TafsirContentPane.tsx'),
+      'utf8'
+    );
+    const seriesSource = fs.readFileSync(
+      path.resolve('./src/components/series/VideoSeriesView.tsx'),
+      'utf8'
+    );
+    const seerahLandingSource = fs.readFileSync(
+      path.resolve('./src/components/seerah/SeerahBookLanding.tsx'),
+      'utf8'
+    );
+    const librarySource = fs.readFileSync(
+      path.resolve('./src/components/library/QuranLibraryView.tsx'),
+      'utf8'
+    );
+
+    assert(
+      tafsirSource.includes('useState(false)') && tafsirSource.includes('aria-label="إعدادات التفسير"'),
+      'TafsirContentPane must collapse settings behind a compact settings toggle by default'
+    );
+    assert(
+      tafsirSource.includes('data-testid="tafsir-settings-panel"'),
+      'TafsirContentPane must expose the collapsible settings panel region'
+    );
+    assert(
+      seriesSource.includes('w-full sm:w-auto sm:max-w-[260px] max-w-full min-w-0'),
+      'VideoSeriesView selector must stay constrained within mobile viewport width'
+    );
+    assert(
+      seerahLandingSource.includes('w-full sm:w-auto max-w-full min-w-0'),
+      'SeerahBookLanding era selector must not overflow small mobile screens'
+    );
+    assert(
+      librarySource.includes('grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'),
+      'QuranLibraryView directory grid must use 2 columns on 1024px tablets to prevent card action clipping'
+    );
+  });
+
   return { passed, failed };
 }

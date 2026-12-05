@@ -107,9 +107,9 @@ export const Header: React.FC<HeaderProps> = ({
   const sectionGroup = TAB_SECTION_GROUPS[currentTab];
 
   return (
-    <header className="sticky top-0 z-30 h-14 sm:h-15 bg-[var(--wird-header-glass)] backdrop-blur-md border-b border-[var(--wird-border)] px-3.5 sm:px-6 flex items-center justify-between gap-3 transition-colors duration-150">
+    <header className="sticky top-0 z-30 h-14 sm:h-15 bg-[var(--wird-header-glass)] backdrop-blur-md border-b border-[var(--wird-border)] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 transition-colors duration-150">
       {/* Zone 1: Navigation Toggle + Editorial Breadcrumb Title */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
         {onToggleSidebar && (
           <button
             type="button"
@@ -136,17 +136,16 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        <div className="min-w-0 flex items-center gap-2.5">
-          <WirdSymbol
-            size={28}
-            className={isSidebarOpen ? 'lg:hidden' : ''}
-          />
-          <div className="min-w-0 flex items-baseline gap-2">
-            <h1 className="text-sm sm:text-base font-bold text-[var(--wird-text)] truncate whitespace-nowrap leading-tight">
+        <div className="min-w-0 flex-1 flex items-center gap-2">
+          <span className={isSidebarOpen ? 'hidden sm:inline-flex lg:hidden shrink-0' : 'hidden sm:inline-flex shrink-0'}>
+            <WirdSymbol size={26} />
+          </span>
+          <div className="min-w-0 flex-1 flex items-baseline gap-2">
+            <h1 className="text-[13px] sm:text-base font-bold text-[var(--wird-text)] truncate whitespace-nowrap leading-tight">
               {tabTitle}
             </h1>
             {sectionGroup && (
-              <span className="hidden md:inline-flex items-center gap-2 text-xs text-[var(--wird-muted)] whitespace-nowrap shrink-0">
+              <span className="hidden xl:inline-flex items-center gap-2 text-xs text-[var(--wird-muted)] whitespace-nowrap shrink-0">
                 <span aria-hidden="true" className="opacity-45">
                   ·
                 </span>
@@ -158,16 +157,17 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Zone 2: Restraint Utility Controls & Single Contextual Primary Action */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
         {!isStandalone && pwaInstallPrompt && onInstallPwa && (
           <button
             type="button"
             onClick={onInstallPwa}
-            className="hidden sm:inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[var(--wird-text)] bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] rounded-[var(--wird-radius-control)] hover:border-[var(--wird-border-strong)] transition-colors whitespace-nowrap shrink-0 wird-focus-ring"
+            aria-label="تثبيت التطبيق على الجهاز"
+            className="inline-flex min-h-11 min-w-10 sm:min-w-0 items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-semibold text-[var(--wird-text)] bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] rounded-[var(--wird-radius-control)] hover:border-[var(--wird-border-strong)] transition-colors whitespace-nowrap shrink-0 wird-focus-ring"
             title="تثبيت التطبيق على الجهاز للعمل دون إنترنت"
           >
-            <Download className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span>تثبيت</span>
+            <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+            <span className="hidden sm:inline">تثبيت</span>
           </button>
         )}
 
@@ -176,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           onClick={() => void triggerSync({ manual: true })}
           disabled={status === 'syncing'}
-          className={`min-h-11 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-[var(--wird-radius-control)] transition-colors whitespace-nowrap shrink-0 wird-focus-ring ${
+          className={`min-h-11 min-w-10 sm:min-w-0 inline-flex items-center justify-center gap-1.5 px-1.5 sm:px-2.5 py-1.5 text-xs font-semibold rounded-[var(--wird-radius-control)] transition-colors whitespace-nowrap shrink-0 wird-focus-ring ${
             status === 'synced'
               ? 'text-[var(--wird-primary)] dark:text-emerald-300 hover:bg-[var(--wird-surface-muted)]'
               : status === 'syncing' || status === 'partial' || status === 'unverified'
@@ -199,7 +199,7 @@ export const Header: React.FC<HeaderProps> = ({
           ) : (
             <Cloud className="w-4 h-4" />
           )}
-          <span className="hidden sm:inline">{syncLabel}</span>
+          <span className="hidden lg:inline">{syncLabel}</span>
           {pendingCount > 0 && (
             <span className="text-[11px] font-mono wird-tabular opacity-85">
               ({pendingCount})
@@ -253,12 +253,12 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenThemeCustomizer}
             data-theme-customizer-trigger
-            className="min-h-11 inline-flex items-center justify-center gap-1.5 px-2.5 text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)] rounded-[var(--wird-radius-control)] transition-colors wird-focus-ring"
+            className="min-h-11 min-w-10 sm:min-w-0 inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)] rounded-[var(--wird-radius-control)] transition-colors wird-focus-ring"
             title={`تخصيص التصميم والمظهر (النشط: ${activeDesign === 'design-b' ? 'التصميم B' : 'التصميم A'})`}
             aria-label="تخصيص التصميم والمظهر"
           >
             <Palette className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span className="hidden sm:inline text-[11px] font-bold text-[var(--wird-muted)]">
+            <span className="hidden md:inline text-[11px] font-bold text-[var(--wird-muted)]">
               {activeDesign === 'design-b' ? 'B' : 'A'}
             </span>
           </button>
@@ -268,7 +268,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="min-h-11 min-w-11 inline-flex items-center justify-center text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)] rounded-[var(--wird-radius-control)] transition-colors wird-focus-ring"
+          className="min-h-11 min-w-10 sm:min-w-11 inline-flex items-center justify-center text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)] rounded-[var(--wird-radius-control)] transition-colors wird-focus-ring"
           title={
             profile.theme === 'dark'
               ? 'التبديل إلى الوضع النهاري'
@@ -288,10 +288,13 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onStartDailySession}
-            className="wird-btn-primary min-h-10 sm:min-h-11 px-3.5 sm:px-4 py-2 text-xs sm:text-[13px] whitespace-nowrap shrink-0 wird-focus-ring"
+            aria-label="جلسة اليوم"
+            className="wird-btn-primary min-h-10 sm:min-h-11 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] whitespace-nowrap shrink-0 wird-focus-ring"
           >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>جلسة اليوم</span>
+            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+            <span>
+              جلسة<span className="hidden sm:inline"> اليوم</span>
+            </span>
           </button>
         )}
       </div>

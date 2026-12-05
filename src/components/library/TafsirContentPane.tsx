@@ -14,6 +14,7 @@ import {
   PanelLeft,
   PlusCircle,
   RefreshCw,
+  SlidersHorizontal,
   X,
   ZoomIn,
   ZoomOut
@@ -128,6 +129,7 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
   const [exportingCard, setExportingCard] = useState(false);
   const [tasbihFeedback, setTasbihFeedback] = useState<'idle' | 'added' | 'exists'>('idle');
   const [viewMode, setViewMode] = useState<'single_ayah' | 'page_overview'>('single_ayah');
+  const [showSettings, setShowSettings] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const tasbihTimerRef = useRef<number | null>(null);
 
@@ -286,41 +288,58 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-[var(--wird-surface)] text-[var(--wird-text)]">
-      {/* Header */}
-      <div className={`flex flex-col border-b border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/90 shrink-0 ${compactHeader ? 'px-4 py-3 space-y-2.5' : 'px-5 py-3.5 space-y-3'}`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] flex items-center justify-center shadow-xs shrink-0 border border-[var(--wird-border-gold)]">
-              <BookOpen className="w-4 h-4" />
+      {/* Slim Single-Row Header + Collapsible Tafsir Settings Popover */}
+      <div
+        className={`flex flex-col border-b border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/95 shrink-0 ${
+          compactHeader ? 'px-3 py-2' : 'px-4 py-2.5 sm:px-5'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          {/* Book Title & Active Ayah */}
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div
+              className={`${
+                compactHeader ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
+              } bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] flex items-center justify-center shadow-xs shrink-0 border border-[var(--wird-border-gold)]`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
             </div>
-            <div className="min-w-0">
-              <h2 id={titleId} className="font-bold text-[var(--wird-text)] text-sm md:text-base font-quran truncate">
+            <div className="min-w-0 flex-1">
+              <h2
+                id={titleId}
+                className={`font-bold text-[var(--wird-text)] font-quran truncate leading-snug ${
+                  compactHeader ? 'text-xs sm:text-sm' : 'text-sm md:text-base'
+                }`}
+              >
                 {currentBookName}
               </h2>
-              <p className="text-xs text-[var(--wird-muted)] truncate">
+              <p className="text-[11px] text-[var(--wird-muted)] truncate tabular-nums">
                 سورة {surah?.name || ayah.surahNumber} · الآية {ayah.numberInSurah}
                 {pageNumber ? ` · ص ${pageNumber}` : ''}
-                {currentAuthor ? ` · ${currentAuthor}` : ''}
+                {!compactHeader && currentAuthor ? ` · ${currentAuthor}` : ''}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyTafsir}
-              disabled={isLoading || !rawText}
-              aria-label="نسخ الآية والتفسير"
-              title="نسخ الآية والتفسير للمشاركة"
-              className={`min-h-10 min-w-10 px-2.5 py-1.5 rounded-[var(--wird-radius-control)] border transition-all text-xs font-semibold flex items-center gap-1.5 ${
-                copied
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                  : 'bg-[var(--wird-surface)] border-[var(--wird-border-strong)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-              } disabled:opacity-40`}
-            >
-              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-[var(--wird-muted)]" />}
-              <span className="hidden sm:inline">{copied ? 'تم النسخ' : 'نسخ'}</span>
-            </button>
+          {/* Compact Action Strip: Prev/Next Ayah + Small Settings Button + Close/Return */}
+          <div className="flex items-center gap-1 shrink-0">
+            {!compactHeader && (
+              <button
+                type="button"
+                onClick={handleCopyTafsir}
+                disabled={isLoading || !rawText}
+                aria-label="نسخ الآية والتفسير"
+                title="نسخ الآية والتفسير للمشاركة"
+                className={`order-3 min-h-9 min-w-9 px-2 py-1 rounded-lg border transition-all text-[11px] font-bold flex items-center justify-center gap-1 ${
+                  copied
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                    : 'bg-[var(--wird-surface)] border-[var(--wird-border-strong)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                } disabled:opacity-40`}
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-[var(--wird-muted)]" />}
+                <span className="hidden sm:inline">{copied ? 'تم النسخ' : 'نسخ'}</span>
+              </button>
+            )}
 
             {onClose && (
               <button
@@ -328,197 +347,206 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                 onClick={onClose}
                 ref={closeButtonRef}
                 aria-label={returnToMushafLabel || 'إغلاق التفسير'}
-                className="min-h-10 min-w-10 px-2.5 py-1.5 rounded-[var(--wird-radius-control)] hover:bg-[var(--wird-surface)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] transition-colors inline-flex items-center gap-1 text-xs font-bold"
+                title={returnToMushafLabel || 'إغلاق التفسير'}
+                className="order-4 min-h-9 min-w-9 px-2 py-1 rounded-lg border border-transparent hover:border-[var(--wird-border)] hover:bg-[var(--wird-surface)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] transition-colors inline-flex items-center justify-center gap-1 text-[11px] font-bold"
               >
-                <X className="w-4 h-4" />
-                {returnToMushafLabel && <span className="hidden sm:inline">{returnToMushafLabel}</span>}
+                <X className="w-4 h-4 shrink-0" />
+                {returnToMushafLabel && !compactHeader && (
+                  <span className="hidden sm:inline">{returnToMushafLabel}</span>
+                )}
               </button>
             )}
+
+            <div className="order-1 inline-flex items-center rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] p-0.5">
+              <button
+                type="button"
+                disabled={!hasPrevAyah || isStepping}
+                onClick={() => void handleStepAyah('prev')}
+                aria-label="تفسير الآية السابقة"
+                title="الآية السابقة"
+                className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-md text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)] disabled:opacity-35 transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={!hasNextAyah || isStepping}
+                onClick={() => void handleStepAyah('next')}
+                aria-label="تفسير الآية التالية"
+                title="الآية التالية"
+                className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-md text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)] disabled:opacity-35 transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="tafsir-settings-toggle"
+              aria-label="إعدادات التفسير"
+              aria-expanded={showSettings}
+              title="إعدادات التفسير (الكتاب، حجم الخط، التخطيط، والمشاركة)"
+              onClick={() => setShowSettings(prev => !prev)}
+              className={`order-2 min-h-9 px-2 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                showSettings
+                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                  : 'bg-[var(--wird-surface)] border-[var(--wird-border-strong)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span className={compactHeader ? 'hidden xl:inline' : 'hidden sm:inline'}>إعدادات</span>
+            </button>
           </div>
         </div>
 
-        {/* Context-aware Ayah Stepping & Page Tafsir Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--wird-border)] text-xs">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!hasPrevAyah || isStepping}
-              onClick={() => void handleStepAyah('prev')}
-              aria-label="تفسير الآية السابقة"
-              className="min-h-10 inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors"
-            >
-              <ChevronRight className="w-4 h-4" /> الآية السابقة
-            </button>
-            <button
-              type="button"
-              disabled={!hasNextAyah || isStepping}
-              onClick={() => void handleStepAyah('next')}
-              aria-label="تفسير الآية التالية"
-              className="min-h-10 inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] disabled:opacity-40 transition-colors"
-            >
-              الآية التالية <ChevronLeft className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {syncReadingPageAction && (
-              <button
-                type="button"
-                onClick={syncReadingPageAction.onSync}
-                className="min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] px-3 py-1.5 font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>تفسير صفحة {syncReadingPageAction.pageNumber}</span>
-              </button>
-            )}
-
-            {pageAyahs && pageAyahs.length > 0 && (
-              <button
-                type="button"
-                aria-pressed={viewMode === 'page_overview'}
-                onClick={() => setViewMode(prev => (prev === 'page_overview' ? 'single_ayah' : 'page_overview'))}
-                className={`min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 font-bold transition-colors ${
-                  viewMode === 'page_overview'
-                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                    : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border-strong)] hover:border-[var(--wird-accent)]'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>فهرس آيات الصفحة ({pageAyahs.length})</span>
-              </button>
-            )}
-
-            {desktopLayout && onChangeDesktopLayout && (
-              <div
-                role="group"
-                aria-label="تخطيط عرض التفسير بجانب المصحف"
-                className="inline-flex rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface)] p-0.5"
-              >
-                <button
-                  type="button"
-                  aria-pressed={desktopLayout === 'panel'}
-                  onClick={() => onChangeDesktopLayout('panel')}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
-                    desktopLayout === 'panel'
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                      : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                  }`}
-                >
-                  <PanelLeft className="w-3.5 h-3.5" />
-                  <span>لوحة جانبية</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={desktopLayout === 'replace_opposite'}
-                  onClick={() => onChangeDesktopLayout('replace_opposite')}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
-                    desktopLayout === 'replace_opposite'
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                      : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                  }`}
-                >
-                  استبدال المقابلة
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Edition Selector & Font Scaler Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--wird-border)] text-xs">
-          <label className="flex items-center gap-2 text-xs text-[var(--wird-muted)]">
-            <span className="text-[11px] font-semibold shrink-0">كتاب التفسير</span>
-            <select
-              aria-label="اختيار كتاب التفسير"
-              value={selectedBookId}
-              onChange={event => handleSelectBook(Number(event.target.value))}
-              className="min-h-10 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-            >
-              {TAFSIR_EDITIONS.map(edition => (
-                <option key={edition.id} value={edition.id}>
-                  {edition.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="flex items-center gap-1 bg-[var(--wird-surface)] border border-[var(--wird-border)] rounded-[var(--wird-radius-control)] p-0.5">
-            <button
-              type="button"
-              onClick={() => handleAdjustFontSize('decrease')}
-              disabled={fontSizeIndex === 0}
-              aria-label="تصغير خط التفسير"
-              title="تصغير خط التفسير"
-              className="min-h-10 min-w-10 p-1 hover:bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] rounded-lg disabled:opacity-30 flex items-center justify-center"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-1.5 text-[11px] font-mono font-medium text-[var(--wird-muted)]">
-              {currentSizeConfig.label}
+        {/* Contextual 1-line Sync Banner when Mushaf page turned away from inspected Tafsir page */}
+        {syncReadingPageAction && (
+          <div className="mt-2 pt-2 border-t border-[var(--wird-border)] flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-[var(--wird-muted)] truncate">
+              انتقلت الصفحة إلى ص {syncReadingPageAction.pageNumber}
             </span>
             <button
               type="button"
-              onClick={() => handleAdjustFontSize('increase')}
-              disabled={fontSizeIndex === FONT_SIZES.length - 1}
-              aria-label="تكبير خط التفسير"
-              title="تكبير خط التفسير"
-              className="min-h-10 min-w-10 p-1 hover:bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] rounded-lg disabled:opacity-30 flex items-center justify-center"
+              onClick={syncReadingPageAction.onSync}
+              className="min-h-8 inline-flex items-center gap-1.5 rounded-lg border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] px-2.5 py-1 font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap shrink-0"
             >
-              <ZoomIn className="w-3.5 h-3.5" />
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>تفسير صفحة {syncReadingPageAction.pageNumber}</span>
             </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-24 md:p-5 lg:pb-6 space-y-5">
-        {viewMode === 'page_overview' && pageAyahs && pageAyahs.length > 0 && (
-          <div className="rounded-2xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-3.5 space-y-2.5">
-            <p className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-              اختر آية من الصفحة {pageNumber ? `(${pageNumber})` : ''} لقراءة تفسيرها مباشرة:
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {pageAyahs.map(pageItem => {
-                const isSelected =
-                  pageItem.surahNumber === ayah.surahNumber &&
-                  pageItem.numberInSurah === ayah.numberInSurah;
-                const itemSurah = ALL_SURAHS.find(s => s.number === pageItem.surahNumber);
-                return (
-                  <button
-                    key={pageItem.number}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      onSelectAyah(pageItem);
-                      setViewMode('single_ayah');
-                    }}
-                    className={`min-h-10 px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
-                      isSelected
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                        : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border-strong)] hover:border-[var(--wird-accent)]'
-                    }`}
-                  >
-                    {itemSurah?.name || pageItem.surahNumber}: {pageItem.numberInSurah}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         )}
 
-        {/* Ayah Display */}
-        <div className="rounded-2xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] p-4 md:p-5 relative overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-xs text-[var(--wird-accent)] font-semibold border-b border-[var(--wird-border)] pb-2">
-            <span>نص الآية الكريمة</span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-sans-ui text-[11px] font-bold">
-                سورة {surah?.name || ayah.surahNumber} · الآية {ayah.numberInSurah}
-              </span>
+        {/* Collapsible Tafsir Settings Drawer (Compact, Organized, Zero Clutter by Default) */}
+        {showSettings && (
+          <div
+            role="region"
+            aria-label="لوحة إعدادات التفسير"
+            data-testid="tafsir-settings-panel"
+            className="mt-2.5 pt-2.5 border-t border-[var(--wird-border)] space-y-2.5 text-xs"
+          >
+            {/* Row 1: Tafsir Book Edition + Font Size */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 min-w-0 flex-1 text-[var(--wird-muted)]">
+                <span className="text-[11px] font-bold shrink-0">الكتاب</span>
+                <select
+                  aria-label="اختيار كتاب التفسير"
+                  value={selectedBookId}
+                  onChange={event => handleSelectBook(Number(event.target.value))}
+                  className="min-h-9 min-w-0 flex-1 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+                >
+                  {TAFSIR_EDITIONS.map(edition => (
+                    <option key={edition.id} value={edition.id}>
+                      {edition.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex items-center gap-0.5 bg-[var(--wird-surface)] border border-[var(--wird-border)] rounded-lg p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleAdjustFontSize('decrease')}
+                  disabled={fontSizeIndex === 0}
+                  aria-label="تصغير خط التفسير"
+                  title="تصغير خط التفسير"
+                  className="min-h-8 min-w-8 p-1 hover:bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] rounded-md disabled:opacity-30 flex items-center justify-center"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-1.5 text-[11px] font-mono font-medium text-[var(--wird-muted)]">
+                  {currentSizeConfig.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAdjustFontSize('increase')}
+                  disabled={fontSizeIndex === FONT_SIZES.length - 1}
+                  aria-label="تكبير خط التفسير"
+                  title="تكبير خط التفسير"
+                  className="min-h-8 min-w-8 p-1 hover:bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] rounded-md disabled:opacity-30 flex items-center justify-center"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2: Layout Switcher (Desktop) + Page Ayahs Index */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {desktopLayout && onChangeDesktopLayout && (
+                <div
+                  role="group"
+                  aria-label="تخطيط عرض التفسير بجانب المصحف"
+                  className="inline-flex rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={desktopLayout === 'panel'}
+                    onClick={() => onChangeDesktopLayout('panel')}
+                    className={`min-h-8 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
+                      desktopLayout === 'panel'
+                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                        : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                    }`}
+                  >
+                    <PanelLeft className="w-3.5 h-3.5" />
+                    <span>لوحة جانبية</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={desktopLayout === 'replace_opposite'}
+                    onClick={() => onChangeDesktopLayout('replace_opposite')}
+                    className={`min-h-8 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                      desktopLayout === 'replace_opposite'
+                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                        : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                    }`}
+                  >
+                    استبدال المقابلة
+                  </button>
+                </div>
+              )}
+
+              {pageAyahs && pageAyahs.length > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'page_overview'}
+                  onClick={() => {
+                    setViewMode(prev => (prev === 'page_overview' ? 'single_ayah' : 'page_overview'));
+                    setShowSettings(false);
+                  }}
+                  className={`min-h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    viewMode === 'page_overview'
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                      : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border-strong)] hover:border-[var(--wird-accent)]'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>فهرس آيات الصفحة ({pageAyahs.length})</span>
+                </button>
+              )}
+            </div>
+
+            {/* Row 3: Quick Actions (Copy, Add to Tasbih, Share Card) */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--wird-border)]/70">
+              <button
+                type="button"
+                onClick={handleCopyTafsir}
+                disabled={isLoading || !rawText}
+                aria-label="نسخ الآية والتفسير"
+                className={`min-h-8 px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                  copied
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                    : 'bg-[var(--wird-surface)] border-[var(--wird-border)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                } disabled:opacity-40`}
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-[var(--wird-muted)]" />}
+                <span>{copied ? 'تم النسخ' : 'نسخ التفسير'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => void handleAddAyahToTasbih()}
                 aria-label="إضافة الآية إلى المسبحة الإلكترونية"
-                className={`min-h-9 px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                className={`min-h-8 px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
                   tasbihFeedback !== 'idle'
                     ? 'bg-emerald-600/12 border-emerald-600/40 text-emerald-700 dark:text-emerald-300'
                     : 'bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[var(--wird-text)]'
@@ -537,24 +565,117 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                       : 'أضف للمسبحة'}
                 </span>
               </button>
+
               <button
                 type="button"
                 onClick={() => void handleExportCard()}
                 disabled={exportingCard}
                 aria-label="حفظ بطاقة مصورة للآية"
-                className="min-h-9 px-2.5 py-1 rounded-lg border bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1 disabled:opacity-40"
+                className="min-h-8 px-2.5 py-1 rounded-lg border bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1 disabled:opacity-40"
               >
                 <Download className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
                 <span>{exportingCard ? 'جارٍ التصميم...' : 'بطاقة مشاركة'}</span>
               </button>
             </div>
           </div>
+        )}
+      </div>
 
-          <p className="font-quran text-xl md:text-2xl leading-[2.3] text-right text-[var(--wird-text)]">
+      {/* Scrollable Body */}
+      <div
+        className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${
+          compactHeader ? 'p-3 sm:p-4 pb-8 space-y-3.5' : 'p-4 pb-20 md:p-5 lg:pb-6 space-y-4'
+        }`}
+      >
+        {viewMode === 'page_overview' && pageAyahs && pageAyahs.length > 0 && (
+          <div className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                اختر آية من الصفحة {pageNumber ? `(${pageNumber})` : ''}:
+              </p>
+              <button
+                type="button"
+                onClick={() => setViewMode('single_ayah')}
+                className="text-[11px] font-bold text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+              >
+                إغلاق الفهرس
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {pageAyahs.map(pageItem => {
+                const isSelected =
+                  pageItem.surahNumber === ayah.surahNumber &&
+                  pageItem.numberInSurah === ayah.numberInSurah;
+                const itemSurah = ALL_SURAHS.find(s => s.number === pageItem.surahNumber);
+                return (
+                  <button
+                    key={pageItem.number}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      onSelectAyah(pageItem);
+                      setViewMode('single_ayah');
+                    }}
+                    className={`min-h-9 px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
+                      isSelected
+                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                        : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border-strong)] hover:border-[var(--wird-accent)]'
+                    }`}
+                  >
+                    {itemSurah?.name || pageItem.surahNumber}: {pageItem.numberInSurah}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Ayah Display (Compact & Crisp in Opposite-Page Mode so Tafsir Text Commands the Page) */}
+        <div
+          className={`rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] relative overflow-hidden ${
+            compactHeader ? 'p-3' : 'p-4 md:p-5'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-1.5 text-[11px] text-[var(--wird-accent)] font-bold">
+            <span>سورة {surah?.name || ayah.surahNumber} · الآية {ayah.numberInSurah}</span>
+            {!compactHeader && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleAddAyahToTasbih()}
+                  aria-label="إضافة الآية إلى المسبحة الإلكترونية"
+                  className={`min-h-8 px-2 py-0.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                    tasbihFeedback !== 'idle'
+                      ? 'bg-emerald-600/12 border-emerald-600/40 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[var(--wird-text)]'
+                  }`}
+                >
+                  {tasbihFeedback !== 'idle' ? (
+                    <Check className="w-3 h-3" />
+                  ) : (
+                    <PlusCircle className="w-3 h-3 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                  )}
+                  <span>
+                    {tasbihFeedback === 'added'
+                      ? 'أُضيفت للمسبحة'
+                      : tasbihFeedback === 'exists'
+                        ? 'في المسبحة'
+                        : 'أضف للمسبحة'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <p
+            className={`font-quran text-right text-[var(--wird-text)] ${
+              compactHeader ? 'text-base sm:text-lg leading-[2.05]' : 'text-xl md:text-2xl leading-[2.3]'
+            }`}
+          >
             <QuranText surahNumber={ayah.surahNumber} ayahNumber={ayah.numberInSurah}>
               {ayah.text}
             </QuranText>{' '}
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-[var(--wird-accent)] text-[var(--wird-accent)] bg-[var(--wird-surface)] font-sans text-xs align-middle font-bold mx-1 tabular-nums">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-[var(--wird-accent)] text-[var(--wird-accent)] bg-[var(--wird-surface)] font-sans text-[11px] align-middle font-bold mx-1 tabular-nums">
               {ayah.numberInSurah}
             </span>
           </p>
@@ -597,13 +718,13 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
 
         {/* Tafsir Text */}
         {!isLoading && !error && segments.length > 0 && (
-          <article className={`p-1 space-y-3 text-[var(--wird-text)] ${currentSizeConfig.sizeClass} text-justify font-sans-ui`}>
-            <div className="flex items-center gap-2 pb-2 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border-b border-[var(--wird-border)]">
+          <article className={`p-0.5 space-y-2.5 text-[var(--wird-text)] ${currentSizeConfig.sizeClass} text-right font-sans-ui`}>
+            <div className="flex items-center gap-1.5 pb-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border-b border-[var(--wird-border)]">
               <BookOpen className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-              <span>بيان المعنى والشرح:</span>
+              <span>بيان المعنى والشرح</span>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {renderSegmentBlocks(segments)}
             </div>
           </article>

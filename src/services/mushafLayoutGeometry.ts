@@ -31,18 +31,20 @@ export function computeMushafSpreadMaxWidthCss(
   // Vertical chrome reservation (px): header + toolbar + thin spread bar + margins
   // Keeps 100% of both facing pages visible above the fold on 1440x900 laptops (matching goldenquran.org),
   // while Mushaf-Only mode expands to command almost the entire screen.
-  const reservedVerticalPx = distractionFree ? 104 : 300;
+  const reservedVerticalPx = distractionFree ? 104 : isOppositeTafsirActive ? 250 : 300;
   // Minimum leaf height floor so tiny landscape windows remain legible
-  const minLeafHeightPx = distractionFree ? 440 : 390;
-  const maxLeafHeightPx = distractionFree ? 840 : 640;
+  const minLeafHeightPx = distractionFree ? 440 : isOppositeTafsirActive ? 450 : 390;
+  const maxLeafHeightPx = distractionFree ? 840 : isOppositeTafsirActive ? 690 : 640;
 
   // Target width for a 2-page spread (or opposite-tafsir 2-column spread) vs 1-page
-  const ratio = isTwoPage || isOppositeTafsirActive
+  const ratio = isOppositeTafsirActive
+    ? MUSHAF_SPREAD_ASPECT_RATIO * 1.12
+    : isTwoPage
     ? MUSHAF_SPREAD_ASPECT_RATIO
     : MUSHAF_PAGE_ASPECT_RATIO;
 
   // Include ~52px for horizontal padding + fore-edge binding thickness
-  const bindingOverheadPx = isTwoPage ? 52 : 34;
+  const bindingOverheadPx = isTwoPage || isOppositeTafsirActive ? 52 : 34;
 
   // Example on 1440×900 desktop (2-page, normal mode):
   // leafH = clamp(390px, 100dvh - 300px, 640px) -> 600px
@@ -59,13 +61,24 @@ export function estimateMushafSpreadDimensions(params: {
   viewportHeight: number;
   isTwoPage: boolean;
   distractionFree?: boolean;
+  isOppositeTafsirActive?: boolean;
 }): { spreadWidth: number; leafWidth: number; leafHeight: number; fitsViewportHeight: boolean } {
-  const { viewportWidth, viewportHeight, isTwoPage, distractionFree = false } = params;
-  const reservedVerticalPx = distractionFree ? 104 : 300;
-  const minLeafHeightPx = distractionFree ? 440 : 390;
-  const maxLeafHeightPx = distractionFree ? 840 : 640;
-  const ratio = isTwoPage ? MUSHAF_SPREAD_ASPECT_RATIO : MUSHAF_PAGE_ASPECT_RATIO;
-  const bindingOverheadPx = isTwoPage ? 52 : 34;
+  const {
+    viewportWidth,
+    viewportHeight,
+    isTwoPage,
+    distractionFree = false,
+    isOppositeTafsirActive = false,
+  } = params;
+  const reservedVerticalPx = distractionFree ? 104 : isOppositeTafsirActive ? 250 : 300;
+  const minLeafHeightPx = distractionFree ? 440 : isOppositeTafsirActive ? 450 : 390;
+  const maxLeafHeightPx = distractionFree ? 840 : isOppositeTafsirActive ? 690 : 640;
+  const ratio = isOppositeTafsirActive
+    ? MUSHAF_SPREAD_ASPECT_RATIO * 1.12
+    : isTwoPage
+    ? MUSHAF_SPREAD_ASPECT_RATIO
+    : MUSHAF_PAGE_ASPECT_RATIO;
+  const bindingOverheadPx = isTwoPage || isOppositeTafsirActive ? 52 : 34;
 
   const targetLeafHeight = Math.min(
     maxLeafHeightPx,
@@ -75,7 +88,7 @@ export function estimateMushafSpreadDimensions(params: {
   const availableWidth = Math.max(280, viewportWidth - 24);
   const spreadWidth = Math.round(Math.min(availableWidth, idealSpreadWidth));
   const innerWidth = Math.max(240, spreadWidth - bindingOverheadPx);
-  const leafWidth = Math.round(isTwoPage ? innerWidth / 2 : innerWidth);
+  const leafWidth = Math.round(isTwoPage || isOppositeTafsirActive ? innerWidth / 2 : innerWidth);
   const leafHeight = Math.round(leafWidth / MUSHAF_PAGE_ASPECT_RATIO);
 
   return {

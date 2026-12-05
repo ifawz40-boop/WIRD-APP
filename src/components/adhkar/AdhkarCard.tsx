@@ -183,7 +183,7 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
               }`}
             >
               {isInTasbih ? <Check className="w-3.5 h-3.5 shrink-0" /> : <PlusCircle className="w-3.5 h-3.5 shrink-0" />}
-              <span className="hidden md:inline">{isInTasbih ? 'في المسبحة' : 'للمسبحة'}</span>
+              <span className="hidden sm:inline">{isInTasbih ? 'في المسبحة' : 'للمسبحة'}</span>
             </button>
           )}
 

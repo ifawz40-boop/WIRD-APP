@@ -141,9 +141,12 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 1' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toBeVisible();
 
-    // Open Tafsir on page 1 -> verify both slide-over panel & opposite-page replacement + return button
+    // Open Tafsir on page 1 -> verify settings start collapsed and switching layouts works via compact settings button
     await page.getByRole('button', { name: 'تفسير الآية 2 من سورة الفاتحة' }).click();
     await expect(page.getByRole('button', { name: 'الآية التالية' })).toBeVisible();
+    const tafsirSettingsBtn = page.getByRole('button', { name: 'إعدادات التفسير' });
+    await expect(tafsirSettingsBtn).toHaveAttribute('aria-expanded', 'false');
+    await tafsirSettingsBtn.click();
 
     // Switch to slide-over side panel (keeps both facing pages visible)
     const panelBtn = page.getByRole('button', { name: 'لوحة جانبية' });
@@ -152,6 +155,10 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toBeVisible();
 
     // Switch to opposite-page replacement and verify "العودة لصفحة المصحف"
+    const sideSettingsBtn = page.getByRole('complementary', { name: 'لوحة التفسير الجانبية' }).getByRole('button', { name: 'إعدادات التفسير' });
+    if ((await sideSettingsBtn.getAttribute('aria-expanded')) !== 'true') {
+      await sideSettingsBtn.click();
+    }
     await page.getByRole('button', { name: 'استبدال المقابلة' }).click();
     await expect(page.locator('section[aria-label="التفسير بدلاً من الصفحة المقابلة"]')).toBeVisible();
     await page.getByRole('button', { name: 'العودة لصفحة المصحف' }).click();
@@ -234,6 +241,10 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
 
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 1' })).toBeVisible();
     await page.getByRole('button', { name: 'تفسير الآية 1 من سورة الفاتحة' }).click();
+    const tafsirSettingsBtn = page.getByRole('button', { name: 'إعدادات التفسير' });
+    if ((await tafsirSettingsBtn.getAttribute('aria-expanded')) !== 'true') {
+      await tafsirSettingsBtn.click();
+    }
     await page.getByRole('button', { name: 'استبدال المقابلة' }).click();
     await expect(page.locator('section[aria-label="التفسير بدلاً من الصفحة المقابلة"]')).toBeVisible();
     await expect(page.getByText('ص 1 · التفسير مقابلها')).toBeVisible();

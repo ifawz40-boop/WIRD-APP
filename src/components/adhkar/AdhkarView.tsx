@@ -763,11 +763,11 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     );
   };
 
-  const tabs: Array<{ id: AdhkarWorkspaceTab; label: string; countText: string }> = [
-    { id: 'adhkar', label: 'الأذكار اليومية والمناسبات', countText: `${dailyCategories.length + occasionCategories.length}` },
-    { id: 'duas', label: 'الأدعية المأثورة', countText: `${duaCategories.length}` },
-    { id: 'tasbih', label: 'المسبحة الإلكترونية', countText: `${store.freeTasbih.currentCount}` },
-    { id: 'favorites', label: 'المفضلة', countText: `${store.favoriteIds.length}` }
+  const tabs: Array<{ id: AdhkarWorkspaceTab; label: string; shortLabel: string; countText: string }> = [
+    { id: 'adhkar', label: 'الأذكار اليومية والمناسبات', shortLabel: 'الأذكار اليومية', countText: `${dailyCategories.length + occasionCategories.length}` },
+    { id: 'duas', label: 'الأدعية المأثورة', shortLabel: 'الأدعية المأثورة', countText: `${duaCategories.length}` },
+    { id: 'tasbih', label: 'المسبحة الإلكترونية', shortLabel: 'المسبحة', countText: `${store.freeTasbih.currentCount}` },
+    { id: 'favorites', label: 'المفضلة', shortLabel: 'المفضلة', countText: `${store.favoriteIds.length}` }
   ];
 
   return (
@@ -845,15 +845,17 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
             <button
               key={tab.id}
               type="button"
+              aria-label={tab.label}
               aria-pressed={isActive}
               onClick={() => handleSwitchTab(tab.id)}
-              className={`min-h-11 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 text-center lg:flex-1 transition-colors ${
+              className={`min-h-11 px-2 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1 sm:gap-1.5 text-center lg:flex-1 transition-colors min-w-0 ${
                 isActive
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
                   : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface-muted)]'
               }`}
             >
-              <span className="truncate">{tab.label}</span>
+              <span className="sm:hidden truncate">{tab.shortLabel}</span>
+              <span className="hidden sm:inline truncate">{tab.label}</span>
               <span
                 className={`text-[11px] font-mono tabular-nums shrink-0 ${
                   isActive ? 'opacity-85' : 'text-[var(--wird-muted)]'

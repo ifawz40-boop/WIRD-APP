@@ -1399,3 +1399,23 @@ Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part spe
   3. Removed the «المكونات الأساسية المصممة يدوياً» demo block from `BrandDesignShowcase` (`#/showcase`) while keeping color tokens and Design A/B comparison intact.
   4. Converted `SettingsView` into 4 Ruqyah-style `role="tablist"` sub-pages ordered by priority (`الحساب والتلاوة` default -> `العمل دون إنترنت` -> `المزامنة والبيانات` -> `المظهر والعرض` last), replaced offline audio scope buttons and appearance grids with clean `<select>` dropdowns, and updated `e2e/settings-ux.spec.ts` + `e2e/wird-navigation-tafsir.spec.ts`.
 - **Verification:** `npm test` **PASS** (`84` suites, `997 PASSED | 0 FAILED`, incl. `7/7` in `mushafStabilityAndSettingsTabs.test.ts`); live Desktop (`1440×900`) & Mobile (`390×844`) Chromium verification via `playwright-cli` **PASS** (2 rounds, `0` overflow, `0` console errors); final `compile_applet` + `lint_applet` executed after docs closeout. `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio. Protected files (`firebase-applet-config.json`, `src/lib/firebase.ts`, `api/firebase-init.ts`, `firestore.rules`, Quran corpus, `bun.lock`) untouched.
+
+
+## 2026-12-05 — Opposite-Page Tafsir Compact Settings & Site-Wide Multi-Viewport Responsive Audit (Google AI Studio Workspace)
+
+### Summary of changes
+1. **Opposite-Page Tafsir Compact Settings & Proportional Frame (`src/components/library/TafsirContentPane.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/services/mushafLayoutGeometry.ts`, `e2e/ux-restructuring.spec.ts`):**
+   - Collapsed the 4–6-row Tafsir settings header (`~260–390px` tall on desktop/tablet) into a slim single-row header (`55px`) with Prev/Next Ayah arrows, a small collapsible `إعدادات التفسير` (`SlidersHorizontal`, `aria-expanded`, default `false`) button, and Close/Return (`X`).
+   - Placed Tafsir book selector, font size `- / +`, desktop layout switcher (`لوحة جانبية` / `استبدال المقابلة`), page ayah index toggle, and Copy/Tasbih/Share actions neatly inside `data-testid="tafsir-settings-panel"`.
+   - Preserved `TafsirSheet` dialog keyboard focus-trap order (`إغلاق التفسير` -> `Shift+Tab` -> `نسخ الآية والتفسير` -> `Shift+Tab` -> `منصة مطوري Quran.com` -> `Escape`) for `e2e/quran-display.spec.ts`, updated `e2e/ux-restructuring.spec.ts`, locked the opposite-page slot via `relative md:h-full` + `md:absolute md:inset-0`, and slightly widened `computeMushafSpreadMaxWidthCss` in opposite-page mode.
+2. **Site-Wide Multi-Viewport Responsive Fixes (`src/components/layout/Header.tsx`, `src/components/series/VideoSeriesView.tsx`, `src/components/seerah/SeerahBookLanding.tsx`, `src/components/library/QuranLibraryView.tsx`, `src/components/library/QuranMushafReader.tsx`, `src/components/adhkar/AdhkarView.tsx`, `src/components/adhkar/AdhkarCard.tsx`, `src/tests/mushafStabilityAndSettingsTabs.test.ts`):**
+   - Fixed `Header.tsx` mobile crowding (`360px`/`390px`) so `<h1>` titles stay readable (`88px+` on `360px`) and PWA install remains accessible on mobile.
+   - Fixed off-screen clipping of `إضافة سلسلة` / `معروضة بالرئيسية` in `VideoSeriesView` (`360px`/`390px`), era-filter `<select>` overflow in `SeerahBookLanding` (`390px`), and Surah card action clipping in `QuranLibraryView` (`1024×768` landscape tablet via `xl:grid-cols-3` + wrapping footer).
+   - Tightened `QuranMushafReader` toolbar to 2 balanced rows on `768×1024` & `1024×768` tablets, shortened mobile Adhkar workspace tab labels to eliminate mid-word truncation on `360px`, and surfaced `للمسبحة` text labels starting at `sm`.
+
+### Verification outcomes
+- `npm test`: **PASS** (`84` suites, `999 PASSED | 0 FAILED`, incl. `9/9` in `mushafStabilityAndSettingsTabs.test.ts`).
+- `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+- Live Chromium multi-viewport audit via `playwright-cli` (`13` routes × `5` viewports: `360×800`, `390×844`, `768×1024`, `1024×768`, `1280×800` + `1440×900` opposite-page Tafsir): **PASS** (`0` overflow, `0` clipped controls, `headerH=55px` inside `473px` opposite pane at `1024×768`, live `TafsirSheet` focus-trap verified).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio (owner syncs manually).
+- Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, and `bun.lock`: **UNTOUCHED**.

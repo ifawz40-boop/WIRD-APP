@@ -486,23 +486,25 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                     <section
                       key={`opposite-tafsir-slot-${slotIdx}`}
                       aria-label="التفسير بدلاً من الصفحة المقابلة"
-                      className="flex flex-col aspect-[345/550] max-h-[760px] rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
+                      className="relative min-w-0 min-h-[460px] md:min-h-0 md:h-full rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
                     >
-                      <TafsirContentPane
-                        ayah={activeTafsirAyah}
-                        onSelectAyah={next => {
-                          setTafsirTarget(next);
-                          onSelectAyah(next);
-                        }}
-                        onClose={handleCloseTafsir}
-                        returnToMushafLabel="العودة لصفحة المصحف"
-                        pageNumber={inspectedOwnerPage || pageNum}
-                        pageAyahs={activePageAyahs}
-                        desktopLayout={desktopTafsirLayout}
-                        onChangeDesktopLayout={handleChangeTafsirLayout}
-                        syncReadingPageAction={syncReadingPageAction}
-                        compactHeader
-                      />
+                      <div className="h-full md:absolute md:inset-0 flex flex-col min-h-0">
+                        <TafsirContentPane
+                          ayah={activeTafsirAyah}
+                          onSelectAyah={next => {
+                            setTafsirTarget(next);
+                            onSelectAyah(next);
+                          }}
+                          onClose={handleCloseTafsir}
+                          returnToMushafLabel="العودة لصفحة المصحف"
+                          pageNumber={inspectedOwnerPage || pageNum}
+                          pageAyahs={activePageAyahs}
+                          desktopLayout={desktopTafsirLayout}
+                          onChangeDesktopLayout={handleChangeTafsirLayout}
+                          syncReadingPageAction={syncReadingPageAction}
+                          compactHeader
+                        />
+                      </div>
                     </section>
                   );
                 }

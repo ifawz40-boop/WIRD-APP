@@ -984,8 +984,8 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
       {activeTab === 'surahs' && (
         <div className="space-y-4">
 
-          {/* 3-Column Responsive Surahs Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {/* Responsive Surahs Grid (2 cols on tablet/1024px with sidebar, 3 cols on xl+) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {filteredSurahs.map((surah) => {
               const isSelected = selectedSurah.number === surah.number;
               return (
@@ -1031,8 +1031,8 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
                   </div>
 
                   {/* Unboxed Metadata & Action Buttons */}
-                  <div className="mt-4 pt-3 border-t border-[var(--wird-border)] flex items-center justify-between text-xs text-[var(--wird-muted)]">
-                    <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                  <div className="mt-4 pt-3 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--wird-muted)] min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums min-w-0">
                       <span>{surah.versesCount} آيات</span>
                       <span aria-hidden="true">·</span>
                       <span>صفحة {surah.pageStart}</span>
@@ -1040,7 +1040,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
                       <span>الجزء {surah.juzStart}</span>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <InlineAudioOfflineBadgeButton
                         reciter={activeReciter}
                         scopeKind="surah"
@@ -1090,7 +1090,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
       {/* 4. TAB 2: JUZ DIRECTORY GRID (30 Juz) */}
       {activeTab === 'juz' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {Array.from({ length: 30 }, (_, index) => index + 1).map((juzNumber) => {
               const point = JUZ_INDEX[String(juzNumber)];
               const startSurah = point ? ALL_SURAHS.find(s => s.number === point.surahNumber) : undefined;
