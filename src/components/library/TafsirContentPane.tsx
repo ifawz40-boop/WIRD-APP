@@ -12,6 +12,7 @@ import {
   Layers,
   Loader2,
   PanelLeft,
+  PlusCircle,
   RefreshCw,
   X,
   ZoomIn,
@@ -27,6 +28,7 @@ import { RelatedHadithPanel } from '../shared/RelatedHadithPanel';
 import { QuranText } from '../shared/QuranText';
 import { findMutashabihatForAyah } from '../../data/mutashabihatData';
 import { exportAyahShareCardPng } from '../../utils/ayahShareCardRenderer';
+import { addCustomTasbihPhrase } from '../../services/adhkarProgressService';
 
 export interface TafsirContentPaneProps {
   ayah: Ayah;
@@ -124,8 +126,10 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
   const [retry, setRetry] = useState(0);
   const [copied, setCopied] = useState(false);
   const [exportingCard, setExportingCard] = useState(false);
+  const [tasbihFeedback, setTasbihFeedback] = useState<'idle' | 'added' | 'exists'>('idle');
   const [viewMode, setViewMode] = useState<'single_ayah' | 'page_overview'>('single_ayah');
   const copyTimerRef = useRef<number | null>(null);
+  const tasbihTimerRef = useRef<number | null>(null);
 
   const mutashabihatMatches = useMemo(
     () => findMutashabihatForAyah(ayah.surahNumber, ayah.numberInSurah),
@@ -133,8 +137,13 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
   );
 
   useEffect(() => {
+    setTasbihFeedback('idle');
+  }, [ayah.surahNumber, ayah.numberInSurah]);
+
+  useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (tasbihTimerRef.current !== null) window.clearTimeout(tasbihTimerRef.current);
     };
   }, []);
 
@@ -235,6 +244,24 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
     } catch {
       // Clipboard fallback failed cleanly
     }
+  };
+
+  const handleAddAyahToTasbih = async () => {
+    const displayText = await getAyahDisplayText(ayah);
+    const surahName = String(surah?.name || ayah.surahNumber);
+    const result = addCustomTasbihPhrase({
+      phrase: `${displayText} ﴿${ayah.numberInSurah}﴾`,
+      defaultTarget: 33,
+      sourceKind: 'quran',
+      sourceLabel: `سورة ${surahName} · الآية ${ayah.numberInSurah}`,
+      virtue: 'آية قرآنية مضافة من المصحف الشريف للذكر والترديد.'
+    });
+    setTasbihFeedback(result.ok ? 'added' : 'exists');
+    if (tasbihTimerRef.current !== null) window.clearTimeout(tasbihTimerRef.current);
+    tasbihTimerRef.current = window.setTimeout(() => {
+      setTasbihFeedback('idle');
+      tasbihTimerRef.current = null;
+    }, 2800);
   };
 
   const handleExportCard = async () => {
@@ -481,18 +508,41 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
 
         {/* Ayah Display */}
         <div className="rounded-2xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] p-4 md:p-5 relative overflow-hidden">
-          <div className="flex items-center justify-between gap-2 mb-2.5 text-xs text-[var(--wird-accent)] font-semibold border-b border-[var(--wird-border)] pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-xs text-[var(--wird-accent)] font-semibold border-b border-[var(--wird-border)] pb-2">
             <span>نص الآية الكريمة</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-sans-ui text-[11px] font-bold">
                 سورة {surah?.name || ayah.surahNumber} · الآية {ayah.numberInSurah}
               </span>
               <button
                 type="button"
+                onClick={() => void handleAddAyahToTasbih()}
+                aria-label="إضافة الآية إلى المسبحة الإلكترونية"
+                className={`min-h-9 px-2.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                  tasbihFeedback !== 'idle'
+                    ? 'bg-emerald-600/12 border-emerald-600/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[var(--wird-text)]'
+                }`}
+              >
+                {tasbihFeedback !== 'idle' ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <PlusCircle className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+                )}
+                <span>
+                  {tasbihFeedback === 'added'
+                    ? 'أُضيفت للمسبحة'
+                    : tasbihFeedback === 'exists'
+                      ? 'في المسبحة'
+                      : 'أضف للمسبحة'}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => void handleExportCard()}
                 disabled={exportingCard}
                 aria-label="حفظ بطاقة مصورة للآية"
-                className="min-h-8 px-2.5 py-1 rounded-lg border bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1 disabled:opacity-40"
+                className="min-h-9 px-2.5 py-1 rounded-lg border bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1 disabled:opacity-40"
               >
                 <Download className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
                 <span>{exportingCard ? 'جارٍ التصميم...' : 'بطاقة مشاركة'}</span>

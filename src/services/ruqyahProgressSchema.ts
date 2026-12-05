@@ -22,14 +22,33 @@ export interface RuqyahProgressSnapshotV2 {
 
 export type RuqyahProgressSnapshot = RuqyahProgressSnapshotV1 | RuqyahProgressSnapshotV2;
 
-const MAX_ITEMS = 200;
+const MAX_ITEMS = 400;
 const MAX_LEGACY_COUNT = 1000;
 const MAX_COMPONENT_COUNT = 1_000_000;
 const MAX_TOTAL_COUNT = 100_000_000;
 const MAX_DEVICES_PER_SIDE = 50;
-const MAX_TOTAL_COMPONENTS = 2000;
+const MAX_TOTAL_COMPONENTS = 4000;
 const ITEM_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/;
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * Builds a deterministic, schema-compliant counter key isolated to a specific
+ * Ruqyah section/page (e.g., `brief`, `medium`, `full`, `eye_envy`, `favorites`).
+ * Counting an item in one section never affects its counter in other sections.
+ */
+export function getRuqyahScopedCounterKey(scopeKey: string, itemId: string): string {
+  const normalizedScope = scopeKey
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24) || 'general';
+  const normalizedItem = itemId
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return `cat-${normalizedScope}--${normalizedItem}`;
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;

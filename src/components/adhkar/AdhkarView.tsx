@@ -40,6 +40,8 @@ import {
   type AdhkarItem
 } from '../../data/adhkarData';
 import {
+  ADHKAR_PROGRESS_CHANGED_EVENT,
+  MAX_CUSTOM_TASBIH_PHRASE_LENGTH,
   addCustomTasbihPhrase,
   getAdhkarCategoryProgressSummary,
   getAdhkarItemCount,
@@ -52,6 +54,7 @@ import {
   resetAdhkarCategoryCounts,
   resetAdhkarItemCount,
   resetFreeTasbihCount,
+  resolveFavoriteAdhkarItem,
   selectFreeTasbihPreset,
   setFreeTasbihTarget,
   toggleAdhkarFavorite,
@@ -168,9 +171,11 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     };
     window.addEventListener('wird:cloud-sync-applied', handleRemoteSync);
     window.addEventListener('wird:auxiliary-sync-applied', handleRemoteSync);
+    window.addEventListener(ADHKAR_PROGRESS_CHANGED_EVENT, handleRemoteSync);
     return () => {
       window.removeEventListener('wird:cloud-sync-applied', handleRemoteSync);
       window.removeEventListener('wird:auxiliary-sync-applied', handleRemoteSync);
+      window.removeEventListener(ADHKAR_PROGRESS_CHANGED_EVENT, handleRemoteSync);
     };
   }, []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -218,12 +223,24 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     };
   }, []);
 
-  // Load verified local Quran chunks for all Quranic Adhkar & Duas
+  const favoriteItems = useMemo(
+    () =>
+      store.favoriteIds
+        .map(resolveFavoriteAdhkarItem)
+        .filter((item): item is AdhkarItem => item !== null),
+    [store.favoriteIds]
+  );
+
+  // Load verified local Quran chunks for all Quranic Adhkar, Duas, and favorited Ruqyah Quranic items
   useEffect(() => {
     let active = true;
-    const quranItems = ADHKAR_ITEMS.filter(
-      item => item.kind === 'quran' && item.surahNumber && item.startAyah && item.endAyah
-    );
+    const candidateMap = new Map<string, AdhkarItem>();
+    for (const item of [...ADHKAR_ITEMS, ...favoriteItems]) {
+      if (item.kind === 'quran' && item.surahNumber && item.startAyah && item.endAyah) {
+        candidateMap.set(item.id, item);
+      }
+    }
+    const quranItems = Array.from(candidateMap.values());
     void Promise.all(
       quranItems.map(async item => {
         try {
@@ -232,7 +249,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
             ayah => ayah.numberInSurah >= item.startAyah! && ayah.numberInSurah <= item.endAyah!
           );
           if (active && slice.length > 0) {
-            setVerifiedQuranAyahsById(prev => ({ ...prev, [item.id]: slice }));
+            setVerifiedQuranAyahsById(prev => (prev[item.id] ? prev : { ...prev, [item.id]: slice }));
           }
         } catch {
           // Canonical vocalized text on item remains available if chunk load fails
@@ -240,7 +257,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       })
     );
     return () => { active = false; };
-  }, []);
+  }, [favoriteItems]);
 
   const countsForToday = store.countsByDate[todayStr] || {};
   const overallSummary = useMemo(
@@ -290,10 +307,36 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     [readerItems]
   );
 
-  const favoriteItems = useMemo(
-    () => ADHKAR_ITEMS.filter(item => store.favoriteIds.includes(item.id)),
-    [store.favoriteIds]
+  const customTasbihPhraseSet = useMemo(
+    () => new Set(store.customTasbihPhrases.map(p => p.phrase)),
+    [store.customTasbihPhrases]
   );
+
+  const resolveItemTasbihText = (item: AdhkarItem): string => {
+    const ayahs = verifiedQuranAyahsById[item.id];
+    const fullText =
+      item.kind === 'quran' && ayahs && ayahs.length > 0
+        ? ayahs.map(a => `${a.text} ﴿${a.numberInSurah}﴾`).join(' ')
+        : item.text;
+    return fullText.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_PHRASE_LENGTH);
+  };
+
+  const handleAddItemToTasbih = (item: AdhkarItem) => {
+    const phrase = resolveItemTasbihText(item);
+    const result = addCustomTasbihPhrase({
+      phrase,
+      defaultTarget: item.repeatTarget || 33,
+      virtue: item.virtue,
+      sourceKind: item.kind === 'quran' ? 'quran' : 'adhkar_favorite',
+      sourceLabel: item.kind === 'quran' && item.surahName ? `سورة ${item.surahName} · ${item.title}` : item.title
+    });
+    if (result.ok === false) {
+      onToast?.(result.errorAr, 'info');
+      return;
+    }
+    setStore(result.store);
+    onToast?.(`تمت إضافة «${item.title}» إلى المسبحة الإلكترونية.`, 'success');
+  };
 
   const hubSearchResults = useMemo(() => {
     const query = hubSearchQuery.trim();
@@ -691,6 +734,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     const currentCount = getAdhkarItemCount(countsForToday, item.id, category);
     const remainingCount = getAdhkarRemainingCount(currentCount, targetCount);
     const isCompleted = remainingCount === 0;
+    const itemTasbihText = resolveItemTasbihText(item);
 
     return (
       <AdhkarCard
@@ -713,6 +757,8 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
         onToggleFavorite={() => setStore(toggleAdhkarFavorite(item.id))}
         onCopy={() => handleCopyDhikr(item)}
         onResetItem={() => setStore(resetAdhkarItemCount(item.id, todayStr, localStorage, category))}
+        onAddToTasbih={() => handleAddItemToTasbih(item)}
+        isInTasbih={customTasbihPhraseSet.has(itemTasbihText)}
       />
     );
   };
@@ -825,6 +871,8 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
         <TasbihStudioPanel
           tasbih={store.freeTasbih}
           customPhrases={store.customTasbihPhrases}
+          favoriteItems={favoriteItems}
+          verifiedQuranAyahsById={verifiedQuranAyahsById}
           onIncrement={() => setStore(incrementFreeTasbihCount())}
           onResetCurrent={() => {
             setStore(resetFreeTasbihCount());
@@ -838,12 +886,12 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
               return { ok: false, errorAr: result.errorAr };
             }
             setStore(result.store);
-            onToast?.('تمت إضافة الذكر المخصص إلى المسبحة وحفظه للمزامنة.', 'success');
+            onToast?.('تمت إضافة الذكر إلى المسبحة وحفظه للمزامنة.', 'success');
             return { ok: true };
           }}
           onRemoveCustomPhrase={phraseId => {
             setStore(removeCustomTasbihPhrase(phraseId));
-            onToast?.('تم حذف الذكر المخصص من المسبحة.', 'info');
+            onToast?.('تم حذف الذكر من المسبحة.', 'info');
           }}
         />
       )}

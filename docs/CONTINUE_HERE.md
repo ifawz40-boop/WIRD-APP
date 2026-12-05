@@ -1,12 +1,35 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-05 (Seerah Uninterrupted Offline Audio Downloads, Automatic Retry & Auto-Recovery, Strictly Sequential Multi-Chapter Queue, Live «قائمة التنزيلات» Progress Modal & Verified Full 43-Asset Seerah Offline Support — `82` suites / `959 PASSED`)  
+**Last reconciled:** 2026-12-05 (Per-Section Ruqyah Counter Isolation, Ruqyah-to-Adhkar Favorites, 3-Source Tasbih Addition with Adhkar-Style Cards & Reorganized Clutter-Free Settings — `83` suites / `990 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Seerah Sequential Offline Audio Queue, Auto-Retry & Full Offline Verification (2026-12-05)
+## Active Checkpoint — Per-Section Ruqyah Isolation, Ruqyah-to-Adhkar Favorites, 3-Source Tasbih & Settings Cleanup (2026-12-05)
+
+1. **Per-Section Ruqyah Shar'iyyah Counter Isolation (`src/services/ruqyahProgressSchema.ts`, `src/components/ruqyah/RuqyahView.tsx`):**
+   - Added `getRuqyahScopedCounterKey(scopeKey, itemId)` (`cat-${scope}--${itemId}`) and raised `MAX_ITEMS` (`200 -> 400`) & `MAX_TOTAL_COMPONENTS` (`2000 -> 4000`) while keeping Ruqyah Progress V2 CRDT merge & Firestore Rules compatibility intact.
+   - Isolated all counter reads, increments, decrements, resets, and category progress bars per active Ruqyah section (including `favorites`), so counting a shared ayah/dhikr in one Ruqyah section never increments it in another section.
+2. **Add Any Ruqyah Dhikr or Ayah to Adhkar Favorites (`src/services/adhkarProgressService.ts`, `src/components/ruqyah/RuqyahView.tsx`, `src/components/adhkar/AdhkarView.tsx`):**
+   - Added `ruqyah:<itemId>` favorite IDs (`toRuqyahAdhkarFavoriteId`, `isRuqyahAdhkarFavoriteId`, `isValidAdhkarFavoriteId`, `buildAdhkarItemFromRuqyah`, `resolveFavoriteAdhkarItem`, `toggleRuqyahInAdhkarFavorites`, and `ADHKAR_PROGRESS_CHANGED_EVENT`) with Cloud Sync V4 HLC tombstone anti-resurrection.
+   - Added a `min-h-11` Star button («إضافة إلى الأذكار المفضلة» / «في الأذكار المفضلة») on every Ruqyah card and wired `AdhkarView` to resolve favorited Ruqyah items (including verified local Quran text chunks) inside the **المفضلة** tab with audio playback and countdown rings.
+3. **3-Source Tasbih Creation & Adhkar-Style Custom Tasbih Cards (`src/components/adhkar/TasbihStudioPanel.tsx`, `src/components/adhkar/AdhkarCard.tsx`, `src/components/library/TafsirContentPane.tsx`, `src/services/auxiliaryDomainsSchema.ts`):**
+   - Upgraded `TasbihStudioPanel` to support adding items from 3 sources: **من الأذكار المفضلة** (plus 1-tap `للمسبحة` button on `AdhkarCard`), **من المصحف الشريف** (verified local Surah + Ayah range picker via `loadSurahVerses`, plus 1-tap `أضف للمسبحة` in `TafsirContentPane`), and **إدخال يدوي** (manual phrase + target count + optional virtue).
+   - Redesigned both custom added Tasbih phrases and authentic Tasbih formulas into stacked `AdhkarCard`-style editorial cards (`wird-card`, numbered index, zero-pill `·` metadata, prominent `font-quran` text, select/copy/delete actions, and hairline-divided virtue footer).
+   - Updated `auxiliaryDomainsSchema.ts` (`mergeAdhkarJson`) to preserve `600`-char `phrase`, `240`-char `virtue`, `sourceKind`, and `sourceLabel` across Cloud Sync V4 CRDT merges.
+4. **Reorganized Settings Page & Removal of Unused Clutter (`src/components/settings/SettingsView.tsx`, `src/components/ui/AppearanceSelectorPanel.tsx`):**
+   - Restructured Settings into 4 clear sections with a compact 4-button jump nav (`المظهر وتجربة القراءة`, `الحساب والملف الشخصي وتفضيلات التلاوة`, `العمل دون إنترنت وتحميل التلاوات`, `المزامنة السحابية والنسخ الاحتياطي`).
+   - Removed `BrandDesignShowcase` («دليل الهوية البصرية ومعرض التصميم» / «المكونات الأساسية المصممة يدوياً»), duplicate App Zoom block, duplicate 4-variant gallery, duplicate Light/Dark toggles, and noisy static pills, while keeping `import.meta.env.DEV` demo loader hidden in production (`cleanInitialization.test.ts` PASS) and preserving all `e2e/settings-ux.spec.ts` selectors (`min-h-11`).
+5. **Verification (local AI Studio workspace):**
+   - Added and registered `runRuqyahTasbihSettingsUpgradesTests` (`31` assertions) in `src/tests/runAllTests.ts`.
+   - `npm test`: **PASS** (`83` suites, **`990 PASSED | 0 FAILED`**).
+   - `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+   - Live Desktop (`1440×900`) & Mobile (`390×844`) Chromium verification via `playwright-cli`: **PASS** (per-section Ruqyah isolation verified, Ruqyah->Adhkar Favorites verified, all 3 Tasbih addition sources & Adhkar-style cards verified, Settings reorganization & `>= 44px` controls verified, `0` mobile horizontal overflow, `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Seerah Sequential Offline Audio Queue, Auto-Retry & Full Offline Verification (2026-12-05 — Historical)
 
 1. **Uninterrupted Full-Chapter Offline Audio Downloads with Automatic Retry & Background Recovery (`src/services/seerahAudioDownloadManager.ts`):**
    - Fixed TypeScript/licensing defect in `fetchAyahBlobWithProxyFallback` (`resolveApprovedOfflineReciterId` null-check + `buildQuranAyahAudioUrl`, preserving WIRD's strict ban on caching unlicensed EveryAyah audio).

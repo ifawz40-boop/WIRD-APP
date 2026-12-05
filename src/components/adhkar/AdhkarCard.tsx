@@ -6,7 +6,8 @@ import {
   Star,
   Copy,
   Check,
-  RotateCcw
+  RotateCcw,
+  PlusCircle
 } from 'lucide-react';
 import type { AdhkarItem } from '../../data/adhkarData';
 import type { AdhkarFontScale } from '../../services/adhkarProgressService';
@@ -33,6 +34,8 @@ interface AdhkarCardProps {
   onToggleFavorite: () => void;
   onCopy: () => void;
   onResetItem: () => void;
+  onAddToTasbih?: () => void;
+  isInTasbih?: boolean;
 }
 
 const QURAN_FONT_SIZE_CLASSES: Record<AdhkarFontScale, string> = {
@@ -71,7 +74,9 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
   onPlayAudio,
   onToggleFavorite,
   onCopy,
-  onResetItem
+  onResetItem,
+  onAddToTasbih,
+  isInTasbih = false
 }) => {
   const formattedIndex = String(indexNumber).padStart(2, '0');
   const repeatLabel = targetCount === 1 ? 'مرة واحدة' : `${targetCount} مرات`;
@@ -164,6 +169,23 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
           >
             <Star className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
           </button>
+
+          {onAddToTasbih && (
+            <button
+              type="button"
+              aria-label={isInTasbih ? `${item.title} مضاف بالفعل للمسبحة` : `إضافة ${item.title} إلى المسبحة`}
+              title={isInTasbih ? 'مضاف في المسبحة الإلكترونية' : 'إضافة للمسبحة الإلكترونية'}
+              onClick={onAddToTasbih}
+              className={`min-h-11 px-2.5 flex items-center justify-center gap-1 rounded-xl border text-[11px] font-bold transition-colors whitespace-nowrap ${
+                isInTasbih
+                  ? 'bg-emerald-600/10 border-emerald-600/35 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-primary)] dark:hover:text-[var(--wird-accent)] hover:border-[var(--wird-border-gold)]'
+              }`}
+            >
+              {isInTasbih ? <Check className="w-3.5 h-3.5 shrink-0" /> : <PlusCircle className="w-3.5 h-3.5 shrink-0" />}
+              <span className="hidden md:inline">{isInTasbih ? 'في المسبحة' : 'للمسبحة'}</span>
+            </button>
+          )}
 
           <button
             type="button"

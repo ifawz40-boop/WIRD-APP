@@ -14,7 +14,13 @@ import { offlineQuranAudioLibrary } from '../../services/offlineQuranAudioLibrar
 import type { MemorizedAyahRange } from '../../services/memorizedRangeService';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import { getRuqyahProgressDeviceId, loadRuqyahProgress } from '../../services/ruqyahProgressService';
-import { adjustRuqyahProgressCounter, createEmptyRuqyahProgressSnapshot, migrateRuqyahProgressSnapshot, resetRuqyahProgressCounter } from '../../services/ruqyahProgressSchema';
+import {
+  adjustRuqyahProgressCounter,
+  createEmptyRuqyahProgressSnapshot,
+  getRuqyahScopedCounterKey,
+  migrateRuqyahProgressSnapshot,
+  resetRuqyahProgressCounter
+} from '../../services/ruqyahProgressSchema';
 import type { RuqyahProgressSnapshotV2 } from '../../services/ruqyahProgressSchema';
 import { persistRuqyahProgressSnapshot } from '../../services/journaledSnapshotService';
 import { STORAGE_KEYS, StorageService } from '../../services/storageService';
@@ -27,6 +33,12 @@ import {
 } from '../../services/audioPreferences';
 import { globalAudioCoordinator } from '../../services/globalAudioCoordinator';
 import { readRuqyahFavorites, toggleRuqyahFavorite } from '../../services/ruqyahFavoritesService';
+import {
+  ADHKAR_PROGRESS_CHANGED_EVENT,
+  readAdhkarProgressStore,
+  toRuqyahAdhkarFavoriteId,
+  toggleRuqyahInAdhkarFavorites
+} from '../../services/adhkarProgressService';
 import { RuqyahApiLibrary } from './RuqyahApiLibrary';
 import { RuqyahCountdownRing } from './RuqyahCountdownRing';
 import { AudioRuqyahStudio } from './AudioRuqyahStudio';
@@ -55,7 +67,8 @@ import {
   Download,
   Loader2,
   ChevronDown,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Star
 } from 'lucide-react';
 import {
   AUDIO_RUQYAH_SESSIONS,
@@ -226,16 +239,25 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   const autoAdvanceTimerRef = useRef<number | null>(null);
 
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  const [adhkarFavoriteIds, setAdhkarFavoriteIds] = useState<string[]>(() => readAdhkarProgressStore().favoriteIds);
+  const adhkarFavoriteIdSet = useMemo(() => new Set(adhkarFavoriteIds), [adhkarFavoriteIds]);
 
   useEffect(() => {
     const refreshFavorites = () => setFavoriteIds(readRuqyahFavorites());
-    window.addEventListener('wird:cloud-sync-applied', refreshFavorites);
-    window.addEventListener('wird:auxiliary-sync-applied', refreshFavorites);
+    const refreshAdhkarFavorites = () => setAdhkarFavoriteIds(readAdhkarProgressStore().favoriteIds);
+    const refreshAll = () => {
+      refreshFavorites();
+      refreshAdhkarFavorites();
+    };
+    window.addEventListener('wird:cloud-sync-applied', refreshAll);
+    window.addEventListener('wird:auxiliary-sync-applied', refreshAll);
     window.addEventListener('wird:ruqyah-favorites-changed', refreshFavorites);
+    window.addEventListener(ADHKAR_PROGRESS_CHANGED_EVENT, refreshAdhkarFavorites);
     return () => {
-      window.removeEventListener('wird:cloud-sync-applied', refreshFavorites);
-      window.removeEventListener('wird:auxiliary-sync-applied', refreshFavorites);
+      window.removeEventListener('wird:cloud-sync-applied', refreshAll);
+      window.removeEventListener('wird:auxiliary-sync-applied', refreshAll);
       window.removeEventListener('wird:ruqyah-favorites-changed', refreshFavorites);
+      window.removeEventListener(ADHKAR_PROGRESS_CHANGED_EVENT, refreshAdhkarFavorites);
     };
   }, [currentStorageScope]);
 
@@ -246,6 +268,17 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       res.added
         ? `تمت إضافة «${item.title}» إلى مفضلة الرقية.`
         : `تمت إزالة «${item.title}» من مفضلة الرقية.`,
+      res.added ? 'success' : 'info'
+    );
+  };
+
+  const handleToggleAdhkarFavoriteItem = (item: RuqyahItem) => {
+    const res = toggleRuqyahInAdhkarFavorites(item.id);
+    setAdhkarFavoriteIds(res.store.favoriteIds);
+    onToast?.(
+      res.added
+        ? `تمت إضافة «${item.title}» إلى الأذكار المفضلة.`
+        : `تمت إزالة «${item.title}» من الأذكار المفضلة.`,
       res.added ? 'success' : 'info'
     );
   };
@@ -261,6 +294,8 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
     const duaList = Array.from(uniqueById.values()).filter((i) => i.type !== 'quran');
     return [...quranList, ...duaList];
   }, [favoriteIdSet]);
+
+  const activeCounterScope = showFavoritesOnly ? 'favorites' : activeCategory;
 
   const currentItems = useMemo(
     () => (showFavoritesOnly ? favoriteItems : getRuqyahItemsByCategory(activeCategory)),
@@ -379,6 +414,12 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       }
     };
   }, [activeCategory, quranRetryNonce]);
+
+  useEffect(() => {
+    if (showFavoritesOnly) {
+      setQuranRetryNonce(value => value + 1);
+    }
+  }, [showFavoritesOnly, favoriteIds.length]);
 
   const formatAudioTime = (seconds: number) => {
     if (!Number.isFinite(seconds) || seconds <= 0) return '00:00';
@@ -1133,21 +1174,23 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
 
   const handleResetSingleItem = (item: RuqyahItem) => {
     if (!progressHydrated || progressCorrupt || !progressDeviceId || !progressSnapshot) return;
-    if ((progressSnapshot.counts[item.id] || 0) <= 0) return;
-    const updatedSnapshot = resetRuqyahProgressCounter(progressSnapshot, item.id, progressDeviceId);
+    const scopedKey = getRuqyahScopedCounterKey(activeCounterScope, item.id);
+    if ((progressSnapshot.counts[scopedKey] || 0) <= 0) return;
+    const updatedSnapshot = resetRuqyahProgressCounter(progressSnapshot, scopedKey, progressDeviceId);
     setProgressSnapshot(updatedSnapshot);
     setCounts(updatedSnapshot.counts);
     setProgressDirty(true);
   };
 
-  // Click counter handler
+  // Click counter handler (strictly isolated to the currently active Ruqyah section)
   const handleItemClick = (item: RuqyahItem) => {
-    const current = counts[item.id] || 0;
+    const scopedKey = getRuqyahScopedCounterKey(activeCounterScope, item.id);
+    const current = counts[scopedKey] || 0;
     if (!progressDeviceId || !progressSnapshot || item.type === 'guideline' ||
         current >= 1_000_000 || (item.repeatTarget !== null && current >= item.repeatTarget)) return;
 
-    const nextSnapshot = adjustRuqyahProgressCounter(progressSnapshot, item.id, progressDeviceId, 1);
-    const next = nextSnapshot.counts[item.id] || 0;
+    const nextSnapshot = adjustRuqyahProgressCounter(progressSnapshot, scopedKey, progressDeviceId, 1);
+    const next = nextSnapshot.counts[scopedKey] || 0;
     setProgressSnapshot(nextSnapshot);
     setCounts(nextSnapshot.counts);
     setProgressDirty(true);
@@ -1183,27 +1226,29 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
     resetTriggerRef.current?.focus();
   };
 
-  // Reset counters for current active category
+  // Reset counters for current active section only
   const handleResetCategoryCounts = () => {
     if (!progressHydrated || progressCorrupt || !progressDeviceId || !progressSnapshot) return;
     let updatedSnapshot = progressSnapshot;
     currentItems.forEach(item => {
-      if ((updatedSnapshot.counts[item.id] || 0) > 0) {
-        updatedSnapshot = resetRuqyahProgressCounter(updatedSnapshot, item.id, progressDeviceId);
+      const scopedKey = getRuqyahScopedCounterKey(activeCounterScope, item.id);
+      if ((updatedSnapshot.counts[scopedKey] || 0) > 0) {
+        updatedSnapshot = resetRuqyahProgressCounter(updatedSnapshot, scopedKey, progressDeviceId);
       }
     });
     setProgressSnapshot(updatedSnapshot);
     setCounts(updatedSnapshot.counts);
     setProgressDirty(true);
     closeResetConfirmation();
-    if (onToast) onToast('تم إعادة ضبط العدادات لهذه القائمة.', 'info');
+    if (onToast) onToast('تم إعادة ضبط العدادات لهذا القسم فقط.', 'info');
   };
 
-  // Calculate section progress
+  // Calculate section progress (isolated per section)
   const trackedItems = currentItems.filter(item => item.type !== 'guideline');
-  const completedCount = trackedItems.filter(item =>
-    item.repeatTarget === null ? (counts[item.id] || 0) > 0 : (counts[item.id] || 0) >= item.repeatTarget
-  ).length;
+  const completedCount = trackedItems.filter(item => {
+    const itemCount = counts[getRuqyahScopedCounterKey(activeCounterScope, item.id)] || 0;
+    return item.repeatTarget === null ? itemCount > 0 : itemCount >= item.repeatTarget;
+  }).length;
   const progressPercent = trackedItems.length > 0 ? Math.round((completedCount / trackedItems.length) * 100) : 0;
 
   const ruqyahListSpacing =
@@ -1443,9 +1488,10 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
               {RECITATION_CATEGORIES.map(cat => {
                 const isActive = !showFavoritesOnly && activeCategory === cat.id;
                 const catItems = getRuqyahItemsByCategory(cat.id);
-                const catCompleted = catItems.filter(i =>
-                  i.repeatTarget === null ? (counts[i.id] || 0) > 0 : (counts[i.id] || 0) >= i.repeatTarget
-                ).length;
+                const catCompleted = catItems.filter(i => {
+                  const catItemCount = counts[getRuqyahScopedCounterKey(cat.id, i.id)] || 0;
+                  return i.repeatTarget === null ? catItemCount > 0 : catItemCount >= i.repeatTarget;
+                }).length;
 
                 return (
                   <button
@@ -1897,7 +1943,8 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                   categoryDuaCount > 0 &&
                   item.type === 'dua' &&
                   (!prevItem || prevItem.type !== 'dua');
-                const currentCount = counts[item.id] || 0;
+                const currentCount = counts[getRuqyahScopedCounterKey(activeCounterScope, item.id)] || 0;
+                const isInAdhkarFavorites = adhkarFavoriteIdSet.has(toRuqyahAdhkarFavoriteId(item.id));
                 const isCompleted =
                   item.type !== 'guideline' &&
                   (item.repeatTarget === null ? currentCount > 0 : currentCount >= item.repeatTarget);
@@ -2008,6 +2055,28 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                           }`}
                         >
                           <Heart className={`w-4 h-4 ${favoriteIdSet.has(item.id) ? 'fill-current' : ''}`} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAdhkarFavoriteItem(item)}
+                          aria-pressed={isInAdhkarFavorites}
+                          aria-label={
+                            isInAdhkarFavorites
+                              ? `إزالة ${item.title} من الأذكار المفضلة`
+                              : `إضافة ${item.title} إلى الأذكار المفضلة`
+                          }
+                          title={isInAdhkarFavorites ? 'مضاف إلى الأذكار المفضلة (اضغط للإزالة)' : 'إضافة إلى الأذكار المفضلة'}
+                          className={`min-h-11 px-2.5 sm:px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                            isInAdhkarFavorites
+                              ? 'border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                              : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-border-gold)]'
+                          }`}
+                        >
+                          <Star className={`w-4 h-4 shrink-0 ${isInAdhkarFavorites ? 'fill-current text-[var(--wird-accent)]' : ''}`} />
+                          <span className="hidden md:inline">
+                            {isInAdhkarFavorites ? 'في الأذكار المفضلة' : 'للأذكار المفضلة'}
+                          </span>
                         </button>
 
                         <button

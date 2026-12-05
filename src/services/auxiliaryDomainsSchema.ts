@@ -458,10 +458,13 @@ function mergeAdhkarJson(
     if (Object.keys(mergedDay).length > 0) countsByDate[dateKey] = mergedDay;
   }
 
+  const VALID_SOURCE_KINDS = new Set(['manual', 'adhkar_favorite', 'quran']);
   const customPhraseMap = new Map<string, {
     id: string;
     phrase: string;
     virtue?: string;
+    sourceKind?: 'manual' | 'adhkar_favorite' | 'quran';
+    sourceLabel?: string;
     defaultTarget: number;
     createdAtMs: number;
     updatedAtMs: number;
@@ -471,7 +474,7 @@ function mergeAdhkarJson(
     for (const entry of rawList) {
       if (!isPlainRecord(entry)) continue;
       const id = typeof entry.id === 'string' ? entry.id.trim() : '';
-      const phrase = typeof entry.phrase === 'string' ? entry.phrase.trim().replace(/\s+/g, ' ').slice(0, 240) : '';
+      const phrase = typeof entry.phrase === 'string' ? entry.phrase.trim().replace(/\s+/g, ' ').slice(0, 600) : '';
       if (!/^custom-tasbih-[a-zA-Z0-9_-]{4,64}$/.test(id) || phrase.length < 2) continue;
       const createdAtMs =
         typeof entry.createdAtMs === 'number' && Number.isFinite(entry.createdAtMs) && entry.createdAtMs >= 0
@@ -486,7 +489,15 @@ function mergeAdhkarJson(
       }
       const virtue =
         typeof entry.virtue === 'string' && entry.virtue.trim()
-          ? entry.virtue.trim().replace(/\s+/g, ' ').slice(0, 180)
+          ? entry.virtue.trim().replace(/\s+/g, ' ').slice(0, 240)
+          : undefined;
+      const sourceKind =
+        typeof entry.sourceKind === 'string' && VALID_SOURCE_KINDS.has(entry.sourceKind)
+          ? (entry.sourceKind as 'manual' | 'adhkar_favorite' | 'quran')
+          : undefined;
+      const sourceLabel =
+        typeof entry.sourceLabel === 'string' && entry.sourceLabel.trim()
+          ? entry.sourceLabel.trim().replace(/\s+/g, ' ').slice(0, 120)
           : undefined;
       const defaultTarget =
         typeof entry.defaultTarget === 'number' && Number.isSafeInteger(entry.defaultTarget) && entry.defaultTarget >= 0
@@ -502,6 +513,8 @@ function mergeAdhkarJson(
           id,
           phrase,
           ...(virtue ? { virtue } : {}),
+          ...(sourceKind ? { sourceKind } : {}),
+          ...(sourceLabel ? { sourceLabel } : {}),
           defaultTarget,
           createdAtMs,
           updatedAtMs,

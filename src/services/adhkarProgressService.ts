@@ -5,14 +5,21 @@ import {
   LEGACY_ADHKAR_ITEM_ID_ALIASES,
   getAdhkarItemsByCategory,
   getAdhkarRepeatTarget,
-  type AdhkarCategory
+  type AdhkarCategory,
+  type AdhkarItem
 } from '../data/adhkarData';
+import { RUQYAH_ITEMS, type RuqyahItem } from '../data/ruqyahData';
 import { StorageService } from './storageService';
 import { scheduleAuxiliaryCloudSync } from './auxiliaryCloudSyncService';
 import { recordSyncDeletion, recordSyncUpsert } from './syncTombstoneRegistry';
 import { getLocalDateString } from './unifiedPortionService';
 
 export const ADHKAR_PROGRESS_KEY = 'wird.adhkar.progress.v1';
+export const ADHKAR_PROGRESS_CHANGED_EVENT = 'wird:adhkar-progress-changed';
+export const RUQYAH_ADHKAR_FAVORITE_PREFIX = 'ruqyah:';
+export const MAX_CUSTOM_TASBIH_PHRASE_LENGTH = 600;
+export const MAX_CUSTOM_TASBIH_VIRTUE_LENGTH = 240;
+export const MAX_CUSTOM_TASBIH_SOURCE_LABEL_LENGTH = 120;
 
 export type AdhkarFontScale = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -22,11 +29,15 @@ export interface AdhkarReadingPrefs {
   autoAdvance: boolean;
 }
 
+export type CustomTasbihSourceKind = 'manual' | 'adhkar_favorite' | 'quran';
+
 export interface CustomTasbihPhrase {
   id: string;
   phrase: string;
   virtue?: string;
   defaultTarget: number;
+  sourceKind?: CustomTasbihSourceKind;
+  sourceLabel?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -63,9 +74,16 @@ export interface OverallDailyAdhkarSummary {
 }
 
 const VALID_ITEM_IDS = new Set(ADHKAR_ITEMS.map(item => item.id));
+const RUQYAH_ITEM_BY_ID = new Map<string, RuqyahItem>(
+  RUQYAH_ITEMS.filter(item => item.type !== 'guideline').map(item => [item.id, item])
+);
+const VALID_RUQYAH_FAVORITE_IDS = new Set(
+  Array.from(RUQYAH_ITEM_BY_ID.keys()).map(id => `${RUQYAH_ADHKAR_FAVORITE_PREFIX}${id}`)
+);
 const VALID_CATEGORY_IDS = new Set<AdhkarCategory>(ADHKAR_CATEGORIES.map(c => c.id));
 const VALID_PRESET_IDS = new Set(FREE_TASBIH_PRESETS.map(p => p.id));
 const VALID_FONT_SCALES = new Set<AdhkarFontScale>(['sm', 'md', 'lg', 'xl']);
+const VALID_CUSTOM_SOURCE_KINDS = new Set<CustomTasbihSourceKind>(['manual', 'adhkar_favorite', 'quran']);
 const CUSTOM_TASBIH_ID_RE = /^custom-tasbih-[a-zA-Z0-9_-]{4,64}$/;
 export const MAX_CUSTOM_TASBIH_PHRASES = 50;
 
@@ -74,6 +92,73 @@ export const DEFAULT_ADHKAR_READING_PREFS: AdhkarReadingPrefs = {
   showVirtueAndSource: true,
   autoAdvance: true
 };
+
+export function toRuqyahAdhkarFavoriteId(ruqyahItemId: string): string {
+  const clean = ruqyahItemId.trim();
+  return clean.startsWith(RUQYAH_ADHKAR_FAVORITE_PREFIX)
+    ? clean
+    : `${RUQYAH_ADHKAR_FAVORITE_PREFIX}${clean}`;
+}
+
+export function isRuqyahAdhkarFavoriteId(favoriteId: string): boolean {
+  return favoriteId.startsWith(RUQYAH_ADHKAR_FAVORITE_PREFIX);
+}
+
+export function isValidAdhkarFavoriteId(favoriteId: string): boolean {
+  const canonical = normalizeAdhkarItemId(favoriteId);
+  return VALID_ITEM_IDS.has(canonical) || VALID_RUQYAH_FAVORITE_IDS.has(canonical);
+}
+
+function parseSimpleVerseRange(verseRange?: string): { startAyah?: number; endAyah?: number } {
+  if (!verseRange) return {};
+  const match = verseRange.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+  if (!match) return {};
+  const startAyah = Number(match[1]);
+  const endAyah = match[2] ? Number(match[2]) : startAyah;
+  if (!Number.isSafeInteger(startAyah) || startAyah < 1) return {};
+  return {
+    startAyah,
+    endAyah: Number.isSafeInteger(endAyah) && endAyah >= startAyah ? endAyah : startAyah
+  };
+}
+
+export function buildAdhkarItemFromRuqyah(item: RuqyahItem): AdhkarItem {
+  const range = item.type === 'quran' ? parseSimpleVerseRange(item.verseRange) : {};
+  return {
+    id: toRuqyahAdhkarFavoriteId(item.id),
+    categories: [],
+    kind: item.type === 'quran' ? 'quran' : 'hadith',
+    title: item.title,
+    text: item.text,
+    repeatTarget: item.repeatTarget ?? 1,
+    virtue: item.explanation || 'من آيات وأدعية الرقية الشرعية الثابتة من القرآن والسنة.',
+    source: item.source ? `الرقية الشرعية · ${item.source}` : 'الرقية الشرعية',
+    grade:
+      item.type === 'quran'
+        ? 'قرآن كريم'
+        : item.source?.includes('متفق عليه')
+          ? 'متفق عليه'
+          : item.source?.includes('حسن')
+            ? 'حسن'
+            : 'صحيح',
+    ...(item.type === 'quran' && item.surahNumber ? { surahNumber: item.surahNumber } : {}),
+    ...(item.type === 'quran' && item.surahName ? { surahName: item.surahName } : {}),
+    ...(range.startAyah ? { startAyah: range.startAyah } : {}),
+    ...(range.endAyah ? { endAyah: range.endAyah } : {})
+  };
+}
+
+export function resolveFavoriteAdhkarItem(favoriteId: string): AdhkarItem | null {
+  const canonical = normalizeAdhkarItemId(favoriteId);
+  const adhkarItem = ADHKAR_ITEMS.find(entry => entry.id === canonical);
+  if (adhkarItem) return adhkarItem;
+  if (canonical.startsWith(RUQYAH_ADHKAR_FAVORITE_PREFIX)) {
+    const ruqyahId = canonical.slice(RUQYAH_ADHKAR_FAVORITE_PREFIX.length);
+    const ruqyahItem = RUQYAH_ITEM_BY_ID.get(ruqyahId);
+    if (ruqyahItem) return buildAdhkarItemFromRuqyah(ruqyahItem);
+  }
+  return null;
+}
 
 function normalizeAdhkarItemId(itemId: string): string {
   return LEGACY_ADHKAR_ITEM_ID_ALIASES[itemId] ?? itemId;
@@ -103,6 +188,9 @@ export function getAdhkarItemCount(
 }
 
 function normalizeCountRecordKey(rawKey: string): string | null {
+  if (rawKey.startsWith(RUQYAH_ADHKAR_FAVORITE_PREFIX)) {
+    return VALID_RUQYAH_FAVORITE_IDS.has(rawKey) ? rawKey : null;
+  }
   const colonIdx = rawKey.indexOf(':');
   if (colonIdx > 0) {
     const rawCat = rawKey.slice(0, colonIdx) as AdhkarCategory;
@@ -126,9 +214,23 @@ export function sanitizeCustomTasbihPhrases(raw: unknown): CustomTasbihPhrase[] 
     const r = entry as Record<string, unknown>;
     const id = typeof r.id === 'string' ? r.id.trim() : '';
     if (!CUSTOM_TASBIH_ID_RE.test(id) || seen.has(id)) continue;
-    const phrase = typeof r.phrase === 'string' ? r.phrase.trim().replace(/\s+/g, ' ').slice(0, 240) : '';
+    const phrase =
+      typeof r.phrase === 'string'
+        ? r.phrase.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_PHRASE_LENGTH)
+        : '';
     if (phrase.length < 2) continue;
-    const virtueRaw = typeof r.virtue === 'string' ? r.virtue.trim().replace(/\s+/g, ' ').slice(0, 180) : '';
+    const virtueRaw =
+      typeof r.virtue === 'string'
+        ? r.virtue.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_VIRTUE_LENGTH)
+        : '';
+    const sourceKind =
+      typeof r.sourceKind === 'string' && VALID_CUSTOM_SOURCE_KINDS.has(r.sourceKind as CustomTasbihSourceKind)
+        ? (r.sourceKind as CustomTasbihSourceKind)
+        : undefined;
+    const sourceLabel =
+      typeof r.sourceLabel === 'string'
+        ? r.sourceLabel.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_SOURCE_LABEL_LENGTH)
+        : '';
     const defaultTarget =
       typeof r.defaultTarget === 'number' && Number.isSafeInteger(r.defaultTarget) && r.defaultTarget >= 0
         ? Math.min(10000, r.defaultTarget)
@@ -146,6 +248,8 @@ export function sanitizeCustomTasbihPhrases(raw: unknown): CustomTasbihPhrase[] 
       id,
       phrase,
       ...(virtueRaw ? { virtue: virtueRaw } : {}),
+      ...(sourceKind ? { sourceKind } : {}),
+      ...(sourceLabel ? { sourceLabel } : {}),
       defaultTarget,
       createdAtMs,
       updatedAtMs
@@ -236,7 +340,7 @@ export function readAdhkarProgressStore(
           parsed.favoriteIds
             .filter((id): id is string => typeof id === 'string')
             .map(normalizeAdhkarItemId)
-            .filter(id => VALID_ITEM_IDS.has(id))
+            .filter(id => isValidAdhkarFavoriteId(id))
         )]
       : [];
 
@@ -290,6 +394,9 @@ function persistAdhkarProgressStore(
     storage.setItem(getScopedKey(), JSON.stringify(store));
     if (typeof localStorage !== 'undefined' && storage === localStorage) {
       scheduleAuxiliaryCloudSync();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(ADHKAR_PROGRESS_CHANGED_EVENT));
+      }
     }
   } catch {
     // Keep interactive counter responsive if storage quota is blocked
@@ -312,7 +419,7 @@ export function incrementAdhkarItemCount(
   category?: AdhkarCategory
 ): { store: AdhkarProgressStore; currentCount: number; targetCount: number; remainingCount: number; justCompleted: boolean } {
   const canonicalId = normalizeAdhkarItemId(itemId);
-  const item = ADHKAR_ITEMS.find(entry => entry.id === canonicalId);
+  const item = resolveFavoriteAdhkarItem(canonicalId);
   if (!item) {
     throw new Error('لم يتم العثور على الذكر المطلوب.');
   }
@@ -399,7 +506,7 @@ export function toggleAdhkarFavorite(
   storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage
 ): AdhkarProgressStore {
   const canonicalId = normalizeAdhkarItemId(itemId);
-  if (!VALID_ITEM_IDS.has(canonicalId)) return readAdhkarProgressStore(storage);
+  if (!isValidAdhkarFavoriteId(canonicalId)) return readAdhkarProgressStore(storage);
   const store = readAdhkarProgressStore(storage);
   const exists = store.favoriteIds.includes(canonicalId);
   const favoriteIds = exists
@@ -413,6 +520,17 @@ export function toggleAdhkarFavorite(
     }
   }
   return persistAdhkarProgressStore({ ...store, favoriteIds }, storage);
+}
+
+export function toggleRuqyahInAdhkarFavorites(
+  ruqyahItemId: string,
+  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage
+): { added: boolean; store: AdhkarProgressStore } {
+  const favoriteId = toRuqyahAdhkarFavoriteId(ruqyahItemId);
+  const before = readAdhkarProgressStore(storage);
+  const existed = before.favoriteIds.includes(favoriteId);
+  const store = toggleAdhkarFavorite(favoriteId, storage);
+  return { added: !existed && store.favoriteIds.includes(favoriteId), store };
 }
 
 export function updateAdhkarReadingPrefs(
@@ -478,11 +596,20 @@ export function selectFreeTasbihPreset(
 }
 
 export function addCustomTasbihPhrase(
-  input: { phrase: string; defaultTarget?: number; virtue?: string },
+  input: {
+    phrase: string;
+    defaultTarget?: number;
+    virtue?: string;
+    sourceKind?: CustomTasbihSourceKind;
+    sourceLabel?: string;
+  },
   storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
   nowMs: number = Date.now()
 ): { ok: true; item: CustomTasbihPhrase; store: AdhkarProgressStore } | { ok: false; errorAr: string } {
-  const phrase = typeof input.phrase === 'string' ? input.phrase.trim().replace(/\s+/g, ' ').slice(0, 240) : '';
+  const phrase =
+    typeof input.phrase === 'string'
+      ? input.phrase.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_PHRASE_LENGTH)
+      : '';
   if (phrase.length < 2) {
     return { ok: false, errorAr: 'يرجى كتابة صيغة الذكر (حرفان على الأقل).' };
   }
@@ -502,7 +629,17 @@ export function addCustomTasbihPhrase(
       ? Math.min(10000, input.defaultTarget)
       : 33;
   const virtue =
-    typeof input.virtue === 'string' ? input.virtue.trim().replace(/\s+/g, ' ').slice(0, 180) : '';
+    typeof input.virtue === 'string'
+      ? input.virtue.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_VIRTUE_LENGTH)
+      : '';
+  const sourceKind =
+    typeof input.sourceKind === 'string' && VALID_CUSTOM_SOURCE_KINDS.has(input.sourceKind)
+      ? input.sourceKind
+      : 'manual';
+  const sourceLabel =
+    typeof input.sourceLabel === 'string'
+      ? input.sourceLabel.trim().replace(/\s+/g, ' ').slice(0, MAX_CUSTOM_TASBIH_SOURCE_LABEL_LENGTH)
+      : '';
 
   const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? Math.trunc(nowMs) : Date.now();
   const suffix = Math.random().toString(36).slice(2, 8);
@@ -510,6 +647,8 @@ export function addCustomTasbihPhrase(
     id: `custom-tasbih-${safeNow.toString(36)}-${suffix}`,
     phrase,
     ...(virtue ? { virtue } : {}),
+    sourceKind,
+    ...(sourceLabel ? { sourceLabel } : {}),
     defaultTarget: safeTarget,
     createdAtMs: safeNow,
     updatedAtMs: safeNow
