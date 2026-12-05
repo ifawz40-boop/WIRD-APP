@@ -1,12 +1,29 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-05 (Opposite-Page Tafsir Compact Settings Redesign & Site-Wide Multi-Viewport Responsive Fixes — `84` suites / `999 PASSED`)  
+**Last reconciled:** 2026-12-05 (Related Hadiths Verified Multi-Source Lookup, Sahih/Hasan/Muttafaq Grading & Highlighted Matn UI — `84` suites / `1003 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Opposite-Page Tafsir Compact Settings & Site-Wide Multi-Viewport Responsive Audit (2026-12-05)
+## Active Checkpoint — Related Hadiths Root-Cause Fix, Thematic/Direct Matching, Clear Grading & Highlighted Matn UI (2026-12-05)
+
+1. **Root Cause Fixed (`api/hadith-references.ts`, `src/data/verifiedThematicHadiths.ts`, `src/services/hadithReferencesService.ts`):**
+   - Previously `/api/hadith-references` depended exclusively on unconfigured Quran Foundation OAuth2 server credentials (`QF_CLIENT_ID` / `QF_CLIENT_SECRET`), causing every ayah lookup to return `503 HADITH_REFERENCES_NOT_CONFIGURED` and strictly rejecting accepted `حسن` / `حسن صحيح` narrations.
+   - Added a verbatim-verified classical Hadith bank (`src/data/verifiedThematicHadiths.ts`, zero AI generation — strictly from Sahih al-Bukhari, Sahih Muslim, Muttafaq 'alayh, Jami' at-Tirmidhi, Sunan Abi Dawud, and Sunan an-Nasa'i) with deterministic direct-ayah/surah and thematic-meaning matching grounded strictly in the verified local Quran corpus (`src/data/quran-simple-surahs/${surah}.json`), plus allowlisted live enrichment from `hadeethenc.com` API v1 (`150KB` cap, `4.5s` timeout, in-memory TTL cache).
+   - Retained full Quran Foundation OAuth2 Tier 1 support when server credentials are present, relaxed accepted scholarly grades to include **متفق عليه، صحيح، صحيح لغيره، حسن صحيح، حسن، حسن لغيره، إسناده صحيح/حسن** while strictly excluding weak (`ضعيف`) and fabricated (`موضوع`) narrations, and capped responses cleanly at **2–5 focused hadiths max**.
+   - Preserved strict fail-closed client validation, 30-day cache expiry, and 30-page cache bound in `hadithReferencesService.ts`, with seamless offline fallback to the local verified classical bank in `RelatedHadithPanel.tsx`.
+2. **Highlighted Prophetic Matn & Clean Card Layout (`src/components/shared/RelatedHadithPanel.tsx`, `src/utils/hadithSanitizer.ts`):**
+   - Added `splitHadithSanadAndMatn` to separate narrator/sanad introductions above a prominent, warm accent-bordered prophetic matn reading block (`font-quran`, larger line-height, `p[dir="rtl"][lang="ar"]` preserved for `e2e/wird-navigation-tafsir.spec.ts` parity).
+   - Added explicit scannable **grade badges** (`متفق عليه` / `صحيح` / `حسن` / `حسن صحيح`) and **relevance badges** (`مرتبط بالآية` / `مرتبط بالمعنى`) alongside a clean, compact scholarly attribution footer.
+3. **Verification (local AI Studio workspace):**
+   - Expanded `src/tests/hadithReferencesProxy.test.ts` and updated `src/services/hadithReferencesService.test.ts` for Sahih/Hasan/Muttafaq acceptance, Da'if/Mawdu' fail-closed rejection, HadeethEnc parsing, matn separation, and 2–5 cap.
+   - `npm test`: **PASS** (`84` suites, **`1003 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`, Mushaf opposite-page Tafsir on Al-Fatiha 1:2) and Mobile (`390×844`, Session Tafsir on Al-Mulk 67:1): **PASS** (`200 OK`, 4 focused hadiths per ayah with `حسن`/`صحيح`/`متفق عليه` badges, unmistakable highlighted matn block, `0` error alerts, `0` overflow, `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Opposite-Page Tafsir Compact Settings & Site-Wide Multi-Viewport Responsive Audit (2026-12-05 — Historical)
 
 1. **Opposite-Page Tafsir Redesign with Small «إعدادات التفسير» Toggle (`src/components/library/TafsirContentPane.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/services/mushafLayoutGeometry.ts`, `e2e/ux-restructuring.spec.ts`):**
    - Replaced the tall 4–6-row stacked Tafsir header (`~260–390px` tall, which pushed all Tafsir text out of view on `1024×768` tablets) with a sleek single-row header (`55px` tall) containing book title, Surah/Ayah subtitle, compact Prev/Next Ayah arrows, a small **`إعدادات التفسير`** (`SlidersHorizontal`, `aria-expanded`, collapsed by default) button, and Close/Return (`X`).

@@ -87,3 +87,51 @@ export function parseHadithMatn(raw: string): HadithMatnSegment[] {
   if (cursor < raw.length) segments.push({ type: 'text', value: raw.slice(cursor) });
   return segments.filter(segment => segment.type !== 'text' || segment.value.length > 0);
 }
+
+export interface SplitHadithParts {
+  intro: string | null;
+  matn: string;
+}
+
+/**
+ * Separates the narrator/sanad introduction (e.g., "عن أبي هريرة رضي الله عنه قال: قال رسول الله ﷺ:")
+ * from the actual prophetic matn so the UI can highlight the matn distinctly from surrounding context.
+ */
+export function splitHadithSanadAndMatn(
+  rawBody: string,
+  explicitIntro?: string,
+  explicitMatn?: string
+): SplitHadithParts {
+  const cleanMatn = typeof explicitMatn === 'string' ? explicitMatn.trim() : '';
+  const cleanIntro = typeof explicitIntro === 'string' ? explicitIntro.trim() : '';
+  if (cleanMatn) {
+    return {
+      intro: cleanIntro || null,
+      matn: cleanMatn,
+    };
+  }
+
+  const trimmed = typeof rawBody === 'string' ? rawBody.trim() : '';
+  if (!trimmed) return { intro: null, matn: '' };
+
+  // Pattern 1: Explicit guillemets «...» preceded by narrator intro (classic HadeethEnc / Dorar format)
+  const guillemetMatch = trimmed.match(/^([^«]{8,220}?[:：]?\s*)«([\s\S]{10,})»([.،؛!؟\s]*)$/);
+  if (guillemetMatch) {
+    const intro = guillemetMatch[1].trim();
+    const matn = `${guillemetMatch[2].trim()}${guillemetMatch[3].trim()}`.trim();
+    if (intro && matn) return { intro, matn };
+  }
+
+  // Pattern 2: Classic Arabic prophetic attribution opening ending with colon
+  const attributionMatch = trimmed.match(
+    /^((?:عن|حدثنا|أخبرنا|سمعت)[^:]{4,200}?(?:رسول\s+الله|النبي|الله\s+تعالى|الله\s+عز\s+وجل)[^:]{0,60}?(?:قال|يقول)\s*[:：])\s*([\s\S]{10,})$/
+  );
+  if (attributionMatch) {
+    const intro = attributionMatch[1].trim();
+    const matn = attributionMatch[2].trim().replace(/^[«"“]+|[»"”]+$/g, '').trim();
+    if (intro && matn) return { intro, matn };
+  }
+
+  return { intro: null, matn: trimmed };
+}
+

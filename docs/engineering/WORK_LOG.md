@@ -1419,3 +1419,24 @@ Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part spe
 - Live Chromium multi-viewport audit via `playwright-cli` (`13` routes × `5` viewports: `360×800`, `390×844`, `768×1024`, `1024×768`, `1280×800` + `1440×900` opposite-page Tafsir): **PASS** (`0` overflow, `0` clipped controls, `headerH=55px` inside `473px` opposite pane at `1024×768`, live `TafsirSheet` focus-trap verified).
 - `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio (owner syncs manually).
 - Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, and `bun.lock`: **UNTOUCHED**.
+
+
+## 2026-12-05 — Related Hadiths Root-Cause Fix, Direct/Thematic Verified Lookup, Clear Grading & Highlighted Matn UI (Google AI Studio Workspace)
+
+### Summary of changes
+1. **Verified Multi-Source Hadith Lookup & Broad Accepted Grading (`src/data/verifiedThematicHadiths.ts`, `api/hadith-references.ts`, `src/services/hadithReferencesService.ts`):**
+   - Diagnosed why Related Hadiths showed an error wall: `api/hadith-references.ts` returned `503 HADITH_REFERENCES_NOT_CONFIGURED` whenever Quran Foundation OAuth2 server credentials (`QF_CLIENT_ID`/`QF_CLIENT_SECRET`) were absent, and rejected accepted `حسن` / `حسن صحيح` narrations.
+   - Created `src/data/verifiedThematicHadiths.ts` (verbatim classical Hadith narrations strictly from Sahih al-Bukhari, Sahih Muslim, Muttafaq 'alayh, Jami' at-Tirmidhi, Sunan Abi Dawud, and Sunan an-Nasa'i — zero AI generation) with deterministic direct-ayah/surah and thematic-meaning matching grounded strictly in the verified local Quran corpus (`src/data/quran-simple-surahs/*.json`).
+   - Upgraded `api/hadith-references.ts` with Tier 1 Quran Foundation support (when credentials exist), Tier 2 classical thematic bank + allowlisted `hadeethenc.com` API v1 live enrichment (`4.5s` timeout, `150KB` response cap, 1-hour in-memory cache, HTML-to-plain-text sanitization, IP rate limiting), accepted scholarly grades (`متفق عليه`, `صحيح`, `صحيح لغيره`, `حسن صحيح`, `حسن`, `حسن لغيره`, `إسناده صحيح/حسن`) while strictly excluding `ضعيف` / `موضوع` narrations, and strict **2–5 hadiths max** cap.
+   - Kept fail-closed client validation, 30-day cache expiry, and 30-page cache bound in `hadithReferencesService.ts`, plus seamless offline fallback to the local verified classical bank inside `RelatedHadithPanel.tsx`.
+2. **Highlighted Prophetic Matn & Clean Card Hierarchy (`src/utils/hadithSanitizer.ts`, `src/components/shared/RelatedHadithPanel.tsx`):**
+   - Added `splitHadithSanadAndMatn` to separate narrator/sanad intros quietly above an elevated warm accent-bordered prophetic matn reading block (`font-quran`, `p[dir="rtl"][lang="ar"]` preserved for `e2e/wird-navigation-tafsir.spec.ts` and `sessionStudyUi.test.ts` parity).
+   - Added crisp **grade badges** (`متفق عليه` / `صحيح` / `حسن` / `حسن صحيح`) and **relevance badges** (`مرتبط بالآية` / `مرتبط بالمعنى`) with compact scholarly attribution footers.
+
+### Verification outcomes
+- `npm test`: **PASS** (`84` suites, `1003 PASSED | 0 FAILED`, incl. expanded `hadithReferencesProxy.test.ts` and updated `hadithReferencesService.test.ts`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`, Mushaf Tafsir on `1:2`) and Mobile (`390×844`, Session Tafsir on `67:1`): **PASS** (`200 OK`, 4 focused hadiths per ayah with explicit `حسن`/`صحيح`/`متفق عليه` badges, clearly separated & highlighted prophetic matn, `0` error alerts, `0` overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio.
+- Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, and `bun.lock`: **UNTOUCHED**.

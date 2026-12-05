@@ -54,15 +54,23 @@ export async function runHadithReferencesServiceTests(): Promise<{ passed: numbe
       assert(result.hadiths[0].chapterTitle === 'باب فضل العلم' && result.hadiths[0].bookNumber === '1' && result.hadiths[0].referenceUrn === 654 && result.hadiths[0].urn === 321, 'both source identifiers and chapter metadata must be preserved');
     });
 
-    await test('hadith client rejects a non-Sahih grade instead of silently displaying it', async () => {
+    await test('hadith client accepts explicit Hasan grades and rejects weak/fabricated grades fail-closed', async () => {
       globalThis.fetch = async () => new Response(JSON.stringify({
         verseKey: '2:255',
-        hadiths: [{ name: 'مصدر', collection: 'sample', hadithNumber: '7', body: 'متن', grades: [{ graded_by: 'ناقد', grade: 'حسن' }], authenticityBasis: 'explicit_grade' }],
+        hadiths: [{ name: 'جامع الترمذي', collection: 'tirmidhi', hadithNumber: '2891', body: 'متن حديث حسن موثق', grades: [{ graded_by: 'الإمام الترمذي', grade: 'حسن' }], authenticityBasis: 'explicit_grade' }],
+        hasMore: false,
+      }), { status: 200 });
+      const hasanResult = await getRelatedSahihHadiths(2, 255);
+      assert(hasanResult.hadiths.length === 1 && hasanResult.hadiths[0].grades[0].grade === 'حسن', 'explicitly graded Hasan narrations must be accepted and clearly labeled');
+
+      globalThis.fetch = async () => new Response(JSON.stringify({
+        verseKey: '2:256',
+        hadiths: [{ name: 'مصدر', collection: 'sample', hadithNumber: '7', body: 'متن ضعيف', grades: [{ graded_by: 'ناقد', grade: 'ضعيف' }], authenticityBasis: 'explicit_grade' }],
         hasMore: false,
       }), { status: 200 });
       let rejected = false;
-      try { await getRelatedSahihHadiths(2, 255); } catch { rejected = true; }
-      assert(rejected, 'non-Sahih data must fail closed');
+      try { await getRelatedSahihHadiths(2, 256); } catch { rejected = true; }
+      assert(rejected, 'weak/fabricated data must fail closed');
     });
 
     await test('hadith client accepts canonical Sahih collections without inventing an individual grade', async () => {
