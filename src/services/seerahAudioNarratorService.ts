@@ -626,8 +626,15 @@ export class SeerahAudioNarratorController {
         body: JSON.stringify({ text: spokenText, voice }),
       });
       if (res.status === 503) {
-        this.serverTtsUnavailable = true;
-        this.emit({ cloudTtsAvailable: false });
+        try {
+          const payload = (await res.json()) as { code?: string };
+          if (payload?.code === 'TTS_KEY_MISSING') {
+            this.serverTtsUnavailable = true;
+            this.emit({ cloudTtsAvailable: false });
+          }
+        } catch {
+          // Transient 503 without JSON body — keep cloud TTS eligible for retry
+        }
         return null;
       }
       if (!res.ok) return null;

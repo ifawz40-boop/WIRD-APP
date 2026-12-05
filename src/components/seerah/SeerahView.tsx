@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import {
+  getSeerahOfflineTextStatus,
   loadSeerahBookManifest,
   loadSeerahChapter,
   loadSeerahCharacter,
   loadSeerahSearchIndex,
+  prepareSeerahBookOfflineData,
   readSeerahProgress,
   saveSeerahBookPosition,
   setSeerahBookFontSize,
@@ -13,6 +15,7 @@ import {
   type SeerahChapterDocument,
   type SeerahCharacterDocument,
   type SeerahFontSize,
+  type SeerahOfflineTextStatus,
   type SeerahProgressState,
   type SeerahSearchItem
 } from '../../services/seerahBookService';
@@ -67,6 +70,8 @@ export const SeerahView: React.FC<SeerahViewProps> = ({ onToast }) => {
     seerahAudioDownloadManager.getSnapshot()
   );
   const [showDownloadsModal, setShowDownloadsModal] = useState(false);
+  const [offlineTextStatus, setOfflineTextStatus] = useState<SeerahOfflineTextStatus | null>(null);
+  const [isPreparingOfflineText, setIsPreparingOfflineText] = useState(false);
 
   useEffect(() => {
     return seerahAudioDownloadManager.subscribe((snap) => {
@@ -128,6 +133,58 @@ export const SeerahView: React.FC<SeerahViewProps> = ({ onToast }) => {
       alive = false;
     };
   }, []);
+
+  // Inspect offline book readiness and gently auto-cache all 43 Seerah book files when online
+  useEffect(() => {
+    if (!manifest) return;
+    let alive = true;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    void getSeerahOfflineTextStatus(manifest).then((status) => {
+      if (!alive) return;
+      setOfflineTextStatus(status);
+      if (!status.isFullyCached && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        idleTimer = setTimeout(() => {
+          if (!alive) return;
+          setIsPreparingOfflineText(true);
+          void prepareSeerahBookOfflineData(manifest, (nextStatus) => {
+            if (alive) setOfflineTextStatus(nextStatus);
+          }).finally(() => {
+            if (alive) setIsPreparingOfflineText(false);
+          });
+        }, 1200);
+      }
+    });
+
+    return () => {
+      alive = false;
+      if (idleTimer) clearTimeout(idleTimer);
+    };
+  }, [manifest]);
+
+  const handlePrepareOfflineText = useCallback(() => {
+    if (!manifest || isPreparingOfflineText) return;
+    setIsPreparingOfflineText(true);
+    void prepareSeerahBookOfflineData(manifest, (nextStatus) => {
+      setOfflineTextStatus(nextStatus);
+    })
+      .then((finalStatus) => {
+        if (finalStatus.isFullyCached) {
+          onToast?.(
+            'تم حفظ كتاب السيرة النبوية بالكامل (40 فصلاً و32 شخصية وفهرس البحث) للعمل بدون إنترنت.',
+            'success'
+          );
+        } else {
+          onToast?.(
+            `تم حفظ ${finalStatus.cachedCount} من ${finalStatus.totalCount} ملف؛ سيكتمل الباقي تلقائياً عند استقرار الاتصال.`,
+            'info'
+          );
+        }
+      })
+      .finally(() => {
+        setIsPreparingOfflineText(false);
+      });
+  }, [manifest, isPreparingOfflineText, onToast]);
 
   // Sync screen with browser hash navigation (Back/Forward support)
   useEffect(() => {
@@ -279,6 +336,10 @@ export const SeerahView: React.FC<SeerahViewProps> = ({ onToast }) => {
     <SeerahAudioDownloadsModal
       open={showDownloadsModal}
       snapshot={downloadsSnapshot}
+      manifest={manifest}
+      offlineTextStatus={offlineTextStatus}
+      isPreparingOfflineText={isPreparingOfflineText}
+      onPrepareOfflineText={handlePrepareOfflineText}
       onClose={() => setShowDownloadsModal(false)}
       onOpenChapter={handleOpenChapter}
       onOpenCharacter={handleOpenCharacter}
@@ -352,6 +413,9 @@ export const SeerahView: React.FC<SeerahViewProps> = ({ onToast }) => {
         progressState={progress}
         searchIndex={searchIndex}
         downloadsSnapshot={downloadsSnapshot}
+        offlineTextStatus={offlineTextStatus}
+        isPreparingOfflineText={isPreparingOfflineText}
+        onPrepareOfflineText={handlePrepareOfflineText}
         onEnsureSearchIndex={ensureSearchIndex}
         onOpenChapter={handleOpenChapter}
         onToggleChapterRead={handleToggleChapterRead}

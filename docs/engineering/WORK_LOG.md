@@ -1357,3 +1357,26 @@ Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part spe
 - `npm.cmd test` (`81` suites incl. `53/53` in `uxPlatformUpgrades.test.ts`): **PASS** (`943 PASSED | 0 FAILED`).
 - `$env:NODE_ENV='production'; npx.cmd vite build` + `node scripts/smoke-server.mjs`: **PASS** (`2.82s`, `0` chunks > 500 kB).
 - Protected files (`completeQuranData.json`, `quran-simple-1.1.xml`, `tanzilReferenceData.json`, `docs/seerah/MASTER_DIRECTIVE.md`, `firestore.rules`, `bun.lock`): **PASS** (`0` bytes diff).
+
+
+---
+
+## 2026-12-05 — Seerah Uninterrupted Sequential Offline Audio Downloads, Auto-Retry, Live Downloads Modal & Full 43-Asset Offline Verification
+
+### Root Causes Addressed
+1. **Premature Audio Download Stops & TypeScript/Licensing Defect (`src/services/seerahAudioDownloadManager.ts`):** `fetchAyahBlobWithProxyFallback` lacked null-handling for `resolveApprovedOfflineReciterId(reciter)` (causing 3 `tsc` errors and risking unlicensed EveryAyah caching). Additionally, HTTP `429` waits were capped at `20s` even though `api/seerah-tts.ts` enforces a `60s` window (`RATE_LIMIT_MAX = 70`), and items exhausting inner retries stopped in `'error'` with no background recovery timer or `visibilitychange` wake-up.
+2. **Incomplete Landing Wiring & Downloads Modal Discoverability (`SeerahBookLanding.tsx`, `SeerahCharacterViews.tsx`, `SeerahAudioPlayerBar.tsx`, `SeerahAudioDownloadsModal.tsx`):** `SeerahView.tsx` passed `offlineTextStatus`/`isPreparingOfflineText`/`onPrepareOfflineText` to `SeerahBookLanding`, which did not yet accept them (`TS2322`); clicking an in-progress/queued chapter download button re-enqueued (no-op) instead of opening «قائمة التنزيلات»; and `SeerahAudioPlayerBar` exposed internal model branding.
+
+### Changes Implemented
+- `src/services/seerahAudioDownloadManager.ts`: enforced WIRD licensing boundary (`buildQuranAyahAudioUrl` only for approved reciters), honored `Retry-After` up to `65s`, raised resilience to `6` segment retries × `5` cycles with `160ms` inter-segment pacing, added `visibilitychange` mobile wake-up, added background auto-recovery scheduling (`scheduleAutoRecoveryIfNeeded`) for non-fatal errors (respecting explicit pause and fatal `TTS_KEY_MISSING`), and enforced strictly sequential ascending chapter order (`maxConcurrent === 1`).
+- `src/components/seerah/SeerahBookLanding.tsx`, `src/components/seerah/SeerahCharacterViews.tsx`, `src/components/seerah/SeerahAudioDownloadsModal.tsx`, `src/components/seerah/SeerahAudioPlayerBar.tsx`: wired offline book readiness indicator (`43/43`) and live sequential download mini-banner onto Seerah landing, added `retrying`/`error` badges, opened «قائمة التنزيلات» on active/queued/completed download icon clicks, surfaced scheduled auto-retry notices inside the modal, and cleaned player badge wording.
+- `src/tests/seerahAudioDownloads.test.ts` & `src/tests/runAllTests.ts`: added and registered 16 unit/integration assertions covering strictly sequential out-of-order enqueueing, HTTP `429`/network auto-retry, background auto-recovery vs fatal/pause handling, cached segment resume, and full 43-asset Seerah offline coverage across `public/data/seerah/`, `vite.config.ts`, and `public/sw.js`.
+
+### Verification Executed (2026-12-05 — AI Studio Workspace)
+- `npm run lint` (`tsc --noEmit`): **PASS** (`0` errors).
+- `npm test` (`82` suites incl. `16/16` in `seerahAudioDownloads.test.ts`): **PASS** (`959 PASSED | 0 FAILED`).
+- `compile_applet` (`vite build`): **PASS**; verified `dist/wird-precache-manifest.json` contains all `43` `/data/seerah/*.json` files + `/assets/SeerahView-*.js`.
+- Live headless Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (`متاح بالكامل بدون إنترنت (43/43)`, out-of-order `ch-03/ch-01/ch-02` queued strictly `#1/#2/#3`, `maxInFlight === 1`, automatic recovery past 2 injected HTTP `429`s with live segment progress, «قائمة التنزيلات» opens cleanly from landing and chapter reader, `0` mobile overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub Actions CI & Vercel Production: **NOT EXECUTED** in Studio (owner syncs manually).
+- Protected files (`completeQuranData.json`, `quran-simple-1.1.xml`, `tanzilReferenceData.json`, `docs/seerah/MASTER_DIRECTIVE.md`, `firestore.rules`, `firebase-applet-config.json`, `bun.lock`): **UNTOUCHED**.
+

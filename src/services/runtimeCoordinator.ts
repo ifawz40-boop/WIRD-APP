@@ -6,6 +6,7 @@ import {
   prepareWirdForOffline
 } from './offlinePreparationService';
 import { offlineQuranAudioLibrary } from './offlineQuranAudioLibrary';
+import { seerahAudioDownloadManager } from './seerahAudioDownloadManager';
 
 const prefetchedTabs = new Set<NavTabId>();
 
@@ -83,9 +84,10 @@ export function installRuntimeLifecycleCoordinator(
   const stopWarmup = scheduleIdleRouteWarmup();
 
   const handleOnlineReconnect = () => {
-    // 1. Resume interrupted Quran/Ruqyah audio download jobs
+    // 1. Resume interrupted Quran/Ruqyah & Seerah audio download jobs
+    const resumedSeerah = seerahAudioDownloadManager.resumeInterruptedOnReconnect();
     void offlineQuranAudioLibrary.resumeInterruptedJobsOnReconnect().then(resumedCount => {
-      if (resumedCount > 0) {
+      if (resumedCount > 0 || resumedSeerah > 0) {
         onNotify?.('استؤنف تلقائياً تحميل الصوتيات المتوقفة بعد عودة الاتصال.', 'info');
       }
     });
@@ -116,6 +118,9 @@ export function installRuntimeLifecycleCoordinator(
 
   // Reconcile offline audio cache metadata quietly after boot and auto-resume unfinished jobs if online
   const reconcileTimer = window.setTimeout(() => {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      seerahAudioDownloadManager.resumeInterruptedOnReconnect();
+    }
     void offlineQuranAudioLibrary
       .reconcileLibrary()
       .then(() => {

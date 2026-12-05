@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Clock,
   Download,
   Loader2,
   Moon,
   Pause,
   Play,
+  RefreshCw,
+  RotateCcw,
   SkipBack,
   SkipForward,
   Square,
@@ -20,7 +23,10 @@ import {
   type SeerahNarratorVoicePreset,
   type SeerahSleepTimerOption,
 } from '../../services/seerahAudioNarratorService';
-import { seerahAudioDownloadManager } from '../../services/seerahAudioDownloadManager';
+import {
+  seerahAudioDownloadManager,
+  type SeerahAudioDownloadsSnapshot,
+} from '../../services/seerahAudioDownloadManager';
 
 interface SeerahAudioPlayerBarProps {
   docKey: string;
@@ -53,12 +59,16 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
   onOpenDownloadsModal,
 }) => {
   const controllerRef = useRef<SeerahAudioNarratorController | null>(null);
-  const downloadAbortRef = useRef<AbortController | null>(null);
+  const lastCompletedSegmentsRef = useRef<number>(0);
   const [state, setState] = useState<SeerahNarratorState | null>(null);
-  const [downloadProgressLabel, setDownloadProgressLabel] = useState<string | null>(null);
+  const [downloadsSnapshot, setDownloadsSnapshot] = useState<SeerahAudioDownloadsSnapshot>(() =>
+    seerahAudioDownloadManager.getSnapshot()
+  );
   const [autoCacheEnabled, setAutoCacheEnabled] = useState<boolean>(() =>
     isSeerahAutoCacheOnPlayEnabled()
   );
+
+  const itemKey = `${itemKind}:${docKey}`;
 
   useEffect(() => {
     const syncAuto = () => setAutoCacheEnabled(isSeerahAutoCacheOnPlayEnabled());
@@ -67,11 +77,30 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
   }, []);
 
   useEffect(() => {
+    return seerahAudioDownloadManager.subscribe((snap) => {
+      setDownloadsSnapshot(snap);
+      const rec = snap.items.find((i) => i.itemKey === itemKey);
+      if (
+        rec &&
+        (rec.completedSegments !== lastCompletedSegmentsRef.current || rec.status === 'completed')
+      ) {
+        lastCompletedSegmentsRef.current = rec.completedSegments;
+        void controllerRef.current?.refreshOfflineCacheCount();
+      }
+    });
+  }, [itemKey]);
+
+  useEffect(() => {
+    lastCompletedSegmentsRef.current = 0;
     const ctrl = new SeerahAudioNarratorController(segments, titleAr);
     controllerRef.current = ctrl;
     const unsub = ctrl.subscribe((nextState) => {
       setState(nextState);
-      if (nextState.status === 'playing' || nextState.status === 'loading' || nextState.status === 'paused') {
+      if (
+        nextState.status === 'playing' ||
+        nextState.status === 'loading' ||
+        nextState.status === 'paused'
+      ) {
         onActiveSegmentChange?.(nextState.activeSegment);
       } else {
         onActiveSegmentChange?.(null);
@@ -88,7 +117,6 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
     }
 
     return () => {
-      downloadAbortRef.current?.abort();
       if (exposeJumpToSceneRef) exposeJumpToSceneRef.current = null;
       unsub();
       ctrl.destroy();
@@ -99,10 +127,26 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
 
   if (!state || segments.length === 0) return null;
 
-  const isActive = state.status === 'playing' || state.status === 'loading' || state.status === 'paused';
-  const progressPercent = Math.round(((state.activeIndex + (state.status === 'idle' ? 0 : 1)) / Math.max(1, state.totalSegments)) * 100);
-  const spokenSegmentsCount = segments.filter((s) => s.kind !== 'quran_ayahs' && s.spokenText).length;
-  const isFullyCachedOffline = spokenSegmentsCount > 0 && state.offlineCachedCount >= spokenSegmentsCount;
+  const isActive =
+    state.status === 'playing' || state.status === 'loading' || state.status === 'paused';
+  const progressPercent = Math.round(
+    ((state.activeIndex + (state.status === 'idle' ? 0 : 1)) / Math.max(1, state.totalSegments)) *
+      100
+  );
+  const spokenSegmentsCount = segments.filter(
+    (s) => s.kind !== 'quran_ayahs' && s.spokenText
+  ).length;
+  const itemDownloadRecord = downloadsSnapshot.items.find((i) => i.itemKey === itemKey);
+  const isFullyCachedOffline =
+    itemDownloadRecord?.status === 'completed' ||
+    (spokenSegmentsCount > 0 && state.offlineCachedCount >= spokenSegmentsCount);
+  const queuePosition =
+    itemDownloadRecord &&
+    (itemDownloadRecord.status === 'downloading' ||
+      itemDownloadRecord.status === 'retrying' ||
+      itemDownloadRecord.status === 'queued')
+      ? seerahAudioDownloadManager.getQueuePosition(itemKey)
+      : null;
 
   const engineBadge =
     state.activeSegment?.kind === 'quran_ayahs' && isActive
@@ -110,7 +154,7 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
       : state.engineSource === 'offline-cache' && isActive
         ? 'صوت عصبي محفوظ أوفلاين'
         : state.engineSource === 'cloud-neural' && isActive
-          ? 'راوٍ صوتي عصبي (Gemini TTS)'
+          ? 'راوٍ صوتي عصبي عالي الجودة'
           : 'الراوي الصوتي العربي';
 
   const handleTogglePlayWithAutoCache = () => {
@@ -121,7 +165,7 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
     if (
       startingPlayback &&
       autoCacheEnabled &&
-      state.cloudTtsAvailable &&
+      state.cloudTtsAvailable !== false &&
       state.voicePreset !== 'local-neural' &&
       !isFullyCachedOffline
     ) {
@@ -136,13 +180,31 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
     }
   };
 
-  const handleOfflineDownload = async () => {
-    const ctrl = controllerRef.current;
-    if (!ctrl) return;
-    if (state.isDownloadingOffline) {
-      downloadAbortRef.current?.abort();
+  const handleOfflineDownload = () => {
+    if (isFullyCachedOffline) {
+      onOpenDownloadsModal?.();
       return;
     }
+
+    if (
+      itemDownloadRecord &&
+      (itemDownloadRecord.status === 'downloading' ||
+        itemDownloadRecord.status === 'retrying' ||
+        itemDownloadRecord.status === 'queued')
+    ) {
+      onOpenDownloadsModal?.();
+      return;
+    }
+
+    if (
+      itemDownloadRecord &&
+      (itemDownloadRecord.status === 'paused' || itemDownloadRecord.status === 'error')
+    ) {
+      seerahAudioDownloadManager.retryItem(itemKey);
+      return;
+    }
+
+    // Delegate 100% to the single unified sequential download manager with auto-retry
     seerahAudioDownloadManager.enqueueDirectItem({
       kind: itemKind,
       targetId: docKey,
@@ -151,17 +213,15 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
       segments,
       source: 'manual',
     });
-    const abort = new AbortController();
-    downloadAbortRef.current = abort;
-    setDownloadProgressLabel(`0/${spokenSegmentsCount}`);
-    try {
-      await ctrl.downloadChapterForOffline((done, total) => {
-        setDownloadProgressLabel(`${done}/${total}`);
-      }, abort.signal);
-    } finally {
-      setDownloadProgressLabel(null);
-    }
   };
+
+  const showOfflineDownloadButton =
+    state.voicePreset !== 'local-neural' &&
+    (state.cloudTtsAvailable !== false || isFullyCachedOffline || Boolean(itemDownloadRecord));
+
+  const dlTotal = itemDownloadRecord?.totalSegments || segments.length;
+  const dlDone = itemDownloadRecord?.completedSegments || 0;
+  const dlPct = dlTotal > 0 ? Math.min(100, Math.round((dlDone / dlTotal) * 100)) : 0;
 
   return (
     <section
@@ -174,7 +234,9 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
           <button
             type="button"
             onClick={handleTogglePlayWithAutoCache}
-            aria-label={state.status === 'playing' ? 'إيقاف الاستماع مؤقتاً' : 'الاستماع الصوتي لهذا الفصل'}
+            aria-label={
+              state.status === 'playing' ? 'إيقاف الاستماع مؤقتاً' : 'الاستماع الصوتي لهذا الفصل'
+            }
             className="min-h-11 px-4 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-colors shrink-0"
           >
             {state.status === 'loading' ? (
@@ -225,14 +287,16 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
           </div>
         </div>
 
-        {/* Voice, Speed, Sleep Timer & Offline Chapter Download */}
+        {/* Voice, Speed, Sleep Timer & Unified Offline Chapter Download */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="inline-flex items-center gap-1.5 bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] rounded-xl px-2.5 min-h-10">
             <Volume2 className="w-3.5 h-3.5 text-[var(--wird-accent)] shrink-0" />
             <select
               aria-label="اختيار صوت الراوي"
               value={state.voicePreset}
-              onChange={(e) => controllerRef.current?.setVoicePreset(e.target.value as SeerahNarratorVoicePreset)}
+              onChange={(e) =>
+                controllerRef.current?.setVoicePreset(e.target.value as SeerahNarratorVoicePreset)
+              }
               className="bg-transparent text-[11px] font-bold text-[var(--wird-text)] focus:outline-none"
             >
               <option value="Charon">راوٍ وقور (تتخلله تلاوة القارئ)</option>
@@ -279,29 +343,60 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
             </select>
           </label>
 
-          {state.cloudTtsAvailable && state.voicePreset !== 'local-neural' && (
+          {showOfflineDownloadButton && (
             <button
               type="button"
-              onClick={() => void handleOfflineDownload()}
-              className="min-h-10 px-3 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] inline-flex items-center gap-1.5"
+              onClick={handleOfflineDownload}
+              className={`min-h-10 px-3 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                isFullyCachedOffline
+                  ? 'border-emerald-600/40 bg-emerald-600/12 text-emerald-800 dark:text-emerald-300'
+                  : itemDownloadRecord?.status === 'retrying'
+                    ? 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                    : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)]'
+              }`}
             >
               {isFullyCachedOffline ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>محفوظ صوتياً أوفلاين</span>
                 </>
+              ) : itemDownloadRecord?.status === 'downloading' ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--wird-accent)]" />
+                  <span className="tabular-nums">
+                    جارٍ حفظ الصوت ({dlDone}/{dlTotal} · {dlPct}%)
+                  </span>
+                </>
+              ) : itemDownloadRecord?.status === 'retrying' ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span className="tabular-nums">
+                    إعادة محاولة تلقائية ({dlDone}/{dlTotal})
+                  </span>
+                </>
+              ) : itemDownloadRecord?.status === 'queued' ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    في قائمة الانتظار بالترتيب {queuePosition ? `(#${queuePosition})` : ''}
+                  </span>
+                </>
+              ) : itemDownloadRecord?.status === 'paused' || itemDownloadRecord?.status === 'error' ? (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    استئناف الحفظ ({dlDone}/{dlTotal})
+                  </span>
+                </>
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5" />
-                  <span>
-                    {state.isDownloadingOffline
-                      ? `جارٍ حفظ الصوت (${downloadProgressLabel || '...'})`
-                      : 'حفظ الفصل صوتياً أوفلاين'}
-                  </span>
+                  <span>حفظ الفصل صوتياً أوفلاين</span>
                 </>
               )}
             </button>
           )}
+
           <button
             type="button"
             role="switch"
@@ -325,6 +420,13 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
             >
               <Download className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
               <span>قائمة التنزيلات</span>
+              {(downloadsSnapshot.activeCount > 0 || downloadsSnapshot.completedCount > 0) && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-mono text-[10px]">
+                  {downloadsSnapshot.activeCount > 0
+                    ? `جارٍ ${downloadsSnapshot.activeCount}`
+                    : downloadsSnapshot.completedCount}
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -340,7 +442,9 @@ export const SeerahAudioPlayerBar: React.FC<SeerahAudioPlayerBarProps> = ({
             <span className="text-[var(--wird-muted)] truncate">
               {isActive && state.activeSegment
                 ? state.activeSegment.labelAr
-                : 'يقرأ السرد العربي الفصيح ويتلو الآيات القرآنية بصوت قارئك المعتمد تلقائياً'}
+                : itemDownloadRecord?.status === 'retrying' && itemDownloadRecord.lastAttemptMessage
+                  ? itemDownloadRecord.lastAttemptMessage
+                  : 'يقرأ السرد العربي الفصيح ويتلو الآيات القرآنية بصوت قارئك المعتمد تلقائياً'}
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono tabular-nums text-[var(--wird-muted)] shrink-0">

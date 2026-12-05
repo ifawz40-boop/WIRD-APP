@@ -323,17 +323,26 @@ export const SeerahCharacterDirectory: React.FC<SeerahCharacterDirectoryProps> =
                           : `تحميل صوت سيرة ${person.name}`
                       }
                       onClick={() => {
-                        if (dlItem?.status === 'completed') {
+                        if (
+                          dlItem &&
+                          (dlItem.status === 'completed' ||
+                            dlItem.status === 'downloading' ||
+                            dlItem.status === 'retrying' ||
+                            dlItem.status === 'queued')
+                        ) {
                           onOpenDownloadsModal();
                         } else {
                           seerahAudioDownloadManager.enqueueCharacters([person.id], manifest, 'manual');
-                          onToast?.(`بدء تحميل صوت سيرة «${person.name}» في الخلفية.`, 'info');
+                          onToast?.(`تمت إضافة صوت سيرة «${person.name}» إلى قائمة التنزيلات.`, 'info');
+                          onOpenDownloadsModal();
                         }
                       }}
                       className={`min-h-10 px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
                         dlItem?.status === 'completed'
                           ? 'bg-emerald-600/15 border-emerald-600/40 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                          : dlItem?.status === 'retrying'
+                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                            : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
                       }`}
                     >
                       {dlItem?.status === 'completed' ? (
@@ -341,10 +350,15 @@ export const SeerahCharacterDirectory: React.FC<SeerahCharacterDirectoryProps> =
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>محمّل صوتياً</span>
                         </>
-                      ) : dlItem?.status === 'downloading' ? (
+                      ) : dlItem?.status === 'retrying' ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>إعادة محاولة…</span>
+                        </>
+                      ) : dlItem?.status === 'downloading' || dlItem?.status === 'queued' ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--wird-accent)]" />
-                          <span>جارٍ التحميل</span>
+                          <span>{dlItem.status === 'queued' ? 'في الانتظار' : 'جارٍ التحميل'}</span>
                         </>
                       ) : (
                         <>

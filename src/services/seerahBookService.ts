@@ -263,18 +263,213 @@ export function clearSeerahBookMemoryCache(): void {
   searchIndexCache = null;
 }
 
+export const SEERAH_CONTENT_CACHE_NAME = 'wird-app-content-v1';
+export const SEERAH_TOTAL_CANONICAL_CHAPTERS = 40;
+
+export interface SeerahOfflineTextStatus {
+  cachedCount: number;
+  totalCount: number;
+  percent: number;
+  isFullyCached: boolean;
+}
+
+export function listAllSeerahOfflineJsonUrls(
+  manifest?: Pick<SeerahBookManifest, 'chapters'> | null
+): string[] {
+  const chapterIds =
+    manifest && Array.isArray(manifest.chapters) && manifest.chapters.length > 0
+      ? [...manifest.chapters]
+          .sort((a, b) => a.order - b.order)
+          .map((c) => c.id)
+      : Array.from(
+          { length: SEERAH_TOTAL_CANONICAL_CHAPTERS },
+          (_, idx) => `ch-${String(idx + 1).padStart(2, '0')}`
+        );
+
+  return [
+    `${SEERAH_BOOK_BASE_PATH}/manifest.json`,
+    `${SEERAH_BOOK_BASE_PATH}/search-index.json`,
+    `${SEERAH_BOOK_BASE_PATH}/characters/characters.json`,
+    ...chapterIds.map((id) => `${SEERAH_BOOK_BASE_PATH}/chapters/${id}.json`),
+  ];
+}
+
+async function readCachedJson<T>(url: string): Promise<T | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(SEERAH_CONTENT_CACHE_NAME);
+    const directHit = await cache.match(url);
+    if (directHit && directHit.ok) {
+      return (await directHit.json()) as T;
+    }
+    const anyHit = await caches.match(url);
+    if (anyHit && anyHit.ok) {
+      return (await anyHit.json()) as T;
+    }
+  } catch {
+    // Ignore Cache API access errors
+  }
+  return null;
+}
+
+async function writeCachedJsonResponse(url: string, response: Response): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(SEERAH_CONTENT_CACHE_NAME);
+    await cache.put(url, response.clone());
+  } catch {
+    // Ignore quota or private-mode cache errors
+  }
+}
+
 async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 15000): Promise<T> {
+  // Fast-path: when offline, read directly from Cache API without waiting for a network error
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const offlineHit = await readCachedJson<T>(url);
+    if (offlineHit) return offlineHit;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) {
+      const cached = await readCachedJson<T>(url);
+      if (cached) return cached;
       throw new Error(`تعذر تحميل محتوى كتاب السيرة (${res.status})`);
     }
+    void writeCachedJsonResponse(url, res);
     return (await res.json()) as T;
+  } catch (err) {
+    const cached = await readCachedJson<T>(url);
+    if (cached) return cached;
+    if (err instanceof Error) throw err;
+    throw new Error('تعذر تحميل محتوى كتاب السيرة في وضع عدم الاتصال.');
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function getSeerahOfflineTextStatus(
+  manifest?: Pick<SeerahBookManifest, 'chapters'> | null
+): Promise<SeerahOfflineTextStatus> {
+  const urls = listAllSeerahOfflineJsonUrls(manifest);
+  const totalCount = urls.length;
+  if (typeof caches === 'undefined') {
+    return { cachedCount: 0, totalCount, percent: 0, isFullyCached: false };
+  }
+  try {
+    const cache = await caches.open(SEERAH_CONTENT_CACHE_NAME);
+    let cachedCount = 0;
+    for (const url of urls) {
+      const hit = (await cache.match(url)) || (await caches.match(url));
+      if (hit) cachedCount++;
+    }
+    const percent = totalCount > 0 ? Math.round((cachedCount / totalCount) * 100) : 0;
+    return {
+      cachedCount,
+      totalCount,
+      percent,
+      isFullyCached: totalCount > 0 && cachedCount >= totalCount,
+    };
+  } catch {
+    return { cachedCount: 0, totalCount, percent: 0, isFullyCached: false };
+  }
+}
+
+let inFlightSeerahOfflinePrep: Promise<SeerahOfflineTextStatus> | null = null;
+
+/**
+ * Caches every Seerah book JSON file (manifest, search index, 32 characters, all 40 chapters)
+ * into `wird-app-content-v1` so the entire Seerah experience works seamlessly offline.
+ */
+export async function prepareSeerahBookOfflineData(
+  manifest?: Pick<SeerahBookManifest, 'chapters'> | null,
+  onProgress?: (status: SeerahOfflineTextStatus) => void
+): Promise<SeerahOfflineTextStatus> {
+  if (inFlightSeerahOfflinePrep) {
+    const result = await inFlightSeerahOfflinePrep;
+    onProgress?.(result);
+    return result;
+  }
+
+  const run = async (): Promise<SeerahOfflineTextStatus> => {
+    const urls = listAllSeerahOfflineJsonUrls(manifest);
+    const totalCount = urls.length;
+    if (typeof caches === 'undefined') {
+      return { cachedCount: 0, totalCount, percent: 0, isFullyCached: false };
+    }
+
+    const cache = await caches.open(SEERAH_CONTENT_CACHE_NAME);
+    const missing: string[] = [];
+    let cachedCount = 0;
+
+    for (const url of urls) {
+      const hit = (await cache.match(url)) || (await caches.match(url));
+      if (hit) {
+        cachedCount++;
+      } else {
+        missing.push(url);
+      }
+    }
+
+    const report = () => {
+      const percent = totalCount > 0 ? Math.round((cachedCount / totalCount) * 100) : 0;
+      const status: SeerahOfflineTextStatus = {
+        cachedCount,
+        totalCount,
+        percent,
+        isFullyCached: totalCount > 0 && cachedCount >= totalCount,
+      };
+      onProgress?.(status);
+      return status;
+    };
+
+    report();
+    if (missing.length === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      return report();
+    }
+
+    const fetchWithRetry = async (url: string): Promise<boolean> => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+        try {
+          const res = await fetch(url, { cache: 'default' });
+          if (res.ok) {
+            await cache.put(url, res.clone());
+            return true;
+          }
+        } catch {
+          // retry after brief delay
+        }
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+      return false;
+    };
+
+    const CONCURRENCY = 3;
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(CONCURRENCY, missing.length) }, async () => {
+      while (cursor < missing.length) {
+        const idx = cursor++;
+        const ok = await fetchWithRetry(missing[idx]);
+        if (ok) {
+          cachedCount++;
+          report();
+        }
+      }
+    });
+    await Promise.all(workers);
+
+    return report();
+  };
+
+  inFlightSeerahOfflinePrep = run().finally(() => {
+    inFlightSeerahOfflinePrep = null;
+  });
+  return inFlightSeerahOfflinePrep;
 }
 
 export async function loadSeerahBookManifest(): Promise<SeerahBookManifest> {

@@ -3,7 +3,7 @@ const PRIMARY_TTS_MODEL = 'gemini-3.8-flash-tts';
 const FALLBACK_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 24;
+const RATE_LIMIT_MAX = 70;
 const MAX_BUCKETS = 1000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -22,7 +22,7 @@ function getClientIp(req: any): string {
   return typeof remote === 'string' && remote.trim() ? remote.trim() : 'local';
 }
 
-function checkRateLimit(ip: string): boolean {
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSeconds: number } {
   const now = Date.now();
   if (rateBuckets.size > MAX_BUCKETS) {
     for (const [k, v] of rateBuckets.entries()) {
@@ -32,11 +32,14 @@ function checkRateLimit(ip: string): boolean {
   const existing = rateBuckets.get(ip);
   if (!existing || now >= existing.resetAt) {
     rateBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
+    return { allowed: true, retryAfterSeconds: 0 };
   }
-  if (existing.count >= RATE_LIMIT_MAX) return false;
+  if (existing.count >= RATE_LIMIT_MAX) {
+    const retryAfterSeconds = Math.max(2, Math.ceil((existing.resetAt - now) / 1000));
+    return { allowed: false, retryAfterSeconds };
+  }
   existing.count += 1;
-  return true;
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 function expandHonorificsForTts(input: string): string {
@@ -184,10 +187,13 @@ export default async function seerahTtsHandler(req: any, res: any) {
   }
 
   const ip = getClientIp(req);
-  if (!checkRateLimit(ip)) {
+  const rateCheck = checkRateLimit(ip);
+  if (!rateCheck.allowed) {
+    res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
     return sendJson(res, 429, {
       error: 'RATE_LIMITED',
-      message: 'تم الوصول للحد المؤقت لتوليد الصوت السحابي؛ سيكمل القارئ بالصوت المحلي تلقائياً.',
+      retryAfterSeconds: rateCheck.retryAfterSeconds,
+      message: 'تم الوصول للحد المؤقت لتوليد الصوت السحابي؛ سيعاود التحميل تلقائياً بعد لحظات.',
     });
   }
 

@@ -1,12 +1,28 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-04 (Complete 9-Feature UX & Pedagogy Rebuild: Mushaf Page-Turn Scroll Lock, Mushaf-Only Mode, App-Wide Zoom, Custom Ribbons V4, Co-Located Audio Range, Hierarchical Stop Plans, Interactive Cumulative Studio, Seerah Batch Downloads & Auto-Cache, and Synced Ruqyah Favorites)  
+**Last reconciled:** 2026-12-05 (Seerah Uninterrupted Offline Audio Downloads, Automatic Retry & Auto-Recovery, Strictly Sequential Multi-Chapter Queue, Live «قائمة التنزيلات» Progress Modal & Verified Full 43-Asset Seerah Offline Support — `82` suites / `959 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Complete 9-Feature UX, Mushaf Stability, Pedagogy & Cloud Sync V4 Upgrade (2026-12-04)
+## Active Checkpoint — Seerah Sequential Offline Audio Queue, Auto-Retry & Full Offline Verification (2026-12-05)
+
+1. **Uninterrupted Full-Chapter Offline Audio Downloads with Automatic Retry & Background Recovery (`src/services/seerahAudioDownloadManager.ts`):**
+   - Fixed TypeScript/licensing defect in `fetchAyahBlobWithProxyFallback` (`resolveApprovedOfflineReciterId` null-check + `buildQuranAyahAudioUrl`, preserving WIRD's strict ban on caching unlicensed EveryAyah audio).
+   - Honored full server `Retry-After` up to `65s` on HTTP `429`, increased segment retry resilience (`6` retries per segment × `5` chapter cycles), added gentle `160ms` inter-segment pacing, added `document.visibilitychange` mobile wake-up resume, and added a scheduled background auto-recovery timer (`scheduleAutoRecoveryIfNeeded`) for non-fatal `'error'` items while respecting explicit user pause and fatal config errors (`TTS_KEY_MISSING`).
+   - Enforced strictly sequential execution (`maxConcurrent === 1`) sorted in canonical ascending chapter order (`ch-01 -> ch-02 -> ...`) even when users select chapters out of order.
+2. **Live «قائمة التنزيلات» Progress Modal & Seerah Landing Offline Readiness (`src/components/seerah/SeerahBookLanding.tsx`, `src/components/seerah/SeerahAudioDownloadsModal.tsx`, `src/components/seerah/SeerahCharacterViews.tsx`, `src/components/seerah/SeerahAudioPlayerBar.tsx`):**
+   - Added missing `offlineTextStatus`, `isPreparingOfflineText`, and `onPrepareOfflineText` props & hero readiness indicator (`متاح بالكامل بدون إنترنت (43/43)`) to `SeerahBookLanding` (resolving `TS2322` in `SeerahView.tsx`).
+   - Added a live sequential downloads mini-banner (`data-testid="seerah-live-downloads-banner"`) on `SeerahBookLanding`, surfaced `retrying` and `error` badges on chapter/character cards, wired clicks on downloading/retrying/queued/completed items to open «قائمة التنزيلات», surfaced scheduled auto-retry notices inside `SeerahAudioDownloadsModal`, and removed internal model branding from `SeerahAudioPlayerBar`.
+3. **Full Seerah Offline Inclusion & Automated Verification (`src/tests/seerahAudioDownloads.test.ts`, `src/tests/runAllTests.ts`):**
+   - Verified `dist/wird-precache-manifest.json` includes all `43` `/data/seerah/*.json` files (`manifest.json`, `search-index.json`, `characters/characters.json`, `ch-01.json`..`ch-40.json`) plus the lazy `/assets/SeerahView-*.js` chunk, backed by `public/sw.js` (`wird-app-content-v1` + `wird-app-seerah-audio-v1` allowlist) and automatic first-visit Cache API preparation in `SeerahView`.
+   - Added and registered `runSeerahAudioDownloadsTests` (`16/16` PASS).
+   - **Verification (local AI Studio workspace):** `npm run lint` (`tsc --noEmit`: `0` errors), `npm test` (`82` suites, **`959 PASSED | 0 FAILED`**), `vite build` (**PASS**), and live Desktop (`1440×900`) & Mobile (`390×844`) Chromium verification via `playwright-cli` (**PASS**: `43/43` offline readiness, out-of-order multi-select strictly queued `#1/#2/#3` with `maxInFlight === 1`, live recovery past 2 injected HTTP `429`s, working «قائمة التنزيلات» from both landing and chapter reader, `0` mobile overflow, `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Complete 9-Feature UX, Mushaf Stability, Pedagogy & Cloud Sync V4 Upgrade (2026-12-04 — Historical)
 
 1. **Mushaf Page-Turn Scroll Lock, Mushaf-Only Mode («عرض المصحف فقط»), App-Wide Zoom & Custom Ribbons (`QuranMushafFacsimilePage.tsx`, `PrintedMushafSpread.tsx`, `QuranMushafReader.tsx`, `MushafBookmarksPanel.tsx`, `App.tsx`, `AppearanceSelectorPanel.tsx`):**
    - **Fixed Page-Turn Upward Jump:** Replaced page-number React keys with stable spread slot keys (`spread-slot-${idx}`), preserved last measured page height + `aspect-[345/550]` + `overflowAnchor: 'none'` during async SVG coordinate loading, moved `page <= 2` `getBBox()` normalization to synchronous `useLayoutEffect`, and added synchronous viewport-Y delta lock (`lockedStageViewportTopRef`) so flipping pages keeps the Mushaf pinned at the exact same vertical level without jumping or resizing.

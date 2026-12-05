@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   Check,
   CheckCircle2,
   Circle,
   Clock,
   Download,
+  HardDriveDownload,
   Layers,
   Loader2,
+  RefreshCw,
   Search,
   Users,
   X
@@ -16,6 +19,7 @@ import {
   computeSeerahBookProgress,
   searchSeerahItemsSync,
   type SeerahBookManifest,
+  type SeerahOfflineTextStatus,
   type SeerahProgressState,
   type SeerahSearchItem
 } from '../../services/seerahBookService';
@@ -30,6 +34,9 @@ interface SeerahBookLandingProps {
   progressState: SeerahProgressState;
   searchIndex: SeerahSearchItem[] | null;
   downloadsSnapshot: SeerahAudioDownloadsSnapshot;
+  offlineTextStatus?: SeerahOfflineTextStatus | null;
+  isPreparingOfflineText?: boolean;
+  onPrepareOfflineText?: () => void;
   onEnsureSearchIndex: () => void;
   onOpenChapter: (chapterId: string, sceneId?: string) => void;
   onToggleChapterRead: (chapterId: string) => void;
@@ -44,6 +51,9 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
   progressState,
   searchIndex,
   downloadsSnapshot,
+  offlineTextStatus,
+  isPreparingOfflineText = false,
+  onPrepareOfflineText,
   onEnsureSearchIndex,
   onOpenChapter,
   onToggleChapterRead,
@@ -180,13 +190,50 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
           </div>
         </div>
 
-        {/* Slim Progress Bar */}
+        {/* Slim Progress & Offline Book Readiness Bar */}
         <div className="relative z-10 mt-5 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#F2EDE2]">
-          <div>
-            تقدمك في قراءة السيرة:{' '}
-            <strong className="font-mono">
-              {summary.completedCount} من {summary.totalCount} فصلاً ({summary.percent}%)
-            </strong>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span>
+              تقدمك في قراءة السيرة:{' '}
+              <strong className="font-mono">
+                {summary.completedCount} من {summary.totalCount} فصلاً ({summary.percent}%)
+              </strong>
+            </span>
+            {offlineTextStatus && (
+              offlineTextStatus.isFullyCached ? (
+                <span
+                  data-testid="seerah-landing-offline-ready"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-300/35 text-emerald-100 text-[11px] font-bold tabular-nums"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    متاح بالكامل بدون إنترنت ({offlineTextStatus.cachedCount}/{offlineTextStatus.totalCount})
+                  </span>
+                </span>
+              ) : onPrepareOfflineText ? (
+                <button
+                  type="button"
+                  disabled={isPreparingOfflineText}
+                  onClick={onPrepareOfflineText}
+                  data-testid="seerah-landing-prepare-offline"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/25 text-[#F5F1E8] text-[11px] font-bold transition-colors disabled:opacity-60 tabular-nums"
+                >
+                  {isPreparingOfflineText ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                      <span>جارٍ تجهيز السيرة أوفلاين ({offlineTextStatus.percent}%)</span>
+                    </>
+                  ) : (
+                    <>
+                      <HardDriveDownload className="w-3 h-3 shrink-0" />
+                      <span>
+                        حفظ كتاب السيرة بدون إنترنت ({offlineTextStatus.cachedCount}/{offlineTextStatus.totalCount})
+                      </span>
+                    </>
+                  )}
+                </button>
+              ) : null
+            )}
           </div>
           <div
             role="progressbar"
@@ -194,7 +241,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={summary.percent}
-            className="w-full sm:w-64 h-1.5 rounded-full bg-white/15 overflow-hidden"
+            className="w-full sm:w-56 h-1.5 rounded-full bg-white/15 overflow-hidden shrink-0"
           >
             <div
               className="h-full rounded-full bg-gradient-to-l from-[#F6D78B] to-[#C59B27] transition-all duration-300"
@@ -277,20 +324,93 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
 
         <button
           type="button"
+          data-testid="seerah-open-downloads-btn"
           onClick={onOpenDownloadsModal}
           className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
         >
           <Download className="w-4 h-4 shrink-0 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
           <span>قائمة التنزيلات</span>
-          {(downloadsSnapshot.activeCount > 0 || downloadsSnapshot.completedCount > 0) && (
+          {(downloadsSnapshot.activeCount > 0 ||
+            downloadsSnapshot.completedCount > 0 ||
+            downloadsSnapshot.errorCount > 0) && (
             <span className="px-1.5 py-0.5 rounded-full bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-mono text-[10px]">
               {downloadsSnapshot.activeCount > 0
                 ? `جارٍ ${downloadsSnapshot.activeCount}`
-                : downloadsSnapshot.completedCount}
+                : downloadsSnapshot.errorCount > 0
+                  ? `يعاد ${downloadsSnapshot.errorCount}`
+                  : downloadsSnapshot.completedCount}
             </span>
           )}
         </button>
       </div>
+
+      {/* Live Sequential Audio Downloads Mini-Banner */}
+      {(downloadsSnapshot.activeCount > 0 || downloadsSnapshot.errorCount > 0) && (() => {
+        const activeItem =
+          downloadsSnapshot.items.find(
+            (i) => i.status === 'downloading' || i.status === 'retrying'
+          ) ||
+          downloadsSnapshot.items.find((i) => i.status === 'queued') ||
+          downloadsSnapshot.items.find((i) => i.status === 'error');
+        const activePct =
+          activeItem && activeItem.totalSegments > 0
+            ? Math.min(100, Math.round((activeItem.completedSegments / activeItem.totalSegments) * 100))
+            : 0;
+        return (
+          <div
+            data-testid="seerah-live-downloads-banner"
+            className="wird-card p-3.5 sm:p-4 border border-[var(--wird-border-gold)]/65 bg-[var(--wird-accent-soft)]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+          >
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 font-bold text-[var(--wird-text)]">
+                {activeItem?.status === 'retrying' ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-amber-600 dark:text-amber-300 shrink-0" />
+                ) : activeItem?.status === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
+                ) : (
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--wird-accent)] shrink-0" />
+                )}
+                <span className="truncate">
+                  {activeItem
+                    ? `${activeItem.status === 'retrying' ? 'إعادة محاولة تلقائية:' : activeItem.status === 'error' ? 'بانتظار إعادة المحاولة:' : 'جارٍ التنزيل بالترتيب:'} ${activeItem.titleAr}`
+                    : 'جارٍ التنزيل الصوتي بالترتيب…'}
+                </span>
+                {downloadsSnapshot.activeCount > 1 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--wird-surface)] border border-[var(--wird-border)] text-[10px] font-mono text-[var(--wird-muted)]">
+                    +{downloadsSnapshot.activeCount - 1} في الانتظار
+                  </span>
+                )}
+              </div>
+              {activeItem && activeItem.totalSegments > 0 && (
+                <div className="flex items-center gap-2.5">
+                  <div className="flex-1 h-1.5 rounded-full bg-[var(--wird-border)] overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        activeItem.status === 'retrying'
+                          ? 'bg-amber-500'
+                          : 'bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)]'
+                      }`}
+                      style={{ width: `${activePct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] text-[var(--wird-muted)] tabular-nums shrink-0">
+                    {activeItem.completedSegments}/{activeItem.totalSegments} ({activePct}%)
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenDownloadsModal}
+              className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>عرض تقدم التنزيلات</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Multi-Chapter Audio Batch Selection Bar */}
       {batchSelectMode && (
@@ -487,14 +607,35 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                         محمّل صوتياً
                                       </span>
                                     )}
-                                    {dlItem && (dlItem.status === 'downloading' || dlItem.status === 'queued') && (
-                                      <span className="px-2 py-0.5 rounded-full bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold inline-flex items-center gap-1">
-                                        <Loader2 className="w-3 h-3 animate-spin" />
-                                        <span>
-                                          {dlItem.status === 'downloading' && dlItem.totalSegments > 0
-                                            ? `جارٍ التحميل ${Math.round((dlItem.completedSegments / dlItem.totalSegments) * 100)}%`
-                                            : 'في قائمة التنزيل'}
+                                    {dlItem &&
+                                      (dlItem.status === 'downloading' ||
+                                        dlItem.status === 'retrying' ||
+                                        dlItem.status === 'queued') && (
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 ${
+                                            dlItem.status === 'retrying'
+                                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                              : 'bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                                          }`}
+                                        >
+                                          {dlItem.status === 'retrying' ? (
+                                            <RefreshCw className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          )}
+                                          <span>
+                                            {dlItem.status === 'retrying'
+                                              ? 'إعادة محاولة تلقائية…'
+                                              : dlItem.status === 'downloading' && dlItem.totalSegments > 0
+                                                ? `جارٍ التحميل ${Math.round((dlItem.completedSegments / dlItem.totalSegments) * 100)}%`
+                                                : 'في قائمة التنزيل بالترتيب'}
+                                          </span>
                                         </span>
+                                      )}
+                                    {dlItem?.status === 'error' && (
+                                      <span className="px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1">
+                                        <AlertCircle className="w-3 h-3" />
+                                        <span>سيُعاد تلقائياً</span>
                                       </span>
                                     )}
                                   </div>
@@ -525,30 +666,49 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                     aria-label={
                                       dlItem?.status === 'completed'
                                         ? `الصوت محمّل لـ ${ch.title}`
-                                        : `تحميل صوت الفصل ${ch.order}: ${ch.title}`
+                                        : dlItem?.status === 'downloading' ||
+                                            dlItem?.status === 'retrying' ||
+                                            dlItem?.status === 'queued'
+                                          ? `عرض تقدم تحميل ${ch.title}`
+                                          : `تحميل صوت الفصل ${ch.order}: ${ch.title}`
                                     }
                                     title={
                                       dlItem?.status === 'completed'
                                         ? 'الصوت محمّل بدون إنترنت (اضغط لفتح قائمة التنزيلات)'
-                                        : 'تحميل الفصل صوتياً للعمل بدون إنترنت'
+                                        : dlItem?.status === 'downloading' ||
+                                            dlItem?.status === 'retrying' ||
+                                            dlItem?.status === 'queued'
+                                          ? 'عرض تقدم التحميل في قائمة التنزيلات'
+                                          : 'تحميل الفصل صوتياً للعمل بدون إنترنت'
                                     }
                                     onClick={() => {
-                                      if (dlItem?.status === 'completed') {
+                                      if (
+                                        dlItem &&
+                                        (dlItem.status === 'completed' ||
+                                          dlItem.status === 'downloading' ||
+                                          dlItem.status === 'retrying' ||
+                                          dlItem.status === 'queued')
+                                      ) {
                                         onOpenDownloadsModal();
                                       } else {
                                         seerahAudioDownloadManager.enqueueChapters([ch.id], manifest, 'manual');
-                                        onToast?.(`بدء تحميل صوت «${ch.title}» في الخلفية.`, 'info');
+                                        onToast?.(`تمت إضافة «${ch.title}» إلى قائمة التنزيلات بالترتيب.`, 'info');
+                                        onOpenDownloadsModal();
                                       }
                                     }}
                                     className={`min-h-10 min-w-10 px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
                                       dlItem?.status === 'completed'
                                         ? 'bg-emerald-600/15 border-emerald-600/40 text-emerald-800 dark:text-emerald-300'
-                                        : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                                        : dlItem?.status === 'retrying'
+                                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                                          : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
                                     }`}
                                   >
                                     {dlItem?.status === 'completed' ? (
                                       <CheckCircle2 className="w-3.5 h-3.5" />
-                                    ) : dlItem?.status === 'downloading' ? (
+                                    ) : dlItem?.status === 'retrying' ? (
+                                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                    ) : dlItem?.status === 'downloading' || dlItem?.status === 'queued' ? (
                                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--wird-accent)]" />
                                     ) : (
                                       <Download className="w-3.5 h-3.5" />

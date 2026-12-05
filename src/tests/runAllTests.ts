@@ -79,6 +79,7 @@ import { runTasbihAutoCounterTests } from './tasbihAutoCounter.test';
 import { runAdhkarOrderingAndCumulativeTests } from './adhkarOrderingAndCumulative.test';
 import { runToolbarMenuStateTests } from './toolbarMenuState.test';
 import { runUxPlatformUpgradesTests } from './uxPlatformUpgrades.test';
+import { runSeerahAudioDownloadsTests } from './seerahAudioDownloads.test';
 
 export interface SuiteResult {
   passed: number;
@@ -205,6 +206,7 @@ async function main() {
     { name: 'Canonical Adhkar Ordering & Multi-Method Cumulative Memorization', runner: runAdhkarOrderingAndCumulativeTests },
     { name: 'Compact Deduplicated Toolbar Menu State & Completion Formatting', runner: runToolbarMenuStateTests },
     { name: 'UX Platform Upgrades (App Zoom, Custom Colored Ribbons V4 Sync & Plan Milestone Ladder)', runner: runUxPlatformUpgradesTests },
+    { name: 'Seerah Sequential Offline Audio Queue, Auto-Retry & Full 43-Asset Offline Inclusion', runner: runSeerahAudioDownloadsTests },
   ];
 
   const { passed, failed } = await executeSuiteAggregation(suites);
