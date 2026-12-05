@@ -4,6 +4,7 @@ import type { Ayah } from '../../types/quran';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import { getTafsir, TAFSIR_EDITIONS } from '../../services/tafsirService';
 import { parseTafsirToSegments } from '../../utils/tafsirSanitizer';
+import { AsbabAlNuzulSection } from '../shared/AsbabAlNuzulSection';
 import { RelatedHadithPanel } from '../shared/RelatedHadithPanel';
 
 const SELECTED_BOOK_KEY = 'wird_tafsir_selected_book_v1';
@@ -91,6 +92,7 @@ export const SessionTafsirPanel: React.FC<{ ayah: Ayah }> = ({ ayah }) => {
             : error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-rose-700 dark:text-rose-300"><span>تعذر تحميل التفسير الآن.</span><button type="button" onClick={() => setRetry(value => value + 1)} className="inline-flex min-h-10 items-center gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] px-3 hover:bg-[var(--wird-surface-muted)]"><RefreshCw className="h-4 w-4" /> إعادة المحاولة</button></div>
               : <div className="space-y-2 text-sm leading-8 text-[var(--wird-text)]">{parseTafsirToSegments(text).map(segment => <span key={segment.id}>{segment.text}</span>)}</div>}
           <p className="border-t border-[var(--wird-border)] pt-3 text-[11px] leading-6 text-[var(--wird-muted)]">التفسير من كتب معتمدة عبر المصدر المحدد؛ يُعرض للتدبر ولا يستبدل الرجوع لأهل العلم.</p>
+          <AsbabAlNuzulSection ayah={ayah} />
           <RelatedHadithPanel ayah={ayah} />
         </div>
       )}

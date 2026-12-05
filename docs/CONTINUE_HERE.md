@@ -1,12 +1,28 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-05 (Related Hadiths Verified Multi-Source Lookup, Sahih/Hasan/Muttafaq Grading & Highlighted Matn UI — `84` suites / `1003 PASSED`)  
+**Last reconciled:** 2026-12-05 (Bottom-Up Half-Page Tafsir Sheet «نافذة سفلية» & Verified Asbab al-Nuzul Integration — `84` suites / `1007 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Related Hadiths Root-Cause Fix, Thematic/Direct Matching, Clear Grading & Highlighted Matn UI (2026-12-05)
+## Active Checkpoint — Bottom-Up Half-Page Tafsir Sheet («نافذة سفلية») & Verified Asbab al-Nuzul («سبب النزول») (2026-12-05)
+
+1. **Smooth Bottom-Up Half-Page Tafsir Sheet (`src/components/library/PrintedMushafSpread.tsx`, `src/components/library/TafsirSheet.tsx`, `src/components/library/TafsirContentPane.tsx`, `e2e/ux-restructuring.spec.ts`):**
+   - Replaced the side-column Tafsir panel (`لوحة جانبية` / `لوحة التفسير الجانبية`, which squeezed/shifted the Mushaf spread) with a centered, GoldenQuran-style **half-page sheet rising smoothly from bottom to top** (`نافذة سفلية` / `aria-label="نافذة التفسير السفلية"`, `fixed inset-x-0 bottom-0`, `h-[54vh] min-h-[340px] max-h-[62vh] max-w-3xl`, `slide-in-from-bottom-8`, subtle top handle bar, click-away backdrop, and `Escape` key dismissal) while keeping both facing Mushaf pages centered, full-size, and flanked by RTL navigation arrows behind/above it.
+   - Aligned `TafsirSheet` across mobile and tablet viewports to rise smoothly from bottom to top and rendered it via `createPortal(..., document.body)` so the mobile bottom navigation bar never overlaps or clips sheet content, while keeping `role="dialog"`, `aria-modal="true"`, and full `Tab`/`Shift+Tab`/`Escape` focus-trap behavior intact (`e2e/quran-display.spec.ts`).
+   - Updated the layout switcher copy to `نافذة سفلية` (with `PanelBottom` icon) alongside `استبدال المقابلة` and synced all 4 selectors in `e2e/ux-restructuring.spec.ts`.
+2. **Verified Classical «سبب النزول» (Asbab al-Nuzul) Story Display (`api/tafsir.ts`, `src/services/asbabAlNuzulService.ts`, `src/components/shared/AsbabAlNuzulSection.tsx`, `src/components/library/TafsirContentPane.tsx`, `src/components/session/SessionTafsirPanel.tsx`):**
+   - Extended `/api/tafsir?type=asbab&surah=S&ayah=A` using the already-allowlisted QuranPedia upstream (`api.quranpedia.net`), prioritizing verified classical Arabic books **`460` («المحرر في أسباب نزول القرآن من خلال الكتب التسعة» — خالد بن سليمان المزيني)** and **`2919` («أسباب نزول القرآن» — الإمام أبو الحسن الواحدي)** with strict Quran coordinate validation, IP rate limiting, `7s` timeouts, response byte caps, server-side HTML/script stripping, and 24-hour CDN caching (`Cache-Control: public, s-maxage=86400, stale-while-revalidate=604800`). Zero AI generation.
+   - Added `asbabAlNuzulService.ts` (bounded 80-entry `localStorage` + memory cache with non-blocking `{ available: false }` fallback) and `AsbabAlNuzulSection.tsx` (renders **only** when a verified revelation story exists for the ayah, with classical book/author attribution and a clean 720-char word-boundary preview + `قراءة قصة النزول كاملة` toggle). Wired into both `TafsirContentPane` and `SessionTafsirPanel`.
+3. **Verification (local AI Studio workspace):**
+   - Added regression tests in `src/tests/tafsirProxy.test.ts` (3 new `type=asbab` tests) and `src/tests/mushafStabilityAndSettingsTabs.test.ts` (bottom-up sheet + conditional Asbab contract).
+   - `npm test`: **PASS** (`84` suites, **`1007 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`, Mushaf p.15 `2:97` + p.2 `2:5`) and Mobile (`390×844` portal sheet): **PASS** (both facing Mushaf pages stay centered behind `نافذة التفسير السفلية`; `2:97` displays verified «سبب النزول» from «المحرر في أسباب نزول القرآن»; `2:5` hides section completely; switching `استبدال المقابلة` <-> `نافذة سفلية` and `Escape` dismiss work cleanly; mobile portal sheet has `0` tab-bar overlap, `0` horizontal overflow, `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Related Hadiths Root-Cause Fix, Thematic/Direct Matching, Clear Grading & Highlighted Matn UI (2026-12-05 — Historical)
 
 1. **Root Cause Fixed (`api/hadith-references.ts`, `src/data/verifiedThematicHadiths.ts`, `src/services/hadithReferencesService.ts`):**
    - Previously `/api/hadith-references` depended exclusively on unconfigured Quran Foundation OAuth2 server credentials (`QF_CLIENT_ID` / `QF_CLIENT_SECRET`), causing every ayah lookup to return `503 HADITH_REFERENCES_NOT_CONFIGURED` and strictly rejecting accepted `حسن` / `حسن صحيح` narrations.

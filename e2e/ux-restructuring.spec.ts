@@ -148,14 +148,14 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(tafsirSettingsBtn).toHaveAttribute('aria-expanded', 'false');
     await tafsirSettingsBtn.click();
 
-    // Switch to slide-over side panel (keeps both facing pages visible)
-    const panelBtn = page.getByRole('button', { name: 'لوحة جانبية' });
+    // Switch to bottom-up half-page sheet (keeps both facing pages visible)
+    const panelBtn = page.getByRole('button', { name: 'نافذة سفلية' });
     await panelBtn.click();
-    await expect(page.getByRole('complementary', { name: 'لوحة التفسير الجانبية' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'نافذة التفسير السفلية' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'صفحة المصحف المطبوعة رقم 2' })).toBeVisible();
 
     // Switch to opposite-page replacement and verify "العودة لصفحة المصحف"
-    const sideSettingsBtn = page.getByRole('complementary', { name: 'لوحة التفسير الجانبية' }).getByRole('button', { name: 'إعدادات التفسير' });
+    const sideSettingsBtn = page.getByRole('complementary', { name: 'نافذة التفسير السفلية' }).getByRole('button', { name: 'إعدادات التفسير' });
     if ((await sideSettingsBtn.getAttribute('aria-expanded')) !== 'true') {
       await sideSettingsBtn.click();
     }
@@ -290,7 +290,7 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(page.locator('[data-session-ayah="true"]').first()).toBeVisible();
     await page.getByRole('button', { name: 'تفسير الآية 3 من سورة الفاتحة' }).click();
     await expect(page.locator('section[aria-label="التفسير بدلاً من الصفحة المقابلة"]')).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: 'لوحة التفسير الجانبية' })).toHaveCount(0);
+    await expect(page.getByRole('complementary', { name: 'نافذة التفسير السفلية' })).toHaveCount(0);
 
     // Explicit Tafsir button opens Tafsir for the active ayah
     await page.getByRole('button', { name: 'تفسير الآية الحالية' }).click();
@@ -298,7 +298,7 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.getByRole('button', { name: 'إغلاق التفسير' }).click();
     } else {
-      await expect(page.getByRole('complementary', { name: 'لوحة التفسير الجانبية' })).toBeVisible();
+      await expect(page.getByRole('complementary', { name: 'نافذة التفسير السفلية' })).toBeVisible();
       await page.getByRole('button', { name: 'إغلاق التفسير' }).click();
     }
 

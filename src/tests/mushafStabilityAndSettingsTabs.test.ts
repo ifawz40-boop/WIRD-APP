@@ -208,5 +208,50 @@ export function runMushafStabilityAndSettingsTabsTests(): { passed: number; fail
     );
   });
 
+  test('Bottom-up half-page Tafsir sheet keeps Mushaf centered and wires conditional AsbabAlNuzulSection', () => {
+    const spreadSource = fs.readFileSync(
+      path.resolve('./src/components/library/PrintedMushafSpread.tsx'),
+      'utf8'
+    );
+    const tafsirPaneSource = fs.readFileSync(
+      path.resolve('./src/components/library/TafsirContentPane.tsx'),
+      'utf8'
+    );
+    const tafsirSheetSource = fs.readFileSync(
+      path.resolve('./src/components/library/TafsirSheet.tsx'),
+      'utf8'
+    );
+    const asbabSectionSource = fs.readFileSync(
+      path.resolve('./src/components/shared/AsbabAlNuzulSection.tsx'),
+      'utf8'
+    );
+
+    assert(
+      spreadSource.includes('aria-label="نافذة التفسير السفلية"') &&
+        spreadSource.includes('fixed inset-x-0 bottom-0') &&
+        spreadSource.includes('slide-in-from-bottom-8'),
+      'PrintedMushafSpread must render desktop panel mode as a bottom-up half-page floating sheet'
+    );
+    assert(
+      !spreadSource.includes('aria-label="لوحة التفسير الجانبية"'),
+      'Legacy side-panel aria-label must be replaced with نافذة التفسير السفلية'
+    );
+    assert(
+      tafsirPaneSource.includes('<span>نافذة سفلية</span>') &&
+        tafsirPaneSource.includes('<AsbabAlNuzulSection ayah={ayah} />'),
+      'TafsirContentPane must label the sheet نافذة سفلية and mount AsbabAlNuzulSection'
+    );
+    assert(
+      tafsirSheetSource.includes('flex items-end justify-center') &&
+        tafsirSheetSource.includes('slide-in-from-bottom-8'),
+      'TafsirSheet must rise smoothly from bottom to top across viewports'
+    );
+    assert(
+      asbabSectionSource.includes('if (!data?.available || !data.text) return null;') &&
+        asbabSectionSource.includes('سبب النزول'),
+      'AsbabAlNuzulSection must hide completely when no authentic story exists and show سبب النزول when available'
+    );
+  });
+
   return { passed, failed };
 }

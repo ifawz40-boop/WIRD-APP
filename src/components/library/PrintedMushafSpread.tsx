@@ -273,10 +273,22 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
     setTafsirTarget(ayahs[0]);
   };
 
-  const handleCloseTafsir = () => {
+  const handleCloseTafsir = useCallback(() => {
     setActiveTafsirPage(null);
     setTafsirTarget(null);
-  };
+  }, [setTafsirTarget]);
+
+  useEffect(() => {
+    if (!showSideSlideOverPanel || !activeTafsirAyah) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleCloseTafsir();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showSideSlideOverPanel, activeTafsirAyah, handleCloseTafsir]);
 
   // Determine which page owns the currently inspected ayah for index display & quick jump
   const inspectedOwnerPage = useMemo(() => {
@@ -452,7 +464,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
       {/* Main Facing Spread inside Viewport-Fitted Fixed-Aspect Stage + Flanking RTL Turn Buttons */}
       <div className="flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-3" dir="rtl" style={{ overflowAnchor: 'none' }}>
         {/* Flanking Right Arrow = Previous Page in RTL (Desktop) */}
-        {isDesktopViewport && onAnchorPageChange && !showSideSlideOverPanel && (
+        {isDesktopViewport && onAnchorPageChange && (
           <div className="hidden lg:flex items-center shrink-0">
             <button
               type="button"
@@ -470,7 +482,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
         <div
           className="w-full min-w-0 mx-auto"
           style={{
-            maxWidth: showSideSlideOverPanel ? undefined : spreadMaxWidthCss,
+            maxWidth: spreadMaxWidthCss,
             overflowAnchor: 'none',
           }}
         >
@@ -612,7 +624,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
         </div>
 
         {/* Flanking Left Arrow = Next Page in RTL (Desktop) */}
-        {isDesktopViewport && onAnchorPageChange && !showSideSlideOverPanel && (
+        {isDesktopViewport && onAnchorPageChange && (
           <div className="hidden lg:flex items-center shrink-0">
             <button
               type="button"
@@ -626,29 +638,46 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
             </button>
           </div>
         )}
-
-        {/* Desktop Slide-Over Side Panel Option (keeps both facing pages visible) */}
-        {showSideSlideOverPanel && activeTafsirAyah && (
-          <aside
-            aria-label="لوحة التفسير الجانبية"
-            className="w-full lg:w-[400px] xl:w-[440px] shrink-0 rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-xl overflow-hidden max-h-[760px] flex flex-col bg-[var(--wird-surface)]"
-          >
-            <TafsirContentPane
-              ayah={activeTafsirAyah}
-              onSelectAyah={next => {
-                setTafsirTarget(next);
-                onSelectAyah(next);
-              }}
-              onClose={handleCloseTafsir}
-              pageNumber={inspectedOwnerPage || readingPage}
-              pageAyahs={activePageAyahs}
-              desktopLayout={isTwoPage ? desktopTafsirLayout : undefined}
-              onChangeDesktopLayout={isTwoPage ? handleChangeTafsirLayout : undefined}
-              compactHeader
-            />
-          </aside>
-        )}
       </div>
+
+      {/* Desktop Bottom-Up Half-Page Tafsir Sheet (keeps both facing Mushaf pages centered & unobstructed) */}
+      {showSideSlideOverPanel && activeTafsirAyah && (
+        <>
+          <div
+            aria-hidden="true"
+            onClick={handleCloseTafsir}
+            className="fixed inset-0 z-[84] bg-black/15 backdrop-blur-[1px] transition-opacity animate-in fade-in duration-150"
+          />
+          <div className="fixed inset-x-0 bottom-0 z-[85] pointer-events-none flex justify-center px-3 sm:px-6 pb-0 sm:pb-3">
+            <aside
+              aria-label="نافذة التفسير السفلية"
+              className="pointer-events-auto w-full max-w-3xl h-[54vh] min-h-[340px] max-h-[62vh] rounded-t-2xl sm:rounded-2xl border border-[var(--wird-border-gold)] shadow-2xl overflow-hidden flex flex-col bg-[var(--wird-surface)] animate-in slide-in-from-bottom-8 duration-200"
+            >
+              <div
+                aria-hidden="true"
+                className="flex justify-center pt-2 pb-0.5 shrink-0 bg-[var(--wird-surface-muted)]"
+              >
+                <span className="h-1 w-10 rounded-full bg-[var(--wird-border-strong)]" />
+              </div>
+              <div className="flex-1 min-h-0 flex flex-col">
+                <TafsirContentPane
+                  ayah={activeTafsirAyah}
+                  onSelectAyah={next => {
+                    setTafsirTarget(next);
+                    onSelectAyah(next);
+                  }}
+                  onClose={handleCloseTafsir}
+                  pageNumber={inspectedOwnerPage || readingPage}
+                  pageAyahs={activePageAyahs}
+                  desktopLayout={isTwoPage ? desktopTafsirLayout : undefined}
+                  onChangeDesktopLayout={isTwoPage ? handleChangeTafsirLayout : undefined}
+                  compactHeader
+                />
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
 
       {/* Mobile Modal Tafsir Sheet */}
       {!isDesktopViewport && activeTafsirAyah && (

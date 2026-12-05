@@ -1440,3 +1440,24 @@ Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part spe
 - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`, Mushaf Tafsir on `1:2`) and Mobile (`390×844`, Session Tafsir on `67:1`): **PASS** (`200 OK`, 4 focused hadiths per ayah with explicit `حسن`/`صحيح`/`متفق عليه` badges, clearly separated & highlighted prophetic matn, `0` error alerts, `0` overflow, `0` console errors).
 - `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio.
 - Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, and `bun.lock`: **UNTOUCHED**.
+
+
+## 2026-12-05 — Bottom-Up Half-Page Tafsir Sheet («نافذة سفلية») & Verified Asbab al-Nuzul Integration (Google AI Studio Workspace)
+
+### Summary of changes
+1. **Bottom-Up Half-Page Tafsir Sheet (`src/components/library/PrintedMushafSpread.tsx`, `src/components/library/TafsirSheet.tsx`, `src/components/library/TafsirContentPane.tsx`, `e2e/ux-restructuring.spec.ts`):**
+   - Replaced the side-column desktop Tafsir panel (`لوحة جانبية` / `لوحة التفسير الجانبية`) with a centered half-page sheet rising smoothly from bottom to top (`نافذة سفلية` / `aria-label="نافذة التفسير السفلية"`, `fixed inset-x-0 bottom-0`, `h-[54vh] min-h-[340px] max-h-[62vh] max-w-3xl`, `slide-in-from-bottom-8`, top handle indicator, click-away subtle backdrop, and `Escape` key dismissal) while keeping both facing Mushaf pages centered, full-size, and flanked by RTL navigation arrows behind/above it (inspired by `goldenquran.org/mushaf/15/`).
+   - Updated `TafsirSheet` to rise smoothly from bottom to top across mobile and tablet viewports and portaled it to `document.body` so the mobile bottom tab bar never clips sheet content, preserving `role="dialog"`, `aria-modal="true"`, and exact `Tab`/`Shift+Tab`/`Escape` focus-trap behavior.
+   - Updated the layout switcher copy to `نافذة سفلية` (with `PanelBottom` icon) alongside `استبدال المقابلة` and updated the 4 corresponding selectors in `e2e/ux-restructuring.spec.ts`.
+2. **Verified Classical «سبب النزول» (Asbab al-Nuzul) (`api/tafsir.ts`, `src/services/asbabAlNuzulService.ts`, `src/components/shared/AsbabAlNuzulSection.tsx`, `src/components/library/TafsirContentPane.tsx`, `src/components/session/SessionTafsirPanel.tsx`):**
+   - Extended `/api/tafsir?type=asbab&surah=S&ayah=A` using the already-allowlisted QuranPedia upstream (`api.quranpedia.net`), prioritizing verified classical Arabic books `460` («المحرر في أسباب نزول القرآن من خلال الكتب التسعة» — خالد بن سليمان المزيني) and `2919` («أسباب نزول القرآن» — الإمام أبو الحسن الواحدي), with strict Quran coordinate validation, IP rate limiting, `7s` timeouts, response byte caps, server-side HTML/script stripping, and 24-hour CDN cache headers. Zero AI generation.
+   - Added `asbabAlNuzulService.ts` (80-entry bounded `localStorage` + memory cache with non-blocking `{ available: false }` fallback) and `AsbabAlNuzulSection.tsx` (renders only when a genuine story exists, with classical book/author attribution and a 720-char word-boundary preview + `قراءة قصة النزول كاملة` toggle), wired into both `TafsirContentPane` and `SessionTafsirPanel`.
+
+### Verification outcomes
+- `npm test`: **PASS** (`84` suites, `1007 PASSED | 0 FAILED`, incl. 3 new `type=asbab` proxy tests in `src/tests/tafsirProxy.test.ts` and bottom-up sheet + Asbab contract test in `src/tests/mushafStabilityAndSettingsTabs.test.ts`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`, Mushaf p.15 `2:97` + p.2 `2:5`) and Mobile (`390×844` portal sheet): **PASS** (centered Mushaf pages untouched behind `نافذة التفسير السفلية`, `2:97` displays authentic «سبب النزول» from «المحرر في أسباب نزول القرآن», `2:5` hides section cleanly, layout switch `استبدال المقابلة` <-> `نافذة سفلية` + `Escape` dismiss pass, mobile portal sheet has `0` tab-bar overlap, `0` horizontal overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio.
+- Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, and `bun.lock`: **UNTOUCHED**.
+

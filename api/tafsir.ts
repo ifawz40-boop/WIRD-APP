@@ -120,6 +120,103 @@ function createTimeoutSignal(timeoutMs: number): AbortSignal {
   return controller.signal;
 }
 
+function cleanAsbabHtmlToPlainText(raw: string): string {
+  return raw
+    .replace(/<(script|style|iframe|object|svg|math)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<\s*br\s*\/?\s*>|<\s*\/(?:p|div|li|blockquote|h[1-6])\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+async function handleAsbabAlNuzul(surahNumber: number, ayahNumber: number, res: any) {
+  const listUrl = `https://api.quranpedia.net/v1/ayah/${surahNumber}/${ayahNumber}/asbab`;
+  const listRes = await fetch(listUrl, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal: createTimeoutSignal(7_000)
+  });
+  if (!listRes.ok) {
+    res.setHeader('Cache-Control', 'no-store');
+    return send(res, 200, { verseKey: `${surahNumber}:${ayahNumber}`, available: false });
+  }
+  const listRaw = (await listRes.text()).slice(0, 120_000);
+  const listParsed = parseUpstreamJson(listRaw);
+  const books = Array.isArray(listParsed)
+    ? listParsed.filter((item): item is Record<string, unknown> => isRecord(item) && Number.isInteger(item.id))
+    : [];
+  if (books.length === 0) {
+    res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+    return send(res, 200, { verseKey: `${surahNumber}:${ayahNumber}`, available: false });
+  }
+
+  // Prefer «المحرر في أسباب نزول القرآن من خلال الكتب التسعة» (460), then «أسباب نزول القرآن — الواحدي» (2919)
+  const preferredOrder = [460, 2919];
+  const orderedBooks = [...books].sort((a, b) => {
+    const idxA = preferredOrder.indexOf(Number(a.id));
+    const idxB = preferredOrder.indexOf(Number(b.id));
+    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+  });
+
+  for (const candidate of orderedBooks.slice(0, 2)) {
+    const candidateId = Number(candidate.id);
+    if (!Number.isInteger(candidateId) || candidateId <= 0 || candidateId > 999_999) continue;
+    try {
+      const bookUrl = `https://api.quranpedia.net/v1/ayah/${surahNumber}/${ayahNumber}/book/${candidateId}`;
+      const bookRes = await fetch(bookUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: createTimeoutSignal(7_000)
+      });
+      if (!bookRes.ok) continue;
+      const bookPayload = parseUpstreamJson((await bookRes.text()).slice(0, 180_000));
+      if (!isRecord(bookPayload) || !Array.isArray(bookPayload.content)) continue;
+      const cleanedParts = bookPayload.content
+        .map(part => (isRecord(part) && typeof part.text === 'string' ? cleanAsbabHtmlToPlainText(part.text) : ''))
+        .filter(text => text.length > 0);
+      const joined = cleanedParts.join('\n\n').slice(0, 12_000).trim();
+      if (!joined) continue;
+
+      const bookObj = isRecord(bookPayload.book) ? bookPayload.book : null;
+      const authorObj = bookObj && isRecord(bookObj.author) ? bookObj.author : null;
+      const bookName =
+        (typeof bookObj?.short_name === 'string' && bookObj.short_name.trim()) ||
+        (typeof bookObj?.name === 'string' && bookObj.name.trim()) ||
+        (typeof candidate.name === 'string' && candidate.name.trim()) ||
+        'أسباب النزول';
+      const authorName =
+        (typeof authorObj?.ar_name === 'string' && authorObj.ar_name.trim()) ||
+        (typeof candidate.author === 'string' && candidate.author.trim()) ||
+        (candidateId === 2919 ? 'الإمام أبو الحسن الواحدي' : '');
+
+      res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+      return send(res, 200, {
+        verseKey: `${surahNumber}:${ayahNumber}`,
+        available: true,
+        book: {
+          id: candidateId,
+          name: bookName.slice(0, 160),
+          ...(authorName ? { author: authorName.slice(0, 120) } : {})
+        },
+        text: joined
+      });
+    } catch {
+      continue;
+    }
+  }
+
+  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  return send(res, 200, { verseKey: `${surahNumber}:${ayahNumber}`, available: false });
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -136,6 +233,7 @@ export default async function handler(req: any, res: any) {
     const query = req.query || {};
     const surahNumber = Number(Array.isArray(query.surah) ? query.surah[0] : query.surah);
     const ayahNumber = Number(Array.isArray(query.ayah) ? query.ayah[0] : query.ayah);
+    const requestType = String(Array.isArray(query.type) ? query.type[0] : (query.type ?? 'tafsir')).trim().toLowerCase();
     const rawBook = query.book || query.tafsir_id;
     const requestedBookId = Number(Array.isArray(rawBook) ? rawBook[0] : rawBook);
 
@@ -154,6 +252,10 @@ export default async function handler(req: any, res: any) {
     if (isRateLimited(clientIp)) {
       res.setHeader('Retry-After', '60');
       return send(res, 429, { error: 'RATE_LIMITED' });
+    }
+
+    if (requestType === 'asbab') {
+      return await handleAsbabAlNuzul(surahNumber, ayahNumber, res);
     }
 
     let content: Array<{ text: string; part?: number; page?: number; ayahs?: string }> = [];

@@ -100,5 +100,67 @@ export async function runTafsirProxyTests(): Promise<{ passed: number; failed: n
     } finally { globalThis.fetch = originalFetch; }
   });
 
+  await test('Tafsir proxy type=asbab rejects invalid coordinates without contacting upstream', async () => {
+    const originalFetch = globalThis.fetch;
+    let called = false;
+    globalThis.fetch = (async () => { called = true; throw new Error('Unexpected upstream call'); }) as typeof fetch;
+    const res = new MockResponse();
+    try {
+      await tafsirHandler({ method: 'GET', query: { type: 'asbab', surah: '2', ayah: '999' }, headers: { 'x-forwarded-for': '198.51.100.41' } }, res);
+      assert(res.statusCode === 400 && res.body?.error === 'INVALID_QURAN_COORDINATES', 'Invalid Asbab coordinates must return HTTP 400');
+      assert(!called, 'Invalid Asbab coordinates must not reach upstream');
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
+  await test('Tafsir proxy type=asbab prioritizes Al-Muharrar (460), strips HTML/script safely, and caches', async () => {
+    const originalFetch = globalThis.fetch;
+    const calledUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calledUrls.push(url);
+      if (url.endsWith('/ayah/2/97/asbab')) {
+        return new Response(
+          JSON.stringify([
+            { id: 2919, name: 'أسباب نزول القرآن للواحدي' },
+            { id: 460, name: 'المحرر في أسباب نزول القرآن من خلال الكتب التسعة' },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/ayah/2/97/book/460')) {
+        return new Response(
+          JSON.stringify({
+            book: { id: 460, name: 'المحرر في أسباب نزول القرآن من خلال الكتب التسعة' },
+            content: [{ text: '<p><strong>سبب النزول:</strong> سأل عبد الله بن صوريا النبي صلى الله عليه وسلم.<script>alert(1)</script><br/>فنزلت الآية.</p>' }],
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    }) as typeof fetch;
+    const res = new MockResponse();
+    try {
+      await tafsirHandler({ method: 'GET', query: { type: 'asbab', surah: '2', ayah: '97' }, headers: { 'x-forwarded-for': '198.51.100.42' } }, res);
+      assert(res.statusCode === 200, 'Valid Asbab request must return HTTP 200');
+      assert(res.body?.available === true, 'Asbab response must report available=true');
+      assert(res.body?.book?.id === 460, 'Must prioritize book 460 over 2919');
+      assert(typeof res.body?.text === 'string' && res.body.text.includes('فنزلت الآية'), 'Sanitized Arabic story text must be preserved');
+      assert(!res.body.text.includes('<script') && !res.body.text.includes('alert(1)') && !res.body.text.includes('<strong>'), 'All HTML/script tags must be stripped');
+      assert(res.headers['Cache-Control'].includes('s-maxage=86400'), 'Asbab responses must be cacheable');
+      assert(calledUrls.length === 2, 'Should fetch asbab index and selected book');
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
+  await test('Tafsir proxy type=asbab returns available=false cleanly when ayah has no recorded Asbab al-Nuzul', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify([]), { status: 200 })) as typeof fetch;
+    const res = new MockResponse();
+    try {
+      await tafsirHandler({ method: 'GET', query: { type: 'asbab', surah: '2', ayah: '5' }, headers: { 'x-forwarded-for': '198.51.100.43' } }, res);
+      assert(res.statusCode === 200, 'Unavailable Asbab must return HTTP 200 cleanly');
+      assert(res.body?.available === false && res.body?.verseKey === '2:5', 'Unavailable Asbab must return available=false');
+    } finally { globalThis.fetch = originalFetch; }
+  });
+
   return { passed, failed };
 }

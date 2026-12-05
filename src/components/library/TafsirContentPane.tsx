@@ -11,7 +11,7 @@ import {
   GitCompare,
   Layers,
   Loader2,
-  PanelLeft,
+  PanelBottom,
   PlusCircle,
   RefreshCw,
   SlidersHorizontal,
@@ -25,6 +25,7 @@ import { getAyahDisplayText, loadSurahVerses } from '../../data/quranDataLoader'
 import { getTafsir, TAFSIR_EDITIONS } from '../../services/tafsirService';
 import { parseTafsirToSegments, sanitizeTafsirToPlainText } from '../../utils/tafsirSanitizer';
 import type { MushafTafsirDesktopLayout } from '../../services/mushafSpreadService';
+import { AsbabAlNuzulSection } from '../shared/AsbabAlNuzulSection';
 import { RelatedHadithPanel } from '../shared/RelatedHadithPanel';
 import { QuranText } from '../shared/QuranText';
 import { findMutashabihatForAyah } from '../../data/mutashabihatData';
@@ -487,8 +488,8 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                         : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                     }`}
                   >
-                    <PanelLeft className="w-3.5 h-3.5" />
-                    <span>لوحة جانبية</span>
+                    <PanelBottom className="w-3.5 h-3.5" />
+                    <span>نافذة سفلية</span>
                   </button>
                   <button
                     type="button"
@@ -735,6 +736,8 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
             لا يتوفر نص تفسير متاح لهذه الآية في الطبعة المحددة حالياً.
           </div>
         )}
+
+        <AsbabAlNuzulSection ayah={ayah} />
 
         <RelatedHadithPanel ayah={ayah} />
 
