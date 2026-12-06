@@ -86,7 +86,7 @@ const SESSION_PAGE_WIDTH_CLASSES: Record<MemorizationSessionPageWidth, string> =
 };
 
 const PRINTED_SESSION_PAGE_WIDTH_CLASSES: Record<MemorizationSessionPageWidth, string> = {
-  comfortable: 'max-w-6xl',
+  comfortable: 'max-w-7xl',
   wide: 'max-w-7xl',
   full: 'max-w-none'
 };
@@ -1308,10 +1308,10 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
   return (
     <div
       data-session-page-width={displayPreferences.pageWidth}
-      className={`w-full mx-auto space-y-5 ${sessionContainerWidthClass}`}
+      className={`w-full mx-auto ${isPrintedMushafMode ? 'space-y-2.5 sm:space-y-3' : 'space-y-5'} ${sessionContainerWidthClass}`}
     >
       {/* 1. Streamlined Session Progress Bar & Unified Settings Drawer */}
-      <header className="wird-card rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3">
+      <header className="wird-card rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <button
             type="button"
@@ -1675,14 +1675,14 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         {displayPreferences.viewMode === 'page' ? (
           <section
             aria-label="كل آيات الجلسة"
-            className={`mushaf-page-frame rounded-3xl bg-[var(--wird-surface-muted)] shadow-md space-y-3 ${
+            className={`mushaf-page-frame rounded-2xl sm:rounded-3xl bg-[var(--wird-surface-muted)] shadow-md ${
               displayPreferences.mushafStyle === 'printed'
-                ? 'px-2 py-3 sm:px-4 sm:py-4'
-                : 'px-3.5 py-3.5 sm:px-6 sm:py-5'
+                ? 'px-1.5 py-2 sm:px-3.5 sm:py-3 space-y-2'
+                : 'px-3.5 py-3.5 sm:px-6 sm:py-5 space-y-3'
             }`}
           >
             {/* Streamlined Single-Row Mushaf Bar (No duplicate Tafsir or bulky stacked rows) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border-gold)] pb-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border-gold)] pb-2 text-xs">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <h3 className="text-sm sm:text-base font-bold font-quran text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
                   سورة {surahMeta.name}
@@ -1802,8 +1802,9 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   }}
                   onAyahsResolved={handlePrintedAyahsResolved}
                   onFallback={handlePrintedFallback}
+                  maxWidthClass={displayPreferences.pageWidth === 'full' ? 'max-w-none' : 'max-w-7xl'}
                   sessionAyahKeys={sessionAyahKeys}
-                  autoOpenTafsirOnSelect={false}
+                  autoOpenTafsirOnSelect={true}
                   onSpreadContextChange={setPrintedSpreadContext}
                 />
 
@@ -1879,10 +1880,13 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                           type="button"
                           key={ayah.numberInSurah}
                           aria-pressed={index === currentAyahIndex}
+                          title={`عرض تفسير الآية ${ayah.numberInSurah} من سورة ${surahMeta.name}`}
                           onClick={() => {
-                            if (index === currentAyahIndex) return;
-                            handleStopAudio();
-                            setCurrentAyahIndex(index);
+                            if (index !== currentAyahIndex) {
+                              handleStopAudio();
+                              setCurrentAyahIndex(index);
+                            }
+                            setPrintedTafsirAyah(ayah);
                           }}
                           className={`inline text-right rounded-xl transition-colors cursor-pointer mx-0.5 px-1.5 py-0.5 ${
                             isActive
@@ -1932,14 +1936,29 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
 
             <div className="min-h-[140px] flex items-center justify-center py-3">
               <p
-                className="quran-text font-quran text-[var(--wird-text)] flex flex-wrap items-center justify-center gap-x-3 gap-y-4"
+                onClick={maskLevel === 0 ? () => setPrintedTafsirAyah(currentAyah) : undefined}
+                title={maskLevel === 0 ? `عرض تفسير الآية ${currentAyah.numberInSurah} من سورة ${surahMeta.name}` : undefined}
+                className={`quran-text font-quran text-[var(--wird-text)] flex flex-wrap items-center justify-center gap-x-3 gap-y-4 ${
+                  maskLevel === 0 ? 'cursor-pointer rounded-2xl px-3 py-1.5 hover:bg-[var(--wird-surface-muted)]/70 transition-colors' : ''
+                }`}
                 style={{
                   fontSize: `${displayPreferences.fontSize}px`,
                   lineHeight: displayPreferences.density === 'compact' ? 1.8 : 2.25
                 }}
               >
                 {renderMaskedWords()}
-                <span className="ayah-number">{currentAyah.numberInSurah}</span>
+                <button
+                  type="button"
+                  onClick={event => {
+                    event.stopPropagation();
+                    setPrintedTafsirAyah(currentAyah);
+                  }}
+                  aria-label={`تفسير الآية ${currentAyah.numberInSurah} من سورة ${surahMeta.name}`}
+                  title={`عرض تفسير الآية ${currentAyah.numberInSurah}`}
+                  className="ayah-number cursor-pointer"
+                >
+                  {currentAyah.numberInSurah}
+                </button>
               </p>
             </div>
           </div>
@@ -2155,6 +2174,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
               onConfirmMastery={handleConfirmCurrentAyahMastery}
               onResetCurrentAyah={handleResetCurrentCumulativeAyah}
               onPlayLinkRange={handleCumulativeLinkPlayback}
+              onOpenAyahTafsir={ayah => setPrintedTafsirAyah(ayah)}
             />
           )}
         </div>

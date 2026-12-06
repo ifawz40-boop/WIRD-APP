@@ -16,6 +16,71 @@ export interface MushafStageSizingOptions {
   distractionFree?: boolean;
   isOppositeTafsirActive?: boolean;
   zoomPercent?: number;
+  surface?: 'library' | 'session';
+}
+
+function resolveModeSizingMetrics(options: {
+  isTwoPage: boolean;
+  distractionFree: boolean;
+  isOppositeTafsirActive: boolean;
+  surface: 'library' | 'session';
+}): {
+  reservedVerticalPx: number;
+  minLeafHeightPx: number;
+  maxLeafHeightPx: number;
+  ratio: number;
+  bindingOverheadPx: number;
+} {
+  const { isTwoPage, distractionFree, isOppositeTafsirActive, surface } = options;
+  const isWideSpread = isTwoPage || isOppositeTafsirActive;
+  const isSession = surface === 'session';
+
+  if (distractionFree) {
+    return {
+      reservedVerticalPx: 112,
+      minLeafHeightPx: 480,
+      maxLeafHeightPx: isWideSpread ? 840 : 820,
+      ratio: isOppositeTafsirActive
+        ? MUSHAF_SPREAD_ASPECT_RATIO * 1.12
+        : isTwoPage
+          ? MUSHAF_SPREAD_ASPECT_RATIO
+          : MUSHAF_PAGE_ASPECT_RATIO,
+      bindingOverheadPx: isWideSpread ? 44 : 24,
+    };
+  }
+
+  if (isOppositeTafsirActive) {
+    return {
+      reservedVerticalPx: isSession ? 345 : 265,
+      minLeafHeightPx: 470,
+      maxLeafHeightPx: isSession ? 700 : 740,
+      ratio: MUSHAF_SPREAD_ASPECT_RATIO * 1.12,
+      bindingOverheadPx: 44,
+    };
+  }
+
+  if (isTwoPage) {
+    // Accounts for top chrome (library ~210px, session ~305px) + rendered leaf header/footer/padding (~56px)
+    // so 1366x768, 1440x900, and 1920x1080 fit cleanly above the fold without feeling small.
+    return {
+      reservedVerticalPx: isSession ? 355 : 268,
+      minLeafHeightPx: isSession ? 430 : 480,
+      maxLeafHeightPx: isSession ? 680 : 740,
+      ratio: MUSHAF_SPREAD_ASPECT_RATIO,
+      bindingOverheadPx: 44,
+    };
+  }
+
+  // Single-page mode (phones, portrait tablets, or desktop 1-page reading):
+  // High minLeafHeightPx keeps small phones (375x667) edge-to-edge readable (~347px wide),
+  // while vertical reservation keeps desktop/tablet 1-page completely above the fold.
+  return {
+    reservedVerticalPx: isSession ? 340 : 265,
+    minLeafHeightPx: 515,
+    maxLeafHeightPx: isSession ? 690 : 740,
+    ratio: MUSHAF_PAGE_ASPECT_RATIO,
+    bindingOverheadPx: 24,
+  };
 }
 
 /**
@@ -32,25 +97,16 @@ export function computeMushafSpreadMaxWidthCss(
     distractionFree = false,
     isOppositeTafsirActive = false,
     zoomPercent = 100,
+    surface = 'library',
   } = options;
 
-  // Vertical chrome reservation (px): header + toolbar + thin spread bar + margins
-  // Keeps 100% of both facing pages visible above the fold on 1440x900 laptops (matching goldenquran.org),
-  // while Mushaf-Only mode expands to command almost the entire screen.
-  const reservedVerticalPx = distractionFree ? 104 : isOppositeTafsirActive ? 250 : 300;
-  // Minimum leaf height floor so tiny landscape windows remain legible
-  const minLeafHeightPx = distractionFree ? 440 : isOppositeTafsirActive ? 450 : 390;
-  const maxLeafHeightPx = distractionFree ? 840 : isOppositeTafsirActive ? 690 : 640;
-
-  // Target width for a 2-page spread (or opposite-tafsir 2-column spread) vs 1-page
-  const ratio = isOppositeTafsirActive
-    ? MUSHAF_SPREAD_ASPECT_RATIO * 1.12
-    : isTwoPage
-    ? MUSHAF_SPREAD_ASPECT_RATIO
-    : MUSHAF_PAGE_ASPECT_RATIO;
-
-  // Include ~52px for horizontal padding + fore-edge binding thickness
-  const bindingOverheadPx = isTwoPage || isOppositeTafsirActive ? 52 : 34;
+  const {
+    reservedVerticalPx,
+    minLeafHeightPx,
+    maxLeafHeightPx,
+    ratio,
+    bindingOverheadPx,
+  } = resolveModeSizingMetrics({ isTwoPage, distractionFree, isOppositeTafsirActive, surface });
 
   const baseSpreadExpr = `clamp(${minLeafHeightPx}px, calc(100dvh - ${reservedVerticalPx}px), ${maxLeafHeightPx}px) * ${ratio.toFixed(5)} + ${bindingOverheadPx}px`;
   const safeZoom =
@@ -59,9 +115,6 @@ export function computeMushafSpreadMaxWidthCss(
       : 100;
 
   if (safeZoom === 100) {
-    // Example on 1440×900 desktop (2-page, normal mode):
-    // leafH = clamp(390px, 100dvh - 300px, 640px) -> 600px
-    // spreadMaxW = 600 * 1.25455 + 52 ≈ 805px -> each page ~376×600px (fits 100% inside 900px viewport!)
     return `min(100%, calc(${baseSpreadExpr}))`;
   }
 
@@ -86,6 +139,7 @@ export function estimateMushafSpreadDimensions(params: {
   distractionFree?: boolean;
   isOppositeTafsirActive?: boolean;
   zoomPercent?: number;
+  surface?: 'library' | 'session';
 }): { spreadWidth: number; leafWidth: number; leafHeight: number; fitsViewportHeight: boolean } {
   const {
     viewportWidth,
@@ -94,16 +148,15 @@ export function estimateMushafSpreadDimensions(params: {
     distractionFree = false,
     isOppositeTafsirActive = false,
     zoomPercent = 100,
+    surface = 'library',
   } = params;
-  const reservedVerticalPx = distractionFree ? 104 : isOppositeTafsirActive ? 250 : 300;
-  const minLeafHeightPx = distractionFree ? 440 : isOppositeTafsirActive ? 450 : 390;
-  const maxLeafHeightPx = distractionFree ? 840 : isOppositeTafsirActive ? 690 : 640;
-  const ratio = isOppositeTafsirActive
-    ? MUSHAF_SPREAD_ASPECT_RATIO * 1.12
-    : isTwoPage
-    ? MUSHAF_SPREAD_ASPECT_RATIO
-    : MUSHAF_PAGE_ASPECT_RATIO;
-  const bindingOverheadPx = isTwoPage || isOppositeTafsirActive ? 52 : 34;
+  const {
+    reservedVerticalPx,
+    minLeafHeightPx,
+    maxLeafHeightPx,
+    ratio,
+    bindingOverheadPx,
+  } = resolveModeSizingMetrics({ isTwoPage, distractionFree, isOppositeTafsirActive, surface });
 
   const targetLeafHeight = Math.min(
     maxLeafHeightPx,
@@ -114,7 +167,8 @@ export function estimateMushafSpreadDimensions(params: {
       ? Math.min(150, Math.max(75, Math.round(zoomPercent)))
       : 100;
   const idealSpreadWidth = (targetLeafHeight * ratio + bindingOverheadPx) * (safeZoom / 100);
-  const availableWidth = Math.max(280, viewportWidth - 24);
+  const horizontalMargin = viewportWidth < 640 ? 16 : 24;
+  const availableWidth = Math.max(280, viewportWidth - horizontalMargin);
   const spreadWidth = Math.round(
     safeZoom > 100 ? idealSpreadWidth : Math.min(availableWidth, idealSpreadWidth)
   );

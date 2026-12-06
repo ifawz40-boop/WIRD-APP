@@ -242,7 +242,7 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
       <figure
         role="status"
         style={{ overflowAnchor: 'none' }}
-        className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/35 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/25 dark:bg-[#0E1A2F] sm:p-3`}
+        className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/35 bg-[var(--wird-mushaf-paper)] p-1 shadow-xl dark:border-[#E0A96D]/25 dark:bg-[#0E1A2F] sm:p-2 md:p-2.5`}
       >
         {showPageHeader && (
           <div className="mb-1 h-4 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
@@ -270,7 +270,7 @@ export const QuranMushafFacsimilePage: React.FC<QuranMushafFacsimilePageProps> =
     <figure
       ref={figureRef}
       style={{ overflowAnchor: 'none' }}
-      className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 shadow-xl dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-3 transition-colors`}
+      className={`mushaf-printed-leaf isolate mx-auto flex h-full w-full flex-col justify-between ${maxWidthClass} overflow-hidden ${bookHalfClass} border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-1 shadow-xl dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-2 md:p-2.5 transition-colors`}
     >
       {showPageHeader && (
         <div className="mb-1 h-4 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">

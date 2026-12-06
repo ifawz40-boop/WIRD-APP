@@ -114,7 +114,7 @@ const MushafStaticPageLeaf: React.FC<{
 
   return (
     <figure
-      className={`mushaf-printed-leaf relative flex h-full w-full flex-col justify-between overflow-hidden border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-2 dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] sm:p-3 ${shapeClass}`}
+      className={`mushaf-printed-leaf relative flex h-full w-full flex-col justify-between overflow-hidden border border-[#C59B27]/45 bg-[var(--wird-mushaf-paper)] p-1 sm:p-2 md:p-2.5 dark:border-[#E0A96D]/35 dark:bg-[#0E1A2F] ${shapeClass}`}
     >
       {showPageHeader && (
         <div className="mb-1 h-4 shrink-0 flex items-center justify-between px-1 text-[11px] font-bold text-[var(--wird-muted)] tabular-nums">
@@ -791,11 +791,15 @@ export const MushafPaperFlipStage: React.FC<MushafPaperFlipStageProps> = ({
     });
   };
 
-  // Proportional paper fore-edge stack thickness (1..604)
+  // Proportional paper fore-edge stack thickness (1..604) with strictly invariant total width
   const progressRatio = Math.min(1, Math.max(0, (anchorPage - 1) / 603));
   // Pages already read sit on the RIGHT side in an RTL book; unread pages sit on the LEFT side
-  const rightStackPx = Math.round(3 + progressRatio * 10);
-  const leftStackPx = Math.round(3 + (1 - progressRatio) * 10);
+  const totalStackPx = isTwoPage ? 16 : 10;
+  const minStackPx = isTwoPage ? 3 : 2;
+  const spanStackPx = totalStackPx - minStackPx * 2;
+  const rightStackPx = Math.round(minStackPx + progressRatio * spanStackPx);
+  const leftStackPx = totalStackPx - rightStackPx;
+  const edgeGutterPx = isTwoPage ? 5 : 3;
 
   const activeRibbonsOnVisiblePages = ribbons.filter(
     (r) => r.page !== null && visiblePages.includes(r.page)
@@ -807,10 +811,10 @@ export const MushafPaperFlipStage: React.FC<MushafPaperFlipStageProps> = ({
   return (
     <div
       data-mushaf-paper-stage={turnStateAttr}
-      className="mushaf-book-binding relative select-none rounded-[1.35rem] p-1.5 sm:p-2.5"
+      className="mushaf-book-binding relative select-none rounded-[1.25rem] sm:rounded-[1.35rem] p-1 sm:p-2"
       style={{
-        paddingRight: `${rightStackPx + 6}px`,
-        paddingLeft: `${leftStackPx + 6}px`,
+        paddingRight: `${rightStackPx + edgeGutterPx}px`,
+        paddingLeft: `${leftStackPx + edgeGutterPx}px`,
       }}
     >
       {/* Right Stacked Paper Fore-Edge (Pages already read in RTL) */}

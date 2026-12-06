@@ -863,7 +863,7 @@ export default function App() {
         <OfflineNetworkBanner isOnline={isOnline} />
 
         {/* Content Viewport with ErrorBoundary, Unified Skeleton Suspense & Smooth View Transition */}
-        <main className={`flex-1 min-w-0 w-full p-4 sm:p-5 md:p-6 xl:p-8 ${currentTab === 'session' ? 'pb-6 md:pb-8' : 'pb-24 lg:pb-8'} ${isDesktop && !isDesktopSidebarOpen ? 'max-w-none' : 'max-w-[1440px]'} mx-auto`}>
+        <main className={`flex-1 min-w-0 w-full ${currentTab === 'library' || currentTab === 'session' ? 'px-2 py-2.5 sm:px-4 sm:py-3 md:px-5 md:py-3.5 xl:px-6 xl:py-4' : 'p-4 sm:p-5 md:p-6 xl:p-8'} ${currentTab === 'session' ? 'pb-6 md:pb-8' : 'pb-24 lg:pb-8'} ${isDesktop && !isDesktopSidebarOpen ? 'max-w-none' : 'max-w-[1440px]'} mx-auto`}>
           <AppErrorBoundary
             resetKey={currentTab}
             onGoHome={() => {

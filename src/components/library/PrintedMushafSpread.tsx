@@ -64,7 +64,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   onTafsirAyahChange,
   onAyahsResolved,
   onFallback,
-  maxWidthClass = 'max-w-5xl',
+  maxWidthClass = 'max-w-7xl',
   sessionAyahKeys,
   autoOpenTafsirOnSelect = true,
   onSpreadContextChange,
@@ -281,17 +281,21 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   const handleTafsirPaneSelectAyah = useCallback(
     (next: Ayah) => {
       setTafsirTarget(next);
-      if (autoOpenTafsirOnSelect) {
+      if (autoOpenTafsirOnSelect && surface !== 'session') {
         onSelectAyah(next);
       }
     },
-    [autoOpenTafsirOnSelect, onSelectAyah, setTafsirTarget]
+    [autoOpenTafsirOnSelect, surface, onSelectAyah, setTafsirTarget]
   );
 
   const handleCloseTafsir = useCallback(() => {
     setActiveTafsirPage(null);
     setTafsirTarget(null);
-  }, [setTafsirTarget]);
+    if (desktopTafsirLayout === 'replace_opposite') {
+      const saved = saveMushafTafsirLayout(surface, 'panel');
+      setDesktopTafsirLayout(saved);
+    }
+  }, [setTafsirTarget, desktopTafsirLayout, surface]);
 
   useEffect(() => {
     if (!showSideSlideOverPanel || !activeTafsirAyah) return;
@@ -344,12 +348,13 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   const spreadMaxWidthCss = useMemo(
     () =>
       computeMushafSpreadMaxWidthCss({
+        surface,
         isTwoPage,
         distractionFree,
         isOppositeTafsirActive,
         zoomPercent: appZoomPercent,
       }),
-    [isTwoPage, distractionFree, isOppositeTafsirActive, appZoomPercent]
+    [surface, isTwoPage, distractionFree, isOppositeTafsirActive, appZoomPercent]
   );
 
   const canStepPrev = isTwoPage && !isOppositeTafsirActive ? rightPage > 1 : readingPage > 1;

@@ -62,16 +62,92 @@ export function runMushafStabilityAndSettingsTabsTests(): { passed: number; fail
     assert(css.includes('100dvh') && css.includes('min('), 'Spread max-width CSS must bound height to 100dvh');
   });
 
-  test('Mobile single-page Mushaf stays bounded to viewport height without jumping', () => {
+  test('Mobile single-page Mushaf fills readable phone width without shrinking or jumping', () => {
+    const se = estimateMushafSpreadDimensions({
+      viewportWidth: 375,
+      viewportHeight: 667,
+      isTwoPage: false,
+      distractionFree: false,
+    });
+    assert(se.leafWidth >= 310 && se.leafWidth <= 360, `Small phone 375x667 leaf width ${se.leafWidth} must be crisp and legible`);
+    assert(se.fitsViewportHeight, 'Small phone single-page Mushaf must fit within viewport height');
+
     const dims = estimateMushafSpreadDimensions({
       viewportWidth: 390,
       viewportHeight: 844,
       isTwoPage: false,
       distractionFree: false,
     });
-    assert(dims.leafWidth <= 390, `Mobile page width ${dims.leafWidth} must fit 390px viewport`);
+    assert(dims.leafWidth >= 330 && dims.leafWidth <= 390, `Mobile page width ${dims.leafWidth} must fit 390px viewport cleanly`);
     assert(dims.leafHeight <= 660, `Mobile page height ${dims.leafHeight} must stay compact`);
     assert(dims.fitsViewportHeight, 'Mobile single-page Mushaf must fit within viewport height');
+  });
+
+  test('Balanced Mushaf sizing holds across tablet, 1366p laptop, and 1080p desktop screens', () => {
+    const tabletPortrait2P = estimateMushafSpreadDimensions({
+      viewportWidth: 768,
+      viewportHeight: 1024,
+      isTwoPage: true,
+    });
+    const tabletPortrait1P = estimateMushafSpreadDimensions({
+      viewportWidth: 768,
+      viewportHeight: 1024,
+      isTwoPage: false,
+    });
+    assert(tabletPortrait2P.leafWidth >= 340 && tabletPortrait2P.fitsViewportHeight, `Tablet portrait 2P (${tabletPortrait2P.leafWidth}x${tabletPortrait2P.leafHeight}) must stay legible and fit`);
+    assert(tabletPortrait1P.leafWidth >= 450 && tabletPortrait1P.leafWidth <= 520 && tabletPortrait1P.fitsViewportHeight, `Tablet portrait 1P (${tabletPortrait1P.leafWidth}x${tabletPortrait1P.leafHeight}) must fill balanced reading width`);
+
+    const laptop1366 = estimateMushafSpreadDimensions({
+      viewportWidth: 1366,
+      viewportHeight: 768,
+      isTwoPage: true,
+    });
+    assert(laptop1366.leafWidth >= 305 && laptop1366.leafWidth <= 420, `1366x768 laptop leaf width ${laptop1366.leafWidth} must be comfortable`);
+    assert(laptop1366.fitsViewportHeight, '1366x768 laptop 2-page spread must fit within viewport height');
+
+    const desktop1080 = estimateMushafSpreadDimensions({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      isTwoPage: true,
+    });
+    const desktop1080Focus = estimateMushafSpreadDimensions({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      isTwoPage: true,
+      distractionFree: true,
+    });
+    const desktop1080Single = estimateMushafSpreadDimensions({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      isTwoPage: false,
+    });
+    const session1440 = estimateMushafSpreadDimensions({
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      isTwoPage: true,
+      surface: 'session',
+    });
+    const session1080 = estimateMushafSpreadDimensions({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      isTwoPage: true,
+      surface: 'session',
+    });
+    assert(desktop1080.spreadWidth >= 940 && desktop1080.spreadWidth <= 1060, `1920x1080 spread width ${desktop1080.spreadWidth} must scale gracefully on large displays`);
+    assert(desktop1080.leafWidth >= 450 && desktop1080.leafWidth <= 520 && desktop1080.fitsViewportHeight, `1920x1080 leaf (${desktop1080.leafWidth}x${desktop1080.leafHeight}) must stay balanced`);
+    assert(desktop1080Focus.spreadWidth > desktop1080.spreadWidth && desktop1080Focus.spreadWidth <= 1200, `Mushaf-Only mode (${desktop1080Focus.spreadWidth}) must expand beyond standard desktop spread`);
+    assert(desktop1080Single.leafWidth >= 450 && desktop1080Single.leafWidth <= 520 && desktop1080Single.fitsViewportHeight, `1920x1080 1-page leaf (${desktop1080Single.leafWidth}x${desktop1080Single.leafHeight}) must stay balanced`);
+    assert(session1440.leafWidth >= 325 && session1440.leafHeight <= 600 && session1440.fitsViewportHeight, `Session 1440x900 spread (${session1440.leafWidth}x${session1440.leafHeight}) must fit above fold with session header`);
+    assert(session1080.leafWidth >= 410 && session1080.leafHeight <= 720 && session1080.fitsViewportHeight, `Session 1920x1080 spread (${session1080.leafWidth}x${session1080.leafHeight}) must scale cleanly on desktop`);
+
+    const spreadSource = fs.readFileSync(
+      path.resolve('./src/components/library/PrintedMushafSpread.tsx'),
+      'utf8'
+    );
+    assert(
+      spreadSource.includes("maxWidthClass = 'max-w-7xl'"),
+      'PrintedMushafSpread default maxWidthClass must be max-w-7xl so large screens are not clipped at max-w-5xl'
+    );
   });
 
   test('Settings tabs are prioritized with Account & Recitation first and Appearance last', () => {

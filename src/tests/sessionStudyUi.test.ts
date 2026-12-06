@@ -102,7 +102,7 @@ export function runSessionStudyUiTests(): { passed: number; failed: number } {
     assert(session.includes('const confirmed = confirmFinalSegmentMastery(cumulativeProgress);') && session.includes('saveCumulativeSessionProgress(confirmed);'), 'Cumulative final confirmation must persist synchronously before session completion');
     assert(spread.includes('autoOpenTafsirOnSelect ? (activeTafsirAyah || selectedAyah) : (selectedAyah || activeTafsirAyah)'), 'PrintedMushafSpread must keep active memorization ayah highlighted when autoOpenTafsirOnSelect is false');
   });
-  test('Memorization session Tafsir modes: portaled bottom-up sheet, decoupled navigation, spacious opposite-page layout, and floating settings popover', () => {
+  test('Memorization session Tafsir modes: portaled bottom-up sheet on ayah click, decoupled navigation, spacious opposite-page layout, and floating settings popover', () => {
     const spread = read('src/components/library/PrintedMushafSpread.tsx');
     const session = read('src/components/session/MemorizationSessionView.tsx');
     const pane = read('src/components/library/TafsirContentPane.tsx');
@@ -115,9 +115,11 @@ export function runSessionStudyUiTests(): { passed: number; failed: number } {
       'Desktop bottom-up Tafsir sheet must portal to document.body so zoom/transform ancestors never push it off-screen'
     );
     assert(
-      spread.includes('if (autoOpenTafsirOnSelect) {') &&
-        spread.includes('onSelectAyah={handleTafsirPaneSelectAyah}'),
-      'Stepping verses or Mutashabihat inside session Tafsir must not mutate active memorization ayah'
+      spread.includes("if (autoOpenTafsirOnSelect && surface !== 'session') {") &&
+        spread.includes('onSelectAyah={handleTafsirPaneSelectAyah}') &&
+        session.includes('autoOpenTafsirOnSelect={true}') &&
+        session.includes('setPrintedTafsirAyah(ayah);'),
+      'Clicking an ayah in session must open the bottom-up Tafsir sheet while stepping verses or Mutashabihat inside session Tafsir stays decoupled from active memorization ayah'
     );
     assert(
       session.includes('PRINTED_SESSION_PAGE_WIDTH_CLASSES') &&

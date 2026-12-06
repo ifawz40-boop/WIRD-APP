@@ -106,18 +106,20 @@ export const SurahPickerControl: React.FC<SurahPickerControlProps> = ({
           type="button"
           onClick={() => setIsOpen(true)}
           aria-label={ariaLabel || label || `اختيار السورة: ${selectedSurah.name}`}
-          className={`min-h-11 flex-1 min-w-[180px] flex items-center justify-between gap-2 rounded-xl border bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] dark:hover:border-[#E0A96D] text-[var(--wird-text)] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-            compact ? 'px-3 py-2 text-xs' : 'px-3.5 py-2.5 text-sm'
+          className={`min-h-11 flex-1 flex items-center justify-between gap-1.5 rounded-xl border bg-[var(--wird-surface)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] dark:hover:border-[#E0A96D] text-[var(--wird-text)] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+            compact ? 'min-w-0 w-full px-2 py-1.5 text-xs' : 'min-w-[180px] px-3.5 py-2.5 text-sm'
           }`}
         >
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="w-7 h-7 rounded-lg bg-[var(--wird-primary)]/12 dark:bg-[var(--wird-primary)]/40 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] text-xs font-mono tabular-nums flex items-center justify-center shrink-0">
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className={`rounded-lg bg-[var(--wird-primary)]/12 dark:bg-[var(--wird-primary)]/40 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] text-xs font-mono tabular-nums flex items-center justify-center shrink-0 ${compact ? 'w-6 h-6' : 'w-7 h-7'}`}>
               {selectedSurah.number}
             </span>
-            <span className="truncate font-quran text-base">سورة {selectedSurah.name}</span>
-            <span className="text-[11px] font-medium text-[var(--wird-muted)] hidden sm:inline tabular-nums">
-              ({selectedSurah.versesCount} آية)
-            </span>
+            <span className={`truncate font-quran ${compact ? 'text-sm sm:text-base' : 'text-base'}`}>سورة {selectedSurah.name}</span>
+            {!compact && (
+              <span className="text-[11px] font-medium text-[var(--wird-muted)] hidden sm:inline tabular-nums">
+                ({selectedSurah.versesCount} آية)
+              </span>
+            )}
           </span>
           <ChevronDown className="w-4 h-4 text-[var(--wird-accent)] shrink-0" />
         </button>

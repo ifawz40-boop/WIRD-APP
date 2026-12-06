@@ -49,6 +49,7 @@ interface CumulativeMemorizationStudioProps {
   onConfirmMastery: () => void;
   onResetCurrentAyah: () => void;
   onPlayLinkRange: (startIndex: number, endIndex: number) => void;
+  onOpenAyahTafsir?: (ayah: Ayah) => void;
 }
 
 const METHOD_VISUAL_FORMULAS: Record<CumulativeMemorizationMethod, string> = {
@@ -96,6 +97,7 @@ export const CumulativeMemorizationStudio: React.FC<CumulativeMemorizationStudio
   onConfirmMastery,
   onResetCurrentAyah,
   onPlayLinkRange,
+  onOpenAyahTafsir,
 }) => {
   const [concealLinkPreview, setConcealLinkPreview] = useState(false);
   const [showMethodPickerCards, setShowMethodPickerCards] = useState(false);
@@ -490,17 +492,20 @@ export const CumulativeMemorizationStudio: React.FC<CumulativeMemorizationStudio
                 const absIdx = previewStartIdx + idx;
                 const isTargetAyah = absIdx === currentAyahIndex;
                 return (
-                  <span
+                  <button
                     key={ayah.number}
-                    className={`inline ${
+                    type="button"
+                    onClick={() => onOpenAyahTafsir?.(ayah)}
+                    title={`عرض تفسير الآية ${ayah.numberInSurah}`}
+                    className={`inline text-right cursor-pointer rounded-lg px-1 py-0.5 transition-colors hover:bg-[var(--wird-surface-hover)] ${
                       isTargetAyah && isRangeStep
-                        ? 'bg-[var(--wird-primary-soft)] rounded-lg px-1 py-0.5'
+                        ? 'bg-[var(--wird-primary-soft)]'
                         : ''
                     }`}
                   >
                     <span>{maskAyahTextForRecall(ayah.text, shouldMaskPreviewText)}</span>
                     <span className="ayah-number mx-1">{ayah.numberInSurah}</span>
-                  </span>
+                  </button>
                 );
               })}
             </p>

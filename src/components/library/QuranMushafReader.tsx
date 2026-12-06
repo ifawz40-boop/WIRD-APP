@@ -964,22 +964,22 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
       {!mushafOnlyMode && (
       <header
         data-testid="mushaf-top-toolbar"
-        className="wird-card rounded-[var(--wird-radius-card)] px-3 py-2.5 shadow-xs space-y-2.5"
+        className="wird-card rounded-[var(--wird-radius-card)] px-2 sm:px-2.5 py-1.5 sm:py-2 shadow-xs space-y-2"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           {/* Right cluster: Back + Quick Navigation (Surah, Juz, Page Jump) */}
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={onBack}
               aria-label="العودة للفهرس"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
+              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
             >
               <ArrowRight className="h-4 w-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              <span className="hidden sm:inline">الفهرس</span>
+              <span className="hidden 2xl:inline">الفهرس</span>
             </button>
 
-            <div className="min-w-[132px] max-w-[196px] flex-1 sm:flex-initial">
+            <div className="min-w-[118px] max-w-[168px] 2xl:max-w-[196px] flex-1 sm:flex-initial">
               <SurahPickerControl
                 value={primarySurah?.number || 1}
                 onChange={jumpToSurah}
@@ -993,7 +993,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               aria-label="الانتقال السريع إلى جزء"
               value={currentJuz}
               onChange={event => jumpToJuz(Number(event.target.value))}
-              className="min-h-11 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2 sm:px-2.5 py-1.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+              className="min-h-11 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-1.5 sm:px-2 py-1.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
             >
               {Array.from({ length: 30 }, (_, index) => index + 1).map(juz => (
                 <option key={juz} value={juz}>
@@ -1003,7 +1003,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
             </select>
 
             <div className="inline-flex items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] p-0.5 text-xs">
-              <span className="text-[var(--wird-muted)] ps-1.5 text-[11px] font-semibold">ص</span>
+              <span className="text-[var(--wird-muted)] ps-1 text-[11px] font-semibold">ص</span>
               <input
                 type="number"
                 min={1}
@@ -1014,13 +1014,13 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
                 aria-describedby={pageJumpError ? 'mushaf-page-jump-error' : undefined}
                 onKeyDown={event => event.key === 'Enter' && submitPageJump()}
                 aria-label="رقم صفحة المصحف"
-                className="min-h-10 w-11 sm:w-12 rounded-md bg-[var(--wird-surface-muted)] px-1.5 py-0.5 text-center font-mono tabular-nums font-bold text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+                className="min-h-10 w-10 sm:w-11 rounded-md bg-[var(--wird-surface-muted)] px-1 py-0.5 text-center font-mono tabular-nums font-bold text-xs text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
               />
               <button
                 type="button"
                 onClick={submitPageJump}
                 aria-label="انتقال إلى رقم الصفحة"
-                className="min-h-11 rounded-md bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-2 sm:px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap"
+                className="min-h-11 rounded-md bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-2 py-1 text-xs font-bold transition-colors whitespace-nowrap"
               >
                 انتقال
               </button>
@@ -1028,7 +1028,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           </div>
 
           {/* Left cluster: Direct Play + 1-Tap Layout Switcher + Mushaf-Only + 3 Organized Dropdown Menus */}
-          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <div
               role="group"
               aria-label="طريقة عرض المصحف"
@@ -1036,6 +1036,7 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
             >
               <button
                 type="button"
+                aria-label="الصفحة المطبوعة"
                 aria-pressed={readerLayout === 'printed'}
                 onClick={() => selectReaderLayout('printed')}
                 className={`min-h-10 rounded-md px-2 sm:px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
@@ -1044,10 +1045,12 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                 }`}
               >
-                الصفحة المطبوعة
+                <span className="2xl:hidden">مطبوع</span>
+                <span className="hidden 2xl:inline">الصفحة المطبوعة</span>
               </button>
               <button
                 type="button"
+                aria-label="النص المرن"
                 aria-pressed={readerLayout === 'flow'}
                 onClick={() => selectReaderLayout('flow')}
                 className={`min-h-10 rounded-md px-2 sm:px-2.5 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
@@ -1056,7 +1059,8 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                 }`}
               >
-                النص المرن
+                <span className="2xl:hidden">مرن</span>
+                <span className="hidden 2xl:inline">النص المرن</span>
               </button>
             </div>
 
@@ -1129,11 +1133,11 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
               }}
               aria-label="عرض المصحف فقط"
               title="إخفاء كل الإعدادات والتركيز على المصحف والفواصل فقط"
-              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] px-2 sm:px-2.5 py-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors whitespace-nowrap"
+              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] px-2 py-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] hover:bg-[var(--wird-accent-soft)] transition-colors whitespace-nowrap"
             >
               <Maximize2 className="h-3.5 w-3.5" />
-              <span className="xl:hidden">المصحف فقط</span>
-              <span className="hidden xl:inline">عرض المصحف فقط</span>
+              <span className="2xl:hidden">المصحف فقط</span>
+              <span className="hidden 2xl:inline">عرض المصحف فقط</span>
             </button>
           </div>
         </div>
@@ -1586,24 +1590,6 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           )}
         </section>
       )}
-      {!mushafOnlyMode && (!readingKhatma || readingKhatma.completedAt) && onQuickStartReadingKhatma && (
-        <section
-          aria-label="بدء متابعة ختمة القراءة من المصحف"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface)]/80 px-3 py-1.5 text-xs"
-        >
-          <span className="text-[11px] font-semibold text-[var(--wird-muted)]">
-            لم تبدأ ختمة قراءة نشطة بعد.
-          </span>
-          <button
-            type="button"
-            onClick={onQuickStartReadingKhatma}
-            className="min-h-9 inline-flex items-center gap-1.5 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3 py-1 text-xs font-bold text-[var(--wird-primary-ink)] transition-colors whitespace-nowrap"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>بدء ختمة قراءة الآن</span>
-          </button>
-        </section>
-      )}
       {!mushafOnlyMode && (!readingKhatma || readingKhatma.completedAt) && readingKhatmaError && (
         <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
           {readingKhatmaError}
@@ -1640,8 +1626,8 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
         data-mushaf-page-width={isFullWidth ? 'full' : isWidePage ? 'wide' : 'comfortable'}
         className={
           readerLayout === 'printed'
-            ? `mx-auto w-full min-h-[60vh] scroll-mt-20 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'}`
-            : `mushaf-page-frame mx-auto min-h-[60vh] scroll-mt-20 ${isFullWidth ? 'max-w-none' : isWidePage ? 'max-w-6xl' : 'max-w-4xl'} rounded-3xl px-6 py-8 md:px-14 md:py-12 shadow-lg transition-colors animate-mushaf-page-${pageTurnDirection}`
+            ? `mx-auto w-full scroll-mt-20 ${isFullWidth ? 'max-w-none' : 'max-w-7xl'}`
+            : `mushaf-page-frame mx-auto min-h-[60vh] scroll-mt-20 ${isFullWidth ? 'max-w-none' : isWidePage ? 'max-w-6xl' : 'max-w-4xl'} rounded-2xl sm:rounded-3xl px-4 py-5 sm:px-6 sm:py-7 md:px-12 md:py-10 shadow-lg transition-colors animate-mushaf-page-${pageTurnDirection}`
         }
       >
         {readerLayout === 'printed' ? (
@@ -1850,6 +1836,26 @@ export const QuranMushafReader: React.FC<QuranMushafReaderProps> = ({
           </div>
         )}
       </nav>
+      )}
+
+      {/* Optional Start-Reading-Khatma Prompt placed below the Mushaf so reading starts immediately above the fold */}
+      {!mushafOnlyMode && (!readingKhatma || readingKhatma.completedAt) && onQuickStartReadingKhatma && (
+        <section
+          aria-label="بدء متابعة ختمة القراءة من المصحف"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface)]/80 px-3 py-1.5 text-xs"
+        >
+          <span className="text-[11px] font-semibold text-[var(--wird-muted)]">
+            لم تبدأ ختمة قراءة نشطة بعد.
+          </span>
+          <button
+            type="button"
+            onClick={onQuickStartReadingKhatma}
+            className="min-h-9 inline-flex items-center gap-1.5 rounded-lg bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3 py-1 text-xs font-bold text-[var(--wird-primary-ink)] transition-colors whitespace-nowrap"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>بدء ختمة قراءة الآن</span>
+          </button>
+        </section>
       )}
 
       {/* Hizb Quarters Modal Picker */}

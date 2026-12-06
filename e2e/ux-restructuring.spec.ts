@@ -282,17 +282,22 @@ test.describe('WIRD Master UX Restructuring E2E', () => {
     await expect(page.getByRole('heading', { name: /أتممت وِرد الحفظ اليومي بنجاح/ })).toBeVisible();
   });
 
-  test('printed Mushaf in memorization session highlights range, navigates safely, and returns to active ayah', async ({ page, isMobile }) => {
+  test('printed Mushaf in memorization session highlights range, opens bottom-up Tafsir on ayah click, and returns to active ayah', async ({ page, isMobile }) => {
     await page.goto('/#/session?surah=1&start=1&end=5&mode=memorize');
     await page.getByRole('combobox', { name: 'تبديل نمط عرض صفحة المصحف' }).selectOption('printed');
 
-    // Highlighted session ayahs present; clicking ayah selects without forcing Tafsir panel open
+    // Highlighted session ayahs present; clicking an ayah immediately opens the bottom-up Tafsir sheet
     await expect(page.locator('[data-session-ayah="true"]').first()).toBeVisible();
     await page.getByRole('button', { name: 'تفسير الآية 3 من سورة الفاتحة' }).click();
-    await expect(page.locator('section[aria-label="التفسير بدلاً من الصفحة المقابلة"]')).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: 'نافذة التفسير السفلية' })).toHaveCount(0);
+    if (isMobile) {
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.getByRole('button', { name: 'إغلاق التفسير' }).click();
+    } else {
+      await expect(page.getByRole('complementary', { name: 'نافذة التفسير السفلية' })).toBeVisible();
+      await page.getByRole('button', { name: 'إغلاق التفسير' }).click();
+    }
 
-    // Explicit Tafsir button opens Tafsir for the active ayah
+    // Explicit Tafsir button also opens Tafsir for the active ayah
     await page.getByRole('button', { name: 'تفسير الآية الحالية' }).click();
     if (isMobile) {
       await expect(page.getByRole('dialog')).toBeVisible();
