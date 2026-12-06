@@ -15,18 +15,24 @@ export interface MushafStageSizingOptions {
   isTwoPage: boolean;
   distractionFree?: boolean;
   isOppositeTafsirActive?: boolean;
+  zoomPercent?: number;
 }
 
 /**
- * Computes a responsive CSS `maxWidth` expression that guarantees the Printed
+ * Computes a responsive CSS `maxWidth` / `width` expression that guarantees the Printed
  * Mushaf spread (2 facing pages or 1 page) fits comfortably inside the viewport
- * height while preserving the exact 345:550 Madinah Mushaf proportion on every
- * page from 1 to 604 (including Al-Fatiha & Al-Baqarah opening frames).
+ * height at 100% while genuinely magnifying (unclipped inside a scrollable viewport)
+ * or shrinking proportionally when the user adjusts in-app zoom.
  */
 export function computeMushafSpreadMaxWidthCss(
   options: MushafStageSizingOptions
 ): string {
-  const { isTwoPage, distractionFree = false, isOppositeTafsirActive = false } = options;
+  const {
+    isTwoPage,
+    distractionFree = false,
+    isOppositeTafsirActive = false,
+    zoomPercent = 100,
+  } = options;
 
   // Vertical chrome reservation (px): header + toolbar + thin spread bar + margins
   // Keeps 100% of both facing pages visible above the fold on 1440x900 laptops (matching goldenquran.org),
@@ -46,10 +52,27 @@ export function computeMushafSpreadMaxWidthCss(
   // Include ~52px for horizontal padding + fore-edge binding thickness
   const bindingOverheadPx = isTwoPage || isOppositeTafsirActive ? 52 : 34;
 
-  // Example on 1440×900 desktop (2-page, normal mode):
-  // leafH = clamp(390px, 100dvh - 300px, 640px) -> 600px
-  // spreadMaxW = 600 * 1.25455 + 52 ≈ 805px -> each page ~376×600px (fits 100% inside 900px viewport!)
-  return `min(100%, calc(clamp(${minLeafHeightPx}px, calc(100dvh - ${reservedVerticalPx}px), ${maxLeafHeightPx}px) * ${ratio.toFixed(5)} + ${bindingOverheadPx}px))`;
+  const baseSpreadExpr = `clamp(${minLeafHeightPx}px, calc(100dvh - ${reservedVerticalPx}px), ${maxLeafHeightPx}px) * ${ratio.toFixed(5)} + ${bindingOverheadPx}px`;
+  const safeZoom =
+    typeof zoomPercent === 'number' && Number.isFinite(zoomPercent)
+      ? Math.min(150, Math.max(75, Math.round(zoomPercent)))
+      : 100;
+
+  if (safeZoom === 100) {
+    // Example on 1440×900 desktop (2-page, normal mode):
+    // leafH = clamp(390px, 100dvh - 300px, 640px) -> 600px
+    // spreadMaxW = 600 * 1.25455 + 52 ≈ 805px -> each page ~376×600px (fits 100% inside 900px viewport!)
+    return `min(100%, calc(${baseSpreadExpr}))`;
+  }
+
+  const scale = (safeZoom / 100).toFixed(2);
+  if (safeZoom > 100) {
+    // Magnified view: intentionally uncap from 100% so the Mushaf genuinely enlarges inside
+    // its scrollable stage instead of getting squished back to the same viewport box.
+    return `calc((${baseSpreadExpr}) * ${scale})`;
+  }
+
+  return `min(100%, calc((${baseSpreadExpr}) * ${scale}))`;
 }
 
 /**
@@ -62,6 +85,7 @@ export function estimateMushafSpreadDimensions(params: {
   isTwoPage: boolean;
   distractionFree?: boolean;
   isOppositeTafsirActive?: boolean;
+  zoomPercent?: number;
 }): { spreadWidth: number; leafWidth: number; leafHeight: number; fitsViewportHeight: boolean } {
   const {
     viewportWidth,
@@ -69,6 +93,7 @@ export function estimateMushafSpreadDimensions(params: {
     isTwoPage,
     distractionFree = false,
     isOppositeTafsirActive = false,
+    zoomPercent = 100,
   } = params;
   const reservedVerticalPx = distractionFree ? 104 : isOppositeTafsirActive ? 250 : 300;
   const minLeafHeightPx = distractionFree ? 440 : isOppositeTafsirActive ? 450 : 390;
@@ -84,9 +109,15 @@ export function estimateMushafSpreadDimensions(params: {
     maxLeafHeightPx,
     Math.max(minLeafHeightPx, viewportHeight - reservedVerticalPx)
   );
-  const idealSpreadWidth = targetLeafHeight * ratio + bindingOverheadPx;
+  const safeZoom =
+    typeof zoomPercent === 'number' && Number.isFinite(zoomPercent)
+      ? Math.min(150, Math.max(75, Math.round(zoomPercent)))
+      : 100;
+  const idealSpreadWidth = (targetLeafHeight * ratio + bindingOverheadPx) * (safeZoom / 100);
   const availableWidth = Math.max(280, viewportWidth - 24);
-  const spreadWidth = Math.round(Math.min(availableWidth, idealSpreadWidth));
+  const spreadWidth = Math.round(
+    safeZoom > 100 ? idealSpreadWidth : Math.min(availableWidth, idealSpreadWidth)
+  );
   const innerWidth = Math.max(240, spreadWidth - bindingOverheadPx);
   const leafWidth = Math.round(isTwoPage || isOppositeTafsirActive ? innerWidth / 2 : innerWidth);
   const leafHeight = Math.round(leafWidth / MUSHAF_PAGE_ASPECT_RATIO);

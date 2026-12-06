@@ -207,7 +207,7 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </button>
 
-        {/* App-Wide Page Zoom Controls (Desktop/Tablet) */}
+        {/* Reading & Mushaf Content Zoom Controls (Desktop/Tablet) */}
         {onChangeAppZoom && (
           <div
             role="group"
@@ -219,7 +219,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => onChangeAppZoom(appZoomPercent - 10)}
               disabled={appZoomPercent <= 75}
               aria-label="تصغير حجم الصفحة"
-              title="تصغير حجم صفحة التطبيق (Ctrl + -)"
+              title="تصغير حجم المصحف والقراءة"
               className="min-h-9 min-w-8 inline-flex items-center justify-center rounded-md text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-40 transition-colors"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -228,7 +228,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => onChangeAppZoom(100)}
               aria-label="إعادة ضبط حجم الصفحة إلى 100%"
-              title="إعادة ضبط الحجم إلى 100% (Ctrl + 0)"
+              title="إعادة ضبط حجم المصحف والقراءة إلى 100%"
               data-testid="header-app-zoom-value"
               className="min-h-9 px-1.5 font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-surface)] rounded-md transition-colors"
             >
@@ -239,7 +239,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => onChangeAppZoom(appZoomPercent + 10)}
               disabled={appZoomPercent >= 150}
               aria-label="تكبير حجم الصفحة"
-              title="تكبير حجم صفحة التطبيق (Ctrl + +)"
+              title="تكبير حجم المصحف والقراءة"
               className="min-h-9 min-w-8 inline-flex items-center justify-center rounded-md text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-40 transition-colors"
             >
               <ZoomIn className="w-3.5 h-3.5" />

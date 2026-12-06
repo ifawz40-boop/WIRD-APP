@@ -1,9 +1,11 @@
 const ALLOWED_VOICES = new Set(['Charon', 'Kore', 'Puck', 'Orus']);
-const PRIMARY_TTS_MODEL = 'gemini-3.8-flash-tts';
-const FALLBACK_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+// Use fast, low-latency Flash Lite TTS as primary for reliable multi-segment chapter downloads,
+// with flagship Flash TTS as fallback if the primary model is temporarily unavailable.
+const PRIMARY_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const FALLBACK_TTS_MODEL = 'gemini-3.8-flash-tts';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 70;
+const RATE_LIMIT_MAX = 120;
 const MAX_BUCKETS = 1000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -85,20 +87,39 @@ function extractBase64AudioFromInteraction(data: unknown): { base64: string; mim
   return null;
 }
 
+function parseRetryAfterHeader(headerVal: string | null): number | undefined {
+  if (!headerVal) return undefined;
+  const asNum = Number(headerVal);
+  if (Number.isFinite(asNum) && asNum > 0) {
+    return Math.ceil(asNum);
+  }
+  const asDate = Date.parse(headerVal);
+  if (Number.isFinite(asDate)) {
+    const diffSec = Math.ceil((asDate - Date.now()) / 1000);
+    if (diffSec > 0) return diffSec;
+  }
+  return undefined;
+}
+
 async function synthesizeWithGeminiModel(
   apiKey: string,
   model: string,
   text: string,
-  voice: string
-): Promise<{ ok: true; audioBuffer: Buffer; mimeType: string } | { ok: false; status: number; message: string }> {
+  voice: string,
+  timeoutMs = 18_000
+): Promise<
+  | { ok: true; audioBuffer: Buffer; mimeType: string }
+  | { ok: false; status: number; message: string; retryAfterSeconds?: number }
+> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 22_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: {
         'x-goog-api-key': apiKey,
         'Content-Type': 'application/json',
+        'User-Agent': 'aistudio-build',
       },
       body: JSON.stringify({
         model,
@@ -132,10 +153,12 @@ async function synthesizeWithGeminiModel(
     });
 
     if (!response.ok) {
+      const retryAfterSeconds = parseRetryAfterHeader(response.headers.get('retry-after'));
       return {
         ok: false,
         status: response.status,
         message: `Upstream TTS returned HTTP ${response.status}`,
+        retryAfterSeconds,
       };
     }
 
@@ -222,13 +245,33 @@ export default async function seerahTtsHandler(req: any, res: any) {
   }
 
   const spokenText = expandHonorificsForTts(rawText);
-  let result = await synthesizeWithGeminiModel(apiKey, PRIMARY_TTS_MODEL, spokenText, voice);
+  let result = await synthesizeWithGeminiModel(apiKey, PRIMARY_TTS_MODEL, spokenText, voice, 16_000);
   if (!result.ok && (result.status === 429 || result.status >= 500 || result.status === 404)) {
-    result = await synthesizeWithGeminiModel(apiKey, FALLBACK_TTS_MODEL, spokenText, voice);
+    const primaryRetryAfter = result.retryAfterSeconds;
+    const fallback = await synthesizeWithGeminiModel(apiKey, FALLBACK_TTS_MODEL, spokenText, voice, 22_000);
+    if (fallback.ok) {
+      result = fallback;
+    } else {
+      result = {
+        ...fallback,
+        retryAfterSeconds: fallback.retryAfterSeconds ?? primaryRetryAfter,
+      };
+    }
   }
 
   if (!result.ok) {
-    return sendJson(res, result.status >= 400 && result.status < 600 ? result.status : 502, {
+    const statusCode = result.status >= 400 && result.status < 600 ? result.status : 502;
+    if (statusCode === 429) {
+      const waitSec = Math.max(12, Math.min(60, result.retryAfterSeconds ?? 15));
+      res.setHeader('Retry-After', String(waitSec));
+      return sendJson(res, 429, {
+        available: false,
+        code: 'RATE_LIMITED',
+        retryAfterSeconds: waitSec,
+        message: 'تم الوصول مؤقتاً لحد طلبات التوليد الصوتي؛ سيعاود التحميل تلقائياً بعد لحظات.',
+      });
+    }
+    return sendJson(res, statusCode, {
       available: false,
       code: 'TTS_UPSTREAM_FAILED',
       message: result.message,

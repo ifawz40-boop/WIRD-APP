@@ -82,6 +82,7 @@ import { runUxPlatformUpgradesTests } from './uxPlatformUpgrades.test';
 import { runSeerahAudioDownloadsTests } from './seerahAudioDownloads.test';
 import { runRuqyahTasbihSettingsUpgradesTests } from './ruqyahTasbihSettingsUpgrades.test';
 import { runMushafStabilityAndSettingsTabsTests } from './mushafStabilityAndSettingsTabs.test';
+import { runZoomMutashabihatSeerahReliabilityTests } from './zoomMutashabihatSeerahReliability.test';
 
 export interface SuiteResult {
   passed: number;
@@ -211,6 +212,7 @@ async function main() {
     { name: 'Seerah Sequential Offline Audio Queue, Auto-Retry & Full 43-Asset Offline Inclusion', runner: runSeerahAudioDownloadsTests },
     { name: 'Per-Section Ruqyah Isolation, Ruqyah-to-Adhkar Favorites & Multi-Source Tasbih V4 Sync', runner: runRuqyahTasbihSettingsUpgradesTests },
     { name: 'Fixed-Height Printed Mushaf Geometry, Compact Bookmarks & Prioritized Settings Tabs', runner: runMushafStabilityAndSettingsTabsTests },
+    { name: 'GoldenQuran Native Zoom, Full-Quran Exact-Ayah Mutashabihat & Seerah TTS Reliability', runner: runZoomMutashabihatSeerahReliabilityTests },
   ];
 
   const { passed, failed } = await executeSuiteAggregation(suites);

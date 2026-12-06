@@ -28,7 +28,10 @@ import type { MushafTafsirDesktopLayout } from '../../services/mushafSpreadServi
 import { AsbabAlNuzulSection } from '../shared/AsbabAlNuzulSection';
 import { RelatedHadithPanel } from '../shared/RelatedHadithPanel';
 import { QuranText } from '../shared/QuranText';
-import { findMutashabihatForAyah } from '../../data/mutashabihatData';
+import {
+  getMutashabihatForAyah,
+  type ResolvedMutashabihMatch,
+} from '../../services/mutashabihatService';
 import { exportAyahShareCardPng } from '../../utils/ayahShareCardRenderer';
 import { addCustomTasbihPhrase } from '../../services/adhkarProgressService';
 
@@ -134,14 +137,30 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
   const copyTimerRef = useRef<number | null>(null);
   const tasbihTimerRef = useRef<number | null>(null);
 
-  const mutashabihatMatches = useMemo(
-    () => findMutashabihatForAyah(ayah.surahNumber, ayah.numberInSurah),
-    [ayah.surahNumber, ayah.numberInSurah]
-  );
+  const [mutashabihatMatches, setMutashabihatMatches] = useState<ResolvedMutashabihMatch[]>([]);
 
   useEffect(() => {
     setTasbihFeedback('idle');
-  }, [ayah.surahNumber, ayah.numberInSurah]);
+    let cancelled = false;
+    setMutashabihatMatches([]);
+    void (async () => {
+      try {
+        const baseDisplayText = await getAyahDisplayText(ayah);
+        if (cancelled) return;
+        const matches = await getMutashabihatForAyah(
+          ayah.surahNumber,
+          ayah.numberInSurah,
+          baseDisplayText
+        );
+        if (!cancelled) setMutashabihatMatches(matches);
+      } catch {
+        if (!cancelled) setMutashabihatMatches([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ayah]);
 
   useEffect(() => {
     return () => {
@@ -741,52 +760,75 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
 
         <RelatedHadithPanel ayah={ayah} />
 
-        {/* Mutashabihat Hifz Distinctions for this Ayah / Surah */}
-        {(mutashabihatMatches.exactMatches.length > 0 || mutashabihatMatches.surahMatches.length > 0) && (
+        {/* Exact-Ayah Verbal Mutashabihat (Computed deterministically from verified full Quran corpus) */}
+        {mutashabihatMatches.length > 0 && (
           <section
             aria-label="ضبط المتشابهات اللفظية"
+            data-testid="exact-mutashabihat-section"
             className="rounded-2xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-4 space-y-3 text-xs"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--wird-border)] pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border)] pb-2">
               <div className="flex items-center gap-2 font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                <GitCompare className="w-4 h-4 text-[var(--wird-accent)]" />
-                <span>
-                  {mutashabihatMatches.exactMatches.length > 0
-                    ? 'متشابهات لفظية مباشرة لهذه الآية'
-                    : `من متشابهات سورة ${surah?.name || ayah.surahNumber} للحفاظ`}
-                </span>
+                <GitCompare className="w-4 h-4 text-[var(--wird-accent)] shrink-0" />
+                <span>المتشابهات اللفظية لهذه الآية ({mutashabihatMatches.length})</span>
               </div>
-              <span className="text-[10px] text-[var(--wird-muted)]">ضوابط مساعدة للتثبيت</span>
+              <span className="text-[10px] text-[var(--wird-muted)]">
+                الكلمات المظلّلة تميّز موضع الاختلاف بين الآيتين
+              </span>
             </div>
 
             <div className="space-y-3">
-              {(mutashabihatMatches.exactMatches.length > 0
-                ? mutashabihatMatches.exactMatches
-                : mutashabihatMatches.surahMatches.slice(0, 2)
-              ).map((item) => (
+              {mutashabihatMatches.map((match) => (
                 <div
-                  key={item.id}
-                  className="rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] p-3.5 space-y-2"
+                  key={match.id}
+                  data-testid={`mutashabih-item-${match.surahNumber}-${match.ayahNumber}`}
+                  className="rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] p-3.5 space-y-2.5"
                 >
-                  <div className="font-bold text-[var(--wird-text)]">{item.title}</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="p-2.5 rounded-lg bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] space-y-1">
-                      <span className="text-[10px] font-bold text-[var(--wird-accent)] block">
-                        سورة {item.surah1.name} ({item.surah1.ayahNumber})
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-[var(--wird-text)]">
+                        سورة {match.surahName} — آية {match.ayahNumber}
                       </span>
-                      <p className="font-quran text-sm leading-loose text-[var(--wird-text)]">{item.surah1.text}</p>
-                    </div>
-                    <div className="p-2.5 rounded-lg bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] space-y-1">
-                      <span className="text-[10px] font-bold text-[var(--wird-accent)] block">
-                        سورة {item.surah2.name} ({item.surah2.ayahNumber})
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                        {match.kindLabelAr}
                       </span>
-                      <p className="font-quran text-sm leading-loose text-[var(--wird-text)]">{item.surah2.text}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode('single_ayah');
+                        onSelectAyah(match.targetAyah);
+                      }}
+                      className="min-h-8 inline-flex items-center gap-1 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)] transition-colors"
+                    >
+                      <span>عرض هذه الآية</span>
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed pt-1">
-                    <strong className="text-[var(--wird-text)]">قاعدة الضبط: </strong>
-                    {item.distinctionRule}
+
+                  <p className="font-quran text-base sm:text-lg leading-[2.2] text-[var(--wird-text)] bg-[var(--wird-surface-muted)]/70 rounded-lg border border-[var(--wird-border)] px-3 py-2">
+                    {match.targetDiffTokens.map((tok, idx) => (
+                      <React.Fragment key={`${match.id}-tok-${idx}`}>
+                        {idx > 0 ? ' ' : null}
+                        <span
+                          className={
+                            tok.isShared
+                              ? 'text-[var(--wird-text)]'
+                              : 'rounded px-1 py-0.5 bg-amber-500/18 text-amber-950 dark:text-amber-200 border-b-2 border-amber-500/70'
+                          }
+                        >
+                          {tok.word}
+                        </span>
+                      </React.Fragment>
+                    ))}
                   </p>
+
+                  {match.distinctionRule && (
+                    <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed pt-0.5">
+                      <strong className="text-[var(--wird-text)]">ضابط الحفظ: </strong>
+                      {match.distinctionRule}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

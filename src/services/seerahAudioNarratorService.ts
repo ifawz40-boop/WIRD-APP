@@ -93,10 +93,45 @@ function hashTextKey(text: string): string {
   return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
 
-function splitLongTextIntoBoundedChunks(text: string, maxChars = 750): string[] {
+export function splitLongTextIntoBoundedChunks(text: string, maxChars = 320): string[] {
   const cleaned = prepareArabicSpokenText(text);
   if (!cleaned) return [];
   if (cleaned.length <= maxChars) return [cleaned];
+
+  const splitByClause = (segment: string): string[] => {
+    if (segment.length <= maxChars) return [segment];
+    // Secondary split on Arabic/Latin commas & colons
+    const clauses = segment.split(/(?<=[،,:])\s+/);
+    const out: string[] = [];
+    let buf = '';
+    for (const clause of clauses) {
+      if (!clause) continue;
+      if ((buf + ' ' + clause).trim().length <= maxChars) {
+        buf = (buf + ' ' + clause).trim();
+      } else {
+        if (buf) out.push(buf);
+        if (clause.length <= maxChars) {
+          buf = clause;
+        } else {
+          // Word-boundary split (never cut mid-word)
+          const words = clause.split(/\s+/);
+          let wbuf = '';
+          for (const word of words) {
+            if (!word) continue;
+            if ((wbuf + ' ' + word).trim().length <= maxChars) {
+              wbuf = (wbuf + ' ' + word).trim();
+            } else {
+              if (wbuf) out.push(wbuf);
+              wbuf = word.length > maxChars ? word.slice(0, maxChars) : word;
+            }
+          }
+          buf = wbuf;
+        }
+      }
+    }
+    if (buf) out.push(buf);
+    return out.filter(Boolean);
+  };
 
   const sentences = cleaned.split(/(?<=[.؟!؛\n])\s+/);
   const chunks: string[] = [];
@@ -110,9 +145,7 @@ function splitLongTextIntoBoundedChunks(text: string, maxChars = 750): string[] 
       if (sentence.length <= maxChars) {
         current = sentence;
       } else {
-        for (let pos = 0; pos < sentence.length; pos += maxChars) {
-          chunks.push(sentence.slice(pos, pos + maxChars).trim());
-        }
+        chunks.push(...splitByClause(sentence));
         current = '';
       }
     }
@@ -128,48 +161,58 @@ function splitLongTextIntoBoundedChunks(text: string, maxChars = 750): string[] 
 export function buildChapterAudioSegments(chapter: SeerahChapterDocument): SeerahAudioSegment[] {
   const segments: SeerahAudioSegment[] = [];
 
-  segments.push({
-    id: `${chapter.id}-header`,
-    domElementId: `seerah-block-header-${chapter.id}`,
-    kind: 'narration',
-    labelAr: `مقدمة الفصل ${chapter.order}: ${chapter.title}`,
-    spokenText: prepareArabicSpokenText(`الفصل ${chapter.order}: ${chapter.title}. ${chapter.subtitle}. ${chapter.openingHook}`),
-  });
+  for (const [idx, chunk] of splitLongTextIntoBoundedChunks(
+    `الفصل ${chapter.order}: ${chapter.title}. ${chapter.subtitle}. ${chapter.openingHook}`
+  ).entries()) {
+    segments.push({
+      id: idx === 0 ? `${chapter.id}-header` : `${chapter.id}-header-${idx}`,
+      domElementId: `seerah-block-header-${chapter.id}`,
+      kind: 'narration',
+      labelAr: `مقدمة الفصل ${chapter.order}: ${chapter.title}`,
+      spokenText: chunk,
+    });
+  }
 
   if (chapter.historicalContext?.trim()) {
-    for (const [idx, chunk] of splitLongTextIntoBoundedChunks(chapter.historicalContext).entries()) {
+    for (const [idx, chunk] of splitLongTextIntoBoundedChunks(
+      `مدخل السياق التاريخي: ${chapter.historicalContext}`
+    ).entries()) {
       segments.push({
         id: `${chapter.id}-context-${idx}`,
         domElementId: `seerah-block-context-${chapter.id}`,
         kind: 'narration',
         labelAr: 'مدخل السياق التاريخي',
-        spokenText: idx === 0 ? `مدخل السياق التاريخي: ${chunk}` : chunk,
+        spokenText: chunk,
       });
     }
   }
 
   for (const scene of chapter.scenes) {
-    segments.push({
-      id: `${chapter.id}-${scene.id}-title`,
-      domElementId: `seerah-scene-${scene.id}`,
-      sceneId: scene.id,
-      kind: 'narration',
-      labelAr: scene.title,
-      spokenText: prepareArabicSpokenText(scene.title),
-    });
+    for (const [idx, chunk] of splitLongTextIntoBoundedChunks(scene.title).entries()) {
+      segments.push({
+        id: idx === 0 ? `${chapter.id}-${scene.id}-title` : `${chapter.id}-${scene.id}-title-${idx}`,
+        domElementId: `seerah-scene-${scene.id}`,
+        sceneId: scene.id,
+        kind: 'narration',
+        labelAr: scene.title,
+        spokenText: chunk,
+      });
+    }
 
     for (const block of scene.blocks) {
       const domId = `seerah-block-${block.id}`;
       if (block.type === 'quran') {
         if (block.leadIn?.trim()) {
-          segments.push({
-            id: `${block.id}-lead`,
-            domElementId: domId,
-            sceneId: scene.id,
-            kind: 'narration',
-            labelAr: `${scene.title} — تمهيد الآيات`,
-            spokenText: prepareArabicSpokenText(block.leadIn),
-          });
+          for (const [idx, chunk] of splitLongTextIntoBoundedChunks(block.leadIn).entries()) {
+            segments.push({
+              id: idx === 0 ? `${block.id}-lead` : `${block.id}-lead-${idx}`,
+              domElementId: domId,
+              sceneId: scene.id,
+              kind: 'narration',
+              labelAr: `${scene.title} — تمهيد الآيات`,
+              spokenText: chunk,
+            });
+          }
         }
         segments.push({
           id: `${block.id}-quran`,
@@ -183,14 +226,16 @@ export function buildChapterAudioSegments(chapter: SeerahChapterDocument): Seera
         });
       } else if (block.type === 'hadith') {
         if (block.leadIn?.trim()) {
-          segments.push({
-            id: `${block.id}-lead`,
-            domElementId: domId,
-            sceneId: scene.id,
-            kind: 'narration',
-            labelAr: `${scene.title} — تمهيد الحديث`,
-            spokenText: prepareArabicSpokenText(block.leadIn),
-          });
+          for (const [idx, chunk] of splitLongTextIntoBoundedChunks(block.leadIn).entries()) {
+            segments.push({
+              id: idx === 0 ? `${block.id}-lead` : `${block.id}-lead-${idx}`,
+              domElementId: domId,
+              sceneId: scene.id,
+              kind: 'narration',
+              labelAr: `${scene.title} — تمهيد الحديث`,
+              spokenText: chunk,
+            });
+          }
         }
         for (const [idx, chunk] of splitLongTextIntoBoundedChunks(block.verbatimText).entries()) {
           segments.push({
@@ -236,23 +281,29 @@ export function buildChapterAudioSegments(chapter: SeerahChapterDocument): Seera
 export function buildCharacterAudioSegments(character: SeerahCharacterDocument): SeerahAudioSegment[] {
   const segments: SeerahAudioSegment[] = [];
 
-  segments.push({
-    id: `${character.id}-intro`,
-    domElementId: `seerah-char-intro-${character.id}`,
-    kind: 'narration',
-    labelAr: `${character.name} — ${character.epithet}`,
-    spokenText: prepareArabicSpokenText(`${character.name}، ${character.epithet}. ${character.introduction}`),
-  });
+  for (const [idx, chunk] of splitLongTextIntoBoundedChunks(
+    `${character.name}، ${character.epithet}. ${character.introduction}`
+  ).entries()) {
+    segments.push({
+      id: idx === 0 ? `${character.id}-intro` : `${character.id}-intro-${idx}`,
+      domElementId: `seerah-char-intro-${character.id}`,
+      kind: 'narration',
+      labelAr: `${character.name} — ${character.epithet}`,
+      spokenText: chunk,
+    });
+  }
 
-  segments.push({
-    id: `${character.id}-bg`,
-    domElementId: `seerah-char-context-${character.id}`,
-    kind: 'narration',
-    labelAr: 'النشأة والصلة برسول الله ﷺ',
-    spokenText: prepareArabicSpokenText(
-      `النشأة والخلفية التاريخية: ${character.backgroundAndContext}. صلته ومكانته عند رسول الله صلى الله عليه وسلم: ${character.relationshipWithProphet}`
-    ),
-  });
+  for (const [idx, chunk] of splitLongTextIntoBoundedChunks(
+    `النشأة والخلفية التاريخية: ${character.backgroundAndContext}. صلته ومكانته عند رسول الله صلى الله عليه وسلم: ${character.relationshipWithProphet}`
+  ).entries()) {
+    segments.push({
+      id: idx === 0 ? `${character.id}-bg` : `${character.id}-bg-${idx}`,
+      domElementId: `seerah-char-context-${character.id}`,
+      kind: 'narration',
+      labelAr: 'النشأة والصلة برسول الله ﷺ',
+      spokenText: chunk,
+    });
+  }
 
   character.narrativeStoryParagraphs.forEach((para, pIdx) => {
     for (const [cIdx, chunk] of splitLongTextIntoBoundedChunks(para).entries()) {
@@ -267,13 +318,17 @@ export function buildCharacterAudioSegments(character: SeerahCharacterDocument):
   });
 
   if (character.documentedVirtues.length > 0) {
-    segments.push({
-      id: `${character.id}-virtues`,
-      domElementId: `seerah-char-virtues-${character.id}`,
-      kind: 'narration',
-      labelAr: 'مناقب وإسهامات موثقة',
-      spokenText: prepareArabicSpokenText(`من مناقبه الموثقة: ${character.documentedVirtues.join('. ')}`),
-    });
+    for (const [idx, chunk] of splitLongTextIntoBoundedChunks(
+      `من مناقبه الموثقة: ${character.documentedVirtues.join('. ')}`
+    ).entries()) {
+      segments.push({
+        id: idx === 0 ? `${character.id}-virtues` : `${character.id}-virtues-${idx}`,
+        domElementId: `seerah-char-virtues-${character.id}`,
+        kind: 'narration',
+        labelAr: 'مناقب وإسهامات موثقة',
+        spokenText: chunk,
+      });
+    }
   }
 
   return segments;

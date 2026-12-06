@@ -61,9 +61,13 @@ export function applyAppZoomToDocument(zoomPercent: number): number {
     const root = document.documentElement;
     root.setAttribute('data-wird-app-zoom', String(clamped));
     root.style.setProperty('--wird-app-zoom', String(clamped / 100));
-    // Scaling root font-size scales all rem-based Tailwind typography, spacing, and controls
-    // across every view without breaking position:fixed modals/sheets or creating viewport drift.
-    root.style.fontSize = clamped === 100 ? '' : `${(clamped / 100) * 100}%`;
+    // Never mutate root fontSize: keeping :root at 100% lets browser-native pinch-zoom
+    // and Ctrl +/- work cleanly (matching goldenquran.org) while the in-app +/- controls
+    // scale the Printed Mushaf spread and reading typography directly via --wird-app-zoom
+    // without bloating the Header, Sidebar, or bottom sheets.
+    if (root.style.fontSize) {
+      root.style.fontSize = '';
+    }
   }
   return clamped;
 }

@@ -6,6 +6,11 @@
       "main": true
     }
   },
+  "functions": {
+    "api/seerah-tts.ts": {
+      "maxDuration": 60
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

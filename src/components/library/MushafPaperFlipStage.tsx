@@ -38,6 +38,8 @@ interface MushafPaperFlipStageProps {
   /** Optional smooth animated turn triggered by external buttons or keyboard arrows. */
   programmaticTurn?: ProgrammaticTurnRequest | null;
   onProgrammaticTurnComplete?: (requestId: number) => void;
+  /** When true (in-app zoom > 100%), yield horizontal touch drag to native scrolling/panning. */
+  isZoomedIn?: boolean;
   children: React.ReactNode;
 }
 
@@ -225,6 +227,7 @@ export const MushafPaperFlipStage: React.FC<MushafPaperFlipStageProps> = ({
   visiblePages,
   programmaticTurn,
   onProgrammaticTurnComplete,
+  isZoomedIn = false,
   children,
 }) => {
   const bookRef = useRef<HTMLDivElement | null>(null);
@@ -248,6 +251,22 @@ export const MushafPaperFlipStage: React.FC<MushafPaperFlipStageProps> = ({
   const lastHandledProgrammaticIdRef = useRef<number>(0);
 
   const [activeTurn, setActiveTurn] = useState<ActiveTurnOverlayState | null>(null);
+  const [isBrowserViewportZoomed, setIsBrowserViewportZoomed] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.visualViewport
+      ? window.visualViewport.scale > 1.05
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const syncScale = () => setIsBrowserViewportZoomed(vv.scale > 1.05);
+    syncScale();
+    vv.addEventListener('resize', syncScale);
+    return () => vv.removeEventListener('resize', syncScale);
+  }, []);
+
+  const allowNativePanOnly = isZoomedIn || isBrowserViewportZoomed;
 
   // Warm adjacent spreads into RAM whenever anchorPage changes so curls start in 0ms
   useEffect(() => {
@@ -531,6 +550,16 @@ export const MushafPaperFlipStage: React.FC<MushafPaperFlipStageProps> = ({
 
     // Multi-touch (pinch-to-zoom or two-finger gesture): cancel any pending/active page drag immediately
     if (activePointersRef.current.size > 1 || !e.isPrimary) {
+      cancelActiveDrag();
+      return;
+    }
+
+    // When the user has zoomed in (either via native pinch-zoom or in-app + button),
+    // yield touch/pen panning completely to the browser so panning never flips pages accidentally.
+    const liveViewportZoomed =
+      typeof window !== 'undefined' &&
+      Boolean(window.visualViewport && window.visualViewport.scale > 1.05);
+    if (e.pointerType !== 'mouse' && (isZoomedIn || liveViewportZoomed)) {
       cancelActiveDrag();
       return;
     }
@@ -838,7 +867,7 @@ export const MushafPaperFlipStage: React.FC<MushafPaperFlipStageProps> = ({
         className={`mushaf-book-surface relative z-10 rounded-2xl ${
           activeTurn?.phase === 'dragging' ? 'cursor-grabbing' : ''
         } ${!isTwoPage ? 'overflow-hidden' : ''}`}
-        style={{ touchAction: 'pan-y pinch-zoom' }}
+        style={{ touchAction: allowNativePanOnly ? 'pan-x pan-y pinch-zoom' : 'pan-y pinch-zoom' }}
       >
         {/* Base Stationary Spread (Neither page ever tilts or shakes as a rigid block!) */}
         {children}

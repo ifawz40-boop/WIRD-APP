@@ -1,12 +1,33 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-05 (Bottom-Up Half-Page Tafsir Sheet «نافذة سفلية» & Verified Asbab al-Nuzul Integration — `84` suites / `1007 PASSED`)  
+**Last reconciled:** 2026-12-06 (GoldenQuran-Style Content Zoom, Full-Quran Exact-Ayah Mutashabihat Concordance & Uninterrupted Seerah Offline Audio Downloads — `85` suites / `1028 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Bottom-Up Half-Page Tafsir Sheet («نافذة سفلية») & Verified Asbab al-Nuzul («سبب النزول») (2026-12-05)
+## Active Checkpoint — GoldenQuran-Style Content Zoom, Full-Quran Exact-Ayah Mutashabihat & Uninterrupted Seerah Offline Audio Downloads (2026-12-06)
+
+1. **GoldenQuran-Style Mushaf Zoom & Native Browser Pinch/Ctrl Zoom (`src/App.tsx`, `src/services/appZoomPreferences.ts`, `src/services/mushafLayoutGeometry.ts`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/library/MushafPaperFlipStage.tsx`, `src/components/layout/Header.tsx`):**
+   - Removed uniform root `font-size` scaling (`root.style.fontSize = ''`) and removed all `preventDefault()` hijacks on two-finger touch pinch, `Ctrl+Wheel`, and `Ctrl +/-/0` in `App.tsx`, restoring 100% native browser pinch-zoom/pan matching `https://goldenquran.org/mushaf/15/` without blowing up Header/Sidebar chrome.
+   - Wired explicit in-app `+ / 100% / -` controls (`subscribeAppZoom`) directly into `computeMushafSpreadMaxWidthCss(zoomPercent)` and `PrintedMushafSpread`'s `[data-testid="mushaf-spread-scaler"]` inside an `overflow-x-auto` wrapper so zooming genuinely enlarges/shrinks the Mushaf spread (`805px -> 966px` at `120%` on `1440×900` while Header stays `60px` and root `fontSize` stays `16px`).
+   - Added `isZoomedIn` + `visualViewport.scale > 1.05` detection to `MushafPaperFlipStage` so zoomed panning switches `touchAction` to `'pan-x pan-y pinch-zoom'` and yields drag gestures to native scrolling instead of triggering accidental page turns.
+2. **Real Full-Quran Exact-Ayah Mutashabihat Concordance (`scripts/generate-mutashabihat-index.mjs`, `public/data/mutashabihat-index.json`, `src/services/mutashabihatService.ts`, `src/components/library/TafsirContentPane.tsx`):**
+   - Eliminated the misleading `surahMatches.slice(0, 2)` fallback in `TafsirContentPane.tsx` that displayed unrelated surah-level pairs when an ayah had no curated entry.
+   - Built a deterministic offline concordance across all `6,236` verified local Tanzil ayahs (`src/data/quran-simple-surahs/*.json`, zero AI generation), generating `public/data/mutashabihat-index.json` (`124.2 KB`, indexing `2,806` ayahs / `6,744` verified lexical Mutashabihat links and prioritizing all 10 exact curated pairs from `src/data/mutashabihatData.ts`).
+   - Added `mutashabihatService.ts` with verified Uthmani text resolution (`loadSurahVerses` + `resolveSafeAyahDisplayText`), deterministic LCS word-level diff highlighting (`tokenizeAyahForDiff`), curated scholarly `distinctionRule` attachment (`surah1.surahNumber`), and clickable `عرض هذه الآية` navigation inside `[data-testid="exact-mutashabihat-section"]`.
+3. **Root-Cause Fix for Seerah Offline Audio Downloads Stopping Mid-Chapter (`api/seerah-tts.ts`, `vercel.json`, `src/services/seerahAudioNarratorService.ts`, `src/services/seerahAudioDownloadManager.ts`):**
+   - Switched `api/seerah-tts.ts` primary model to fast `gemini-3.8-flash-lite-tts` (`FALLBACK_TTS_MODEL = 'gemini-3.8-flash-tts'`), configured `vercel.json` `functions["api/seerah-tts.ts"].maxDuration = 60` (eliminating Vercel's 10s serverless timeout), raised `RATE_LIMIT_MAX` `70 -> 120/min`, added `User-Agent: 'aistudio-build'`, tightened primary timeout to `16s`, and forwarded upstream `Retry-After` / `retryAfterSeconds` on `429`. Live latency dropped from `12.94s / 2.57 MB` to `4.51s / 1.33 MB`.
+   - Reduced default segment length (`750 -> 320` chars) and routed all chapter/character text fields through `splitLongTextIntoBoundedChunks` to prevent `400 INVALID_TEXT_LENGTH` and slow oversized synthesis.
+   - Hardened `seerahAudioDownloadManager.ts` with automatic half-split + binary RIFF WAV stitching (`splitArabicTextInHalf`, `concatWavBuffers`, `fetchTtsWithTimeoutSplitFallback`), fatal `QuotaExceededError` classification, Screen Wake Lock while downloading, `750ms` inter-segment RPM pacing, and a dedicated `429` wait budget (`24` waits, separate from failure retries) so chapters never abort on rate limits.
+4. **Verification (local AI Studio workspace):**
+   - Added and registered `runZoomMutashabihatSeerahReliabilityTests` (`21` assertions) in `src/tests/zoomMutashabihatSeerahReliability.test.ts` and `src/tests/runAllTests.ts`.
+   - `npm test`: **PASS** (`85` suites, **`1028 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (Mushaf scaler grew `805px -> 966px` at `120%` while Header stayed `60px` & `ctrlWheelPrevented === false`; Mutashabihat on `2:5` showed exact match `سورة لقمان — آية 5` and jumped cleanly to `31:5`; Seerah Downloads modal showed `43 / 43` offline readiness and stayed actively downloading through live Gemini `429` without aborting; `0` mobile overflow). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Bottom-Up Half-Page Tafsir Sheet («نافذة سفلية») & Verified Asbab al-Nuzul («سبب النزول») (2026-12-05 — Historical)
 
 1. **Smooth Bottom-Up Half-Page Tafsir Sheet (`src/components/library/PrintedMushafSpread.tsx`, `src/components/library/TafsirSheet.tsx`, `src/components/library/TafsirContentPane.tsx`, `e2e/ux-restructuring.spec.ts`):**
    - Replaced the side-column Tafsir panel (`لوحة جانبية` / `لوحة التفسير الجانبية`, which squeezed/shifted the Mushaf spread) with a centered, GoldenQuran-style **half-page sheet rising smoothly from bottom to top** (`نافذة سفلية` / `aria-label="نافذة التفسير السفلية"`, `fixed inset-x-0 bottom-0`, `h-[54vh] min-h-[340px] max-h-[62vh] max-w-3xl`, `slide-in-from-bottom-8`, subtle top handle bar, click-away backdrop, and `Escape` key dismissal) while keeping both facing Mushaf pages centered, full-size, and flanked by RTL navigation arrows behind/above it.

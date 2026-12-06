@@ -104,13 +104,138 @@ export class SeerahDownloadError extends Error {
   }
 }
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 32_000;
 const DEFAULT_RETRY_BASE_DELAY_MS = 1_600;
-const DEFAULT_SEGMENT_DELAY_MS = 160;
+const DEFAULT_SEGMENT_DELAY_MS = 750;
 const DEFAULT_AUTO_RECOVERY_DELAY_MS = 25_000;
 const DEFAULT_MAX_SEGMENT_RETRIES = 6;
+const DEFAULT_MAX_RATE_LIMIT_WAITS = 24;
 const DEFAULT_MAX_ITEM_RETRY_CYCLES = 5;
 const MAX_RATE_LIMIT_WAIT_SEC = 65;
+
+/**
+ * Splits a long Arabic narration string cleanly near its midpoint on punctuation or a word
+ * boundary so a timed-out segment can be synthesized in two fast halves and stitched seamlessly.
+ */
+export function splitArabicTextInHalf(text: string): [string, string] | null {
+  const cleaned = text.trim();
+  if (cleaned.length <= 140) return null;
+
+  const mid = Math.floor(cleaned.length / 2);
+  const windowStart = Math.max(30, Math.floor(cleaned.length * 0.25));
+  const windowEnd = Math.min(cleaned.length - 30, Math.ceil(cleaned.length * 0.75));
+
+  // Prefer punctuation boundary nearest midpoint
+  let bestPunctIdx = -1;
+  let bestPunctDist = Infinity;
+  for (let i = windowStart; i <= windowEnd; i++) {
+    const ch = cleaned[i];
+    if (ch === '.' || ch === '؟' || ch === '!' || ch === '؛' || ch === '،' || ch === ':') {
+      const dist = Math.abs(i - mid);
+      if (dist < bestPunctDist) {
+        bestPunctDist = dist;
+        bestPunctIdx = i;
+      }
+    }
+  }
+  if (bestPunctIdx > 0) {
+    const first = cleaned.slice(0, bestPunctIdx + 1).trim();
+    const second = cleaned.slice(bestPunctIdx + 1).trim();
+    if (first.length >= 16 && second.length >= 16) {
+      return [first, second];
+    }
+  }
+
+  // Fallback to whitespace boundary nearest midpoint
+  let bestSpaceIdx = -1;
+  let bestSpaceDist = Infinity;
+  for (let i = windowStart; i <= windowEnd; i++) {
+    if (cleaned[i] === ' ') {
+      const dist = Math.abs(i - mid);
+      if (dist < bestSpaceDist) {
+        bestSpaceDist = dist;
+        bestSpaceIdx = i;
+      }
+    }
+  }
+  if (bestSpaceIdx > 0) {
+    const first = cleaned.slice(0, bestSpaceIdx).trim();
+    const second = cleaned.slice(bestSpaceIdx + 1).trim();
+    if (first.length >= 16 && second.length >= 16) {
+      return [first, second];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Concatenates multiple PCM RIFF/WAVE audio buffers of the same format into a single
+ * standards-compliant WAV buffer by stripping the 44-byte RIFF header from clips 2..N
+ * and updating the RIFF chunk size (bytes 4..7) and `data` subchunk size (bytes 40..43).
+ */
+export function concatWavBuffers(buffers: ArrayBuffer[]): ArrayBuffer {
+  if (buffers.length === 0) return new ArrayBuffer(0);
+  if (buffers.length === 1) return buffers[0];
+
+  const findDataChunk = (buf: ArrayBuffer): { dataOffset: number; dataSize: number } | null => {
+    if (buf.byteLength < 44) return null;
+    const view = new DataView(buf);
+    // Check "RIFF" (0x52494646) and "WAVE" (0x57415645)
+    if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) {
+      return null;
+    }
+    let offset = 12;
+    while (offset + 8 <= buf.byteLength) {
+      const chunkId = view.getUint32(offset, false);
+      const chunkSize = view.getUint32(offset + 4, true);
+      if (chunkId === 0x64617461) {
+        // "data"
+        const available = Math.min(chunkSize, buf.byteLength - (offset + 8));
+        return { dataOffset: offset + 8, dataSize: Math.max(0, available) };
+      }
+      offset += 8 + chunkSize + (chunkSize % 2);
+    }
+    return null;
+  };
+
+  const firstChunk = findDataChunk(buffers[0]);
+  if (!firstChunk) {
+    // Non-WAV container fallback: return first buffer untouched
+    return buffers[0];
+  }
+
+  const headerSize = firstChunk.dataOffset;
+  const pcmSlices: Uint8Array[] = [];
+  let totalPcmBytes = 0;
+
+  for (const buf of buffers) {
+    const info = findDataChunk(buf);
+    if (!info) return buffers[0];
+    const slice = new Uint8Array(buf, info.dataOffset, info.dataSize);
+    pcmSlices.push(slice);
+    totalPcmBytes += slice.byteLength;
+  }
+
+  const out = new ArrayBuffer(headerSize + totalPcmBytes);
+  const outBytes = new Uint8Array(out);
+  // Copy original RIFF + fmt header verbatim
+  outBytes.set(new Uint8Array(buffers[0], 0, headerSize), 0);
+
+  let writePos = headerSize;
+  for (const slice of pcmSlices) {
+    outBytes.set(slice, writePos);
+    writePos += slice.byteLength;
+  }
+
+  const outView = new DataView(out);
+  // Update RIFF chunk size (file size - 8)
+  outView.setUint32(4, headerSize + totalPcmBytes - 8, true);
+  // Update `data` subchunk size (4 bytes immediately before dataOffset)
+  outView.setUint32(headerSize - 4, totalPcmBytes, true);
+
+  return out;
+}
 
 function inferSequenceOrder(kind: SeerahDownloadItemKind, targetId: string): number | undefined {
   if (kind === 'chapter') {
@@ -275,6 +400,139 @@ async function fetchAyahBlobWithProxyFallback(
   return null;
 }
 
+async function fetchSingleTtsAudio(
+  spokenText: string,
+  voice: 'Charon' | 'Kore',
+  signal: AbortSignal
+): Promise<{ buffer: ArrayBuffer; contentType: string }> {
+  const linked = createLinkedTimeoutSignal(signal, DEFAULT_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch('/api/seerah-tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: spokenText, voice }),
+      signal: linked.signal,
+    });
+
+    if (!res.ok) {
+      let errorCode: string | undefined;
+      let retryAfterSeconds: number | undefined;
+
+      const retryAfterHeader = res.headers.get('retry-after');
+      if (retryAfterHeader) {
+        const parsed = Number(retryAfterHeader);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          retryAfterSeconds = parsed;
+        }
+      }
+
+      try {
+        const payload = (await res.json()) as {
+          code?: string;
+          retryAfterSeconds?: number;
+        };
+        if (typeof payload?.code === 'string') errorCode = payload.code;
+        if (typeof payload?.retryAfterSeconds === 'number' && payload.retryAfterSeconds > 0) {
+          retryAfterSeconds = payload.retryAfterSeconds;
+        }
+      } catch {
+        // Non-JSON error body
+      }
+
+      if (res.status === 503 && errorCode === 'TTS_KEY_MISSING') {
+        throw new SeerahDownloadError(
+          'خدمة الصوت العصبي السحابي غير مفعّلة حالياً؛ يمكنك الاستماع بالصوت المحلي أوفلاين.',
+          { retryable: false, statusCode: 503, code: 'TTS_KEY_MISSING' }
+        );
+      }
+
+      if (res.status === 429) {
+        const waitSec = Math.max(4, Math.min(MAX_RATE_LIMIT_WAIT_SEC, retryAfterSeconds ?? 15));
+        throw new SeerahDownloadError(
+          `تهدئة مؤقتة لطلبات الصوت — جارٍ المتابعة تلقائياً خلال ${waitSec} ث…`,
+          {
+            retryable: true,
+            retryAfterMs: waitSec * 1000,
+            statusCode: 429,
+            code: 'RATE_LIMITED',
+          }
+        );
+      }
+
+      if (res.status >= 400 && res.status < 500 && res.status !== 408) {
+        throw new SeerahDownloadError(
+          'تعذر تجهيز هذا المقطع الصوتي من الخادم.',
+          { retryable: false, statusCode: res.status }
+        );
+      }
+
+      throw new SeerahDownloadError(
+        'تعذر الوصول المؤقت لخادم الصوت — جارٍ إعادة المحاولة تلقائياً…',
+        { retryable: true, statusCode: res.status, code: res.status === 504 ? 'TIMEOUT' : undefined }
+      );
+    }
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.startsWith('audio/')) {
+      throw new SeerahDownloadError('استجابة غير صوتية مؤقتة — جارٍ إعادة المحاولة…', {
+        retryable: true,
+      });
+    }
+
+    const buffer = await res.arrayBuffer();
+    if (buffer.byteLength < 128) {
+      throw new SeerahDownloadError('ملف صوتي غير مكتمل — جارٍ إعادة المحاولة…', {
+        retryable: true,
+      });
+    }
+
+    return { buffer, contentType };
+  } catch (err) {
+    if (err instanceof SeerahDownloadError) throw err;
+    if (linked.didTimeout()) {
+      throw new SeerahDownloadError('تأخر استجابة خادم الصوت — جارٍ إعادة المحاولة تلقائياً…', {
+        retryable: true,
+        statusCode: 504,
+        code: 'TIMEOUT',
+      });
+    }
+    throw new SeerahDownloadError(
+      'انقطع الاتصال مؤقتاً أثناء التحميل — جارٍ إعادة المحاولة تلقائياً…',
+      { retryable: true, code: 'NETWORK' }
+    );
+  } finally {
+    linked.cleanup();
+  }
+}
+
+export async function fetchTtsWithTimeoutSplitFallback(
+  spokenText: string,
+  voice: 'Charon' | 'Kore',
+  signal: AbortSignal,
+  fetcher: (
+    text: string,
+    v: 'Charon' | 'Kore',
+    sig: AbortSignal
+  ) => Promise<{ buffer: ArrayBuffer; contentType: string }> = fetchSingleTtsAudio
+): Promise<{ buffer: ArrayBuffer; contentType: string }> {
+  try {
+    return await fetcher(spokenText, voice, signal);
+  } catch (err) {
+    if (signal.aborted) throw err;
+    const isTimeoutOr504 =
+      err instanceof SeerahDownloadError &&
+      (err.code === 'TIMEOUT' || err.statusCode === 504);
+    const halves = isTimeoutOr504 ? splitArabicTextInHalf(spokenText) : null;
+    if (!halves) throw err;
+
+    const first = await fetcher(halves[0], voice, signal);
+    if (signal.aborted) throw err;
+    const second = await fetcher(halves[1], voice, signal);
+    const stitched = concatWavBuffers([first.buffer, second.buffer]);
+    return { buffer: stitched, contentType: first.contentType };
+  }
+}
+
 async function defaultDownloadSegment(
   seg: SeerahAudioSegment,
   voice: 'Charon' | 'Kore',
@@ -326,110 +584,38 @@ async function defaultDownloadSegment(
     }
   }
 
-  const linked = createLinkedTimeoutSignal(signal, DEFAULT_REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch('/api/seerah-tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: seg.spokenText, voice }),
-      signal: linked.signal,
-    });
-
-    if (!res.ok) {
-      let errorCode: string | undefined;
-      let retryAfterSeconds: number | undefined;
-
-      const retryAfterHeader = res.headers.get('retry-after');
-      if (retryAfterHeader) {
-        const parsed = Number(retryAfterHeader);
-        if (Number.isFinite(parsed) && parsed > 0) {
-          retryAfterSeconds = parsed;
-        }
-      }
-
-      try {
-        const payload = (await res.json()) as {
-          code?: string;
-          retryAfterSeconds?: number;
-        };
-        if (typeof payload?.code === 'string') errorCode = payload.code;
-        if (typeof payload?.retryAfterSeconds === 'number' && payload.retryAfterSeconds > 0) {
-          retryAfterSeconds = payload.retryAfterSeconds;
-        }
-      } catch {
-        // Non-JSON error body
-      }
-
-      if (res.status === 503 && errorCode === 'TTS_KEY_MISSING') {
-        throw new SeerahDownloadError(
-          'خدمة الصوت العصبي السحابي غير مفعّلة حالياً؛ يمكنك الاستماع بالصوت المحلي أوفلاين.',
-          { retryable: false, statusCode: 503, code: 'TTS_KEY_MISSING' }
-        );
-      }
-
-      if (res.status === 429) {
-        const waitSec = Math.max(2, Math.min(MAX_RATE_LIMIT_WAIT_SEC, retryAfterSeconds ?? 6));
-        throw new SeerahDownloadError(
-          `تهدئة مؤقتة لطلبات الصوت — جارٍ المتابعة تلقائياً خلال ${waitSec} ث…`,
-          {
-            retryable: true,
-            retryAfterMs: waitSec * 1000,
-            statusCode: 429,
-            code: 'RATE_LIMITED',
-          }
-        );
-      }
-
-      if (res.status >= 400 && res.status < 500 && res.status !== 408) {
-        throw new SeerahDownloadError(
-          'تعذر تجهيز هذا المقطع الصوتي من الخادم.',
-          { retryable: false, statusCode: res.status }
-        );
-      }
-
-      throw new SeerahDownloadError(
-        'تعذر الوصول المؤقت لخادم الصوت — جارٍ إعادة المحاولة تلقائياً…',
-        { retryable: true, statusCode: res.status }
-      );
-    }
-
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.startsWith('audio/')) {
-      throw new SeerahDownloadError('استجابة غير صوتية مؤقتة — جارٍ إعادة المحاولة…', {
-        retryable: true,
-      });
-    }
-
-    const blob = await res.blob();
-    if (blob.size < 128) {
-      throw new SeerahDownloadError('ملف صوتي غير مكتمل — جارٍ إعادة المحاولة…', {
-        retryable: true,
-      });
-    }
+    const { buffer, contentType } = await fetchTtsWithTimeoutSplitFallback(
+      seg.spokenText,
+      voice,
+      signal
+    );
 
     if (typeof caches !== 'undefined') {
-      const cache = await caches.open(SEERAH_AUDIO_CACHE_NAME);
-      await cache.put(
-        cacheUrl,
-        new Response(blob.slice(0), { headers: { 'Content-Type': contentType } })
-      );
+      try {
+        const cache = await caches.open(SEERAH_AUDIO_CACHE_NAME);
+        await cache.put(
+          cacheUrl,
+          new Response(buffer.slice(0), { headers: { 'Content-Type': contentType } })
+        );
+      } catch (cacheErr: any) {
+        if (cacheErr?.name === 'QuotaExceededError') {
+          throw new SeerahDownloadError(
+            'مساحة التخزين في المتصفح ممتلئة — يرجى حذف بعض الفصول المحمّلة سابقاً لإتاحة مساحة.',
+            { retryable: false, code: 'QUOTA_EXCEEDED' }
+          );
+        }
+        throw cacheErr;
+      }
     }
     return true;
   } catch (err) {
     if (signal.aborted) return false;
     if (err instanceof SeerahDownloadError) throw err;
-    if (linked.didTimeout()) {
-      throw new SeerahDownloadError('تأخر استجابة خادم الصوت — جارٍ إعادة المحاولة تلقائياً…', {
-        retryable: true,
-        code: 'TIMEOUT',
-      });
-    }
     throw new SeerahDownloadError(
       'انقطع الاتصال مؤقتاً أثناء التحميل — جارٍ إعادة المحاولة تلقائياً…',
       { retryable: true, code: 'NETWORK' }
     );
-  } finally {
-    linked.cleanup();
   }
 }
 
@@ -512,6 +698,7 @@ export class SeerahAudioDownloadManager {
   private bootTimer: ReturnType<typeof setTimeout> | null = null;
   private autoRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private autoRecoveryAttempts = 0;
+  private wakeLockSentinel: { release?: () => Promise<void> } | null = null;
   private adapters: SeerahDownloadAdapters = {
     loadChapter: loadSeerahChapter,
     loadCharacter: loadSeerahCharacter,
@@ -538,6 +725,9 @@ export class SeerahAudioDownloadManager {
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
+            if (this.isProcessing && !this.isQueuePaused) {
+              void this.acquireWakeLock();
+            }
             void this.resumeInterruptedOnReconnect();
           }
         });
@@ -593,6 +783,28 @@ export class SeerahAudioDownloadManager {
     if (this.autoRecoveryTimer) {
       clearTimeout(this.autoRecoveryTimer);
       this.autoRecoveryTimer = null;
+    }
+  }
+
+  private async acquireWakeLock(): Promise<void> {
+    if (this.wakeLockSentinel) return;
+    try {
+      const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
+      if (nav?.wakeLock && typeof nav.wakeLock.request === 'function') {
+        this.wakeLockSentinel = await nav.wakeLock.request('screen');
+      }
+    } catch {
+      // Wake Lock is a best-effort mobile enhancement; ignore if denied or unsupported
+    }
+  }
+
+  private async releaseWakeLock(): Promise<void> {
+    const sentinel = this.wakeLockSentinel;
+    this.wakeLockSentinel = null;
+    try {
+      await sentinel?.release?.();
+    } catch {
+      // ignore release errors
     }
   }
 
@@ -1062,6 +1274,7 @@ export class SeerahAudioDownloadManager {
     baseDelayMs: number
   ): Promise<boolean> {
     let attempt = 0;
+    let rateLimitWaits = 0;
 
     while (!abort.signal.aborted && this.records.has(itemKey) && !this.isQueuePaused) {
       if (isBrowserOffline()) {
@@ -1101,26 +1314,38 @@ export class SeerahAudioDownloadManager {
           throw err;
         }
 
-        attempt++;
-        if (attempt > maxRetries) {
-          throw err;
+        const isRateLimit =
+          err instanceof SeerahDownloadError &&
+          (err.statusCode === 429 || err.code === 'RATE_LIMITED');
+
+        if (isRateLimit) {
+          rateLimitWaits++;
+          if (rateLimitWaits > DEFAULT_MAX_RATE_LIMIT_WAITS) {
+            throw err;
+          }
+        } else {
+          attempt++;
+          if (attempt > maxRetries) {
+            throw err;
+          }
         }
 
         const delayMs =
           err instanceof SeerahDownloadError && typeof err.retryAfterMs === 'number'
             ? Math.min(MAX_RATE_LIMIT_WAIT_SEC * 1000, Math.max(baseDelayMs, err.retryAfterMs))
-            : Math.min(25_000, Math.round(baseDelayMs * Math.pow(2, attempt - 1)));
+            : Math.min(25_000, Math.round(baseDelayMs * Math.pow(2, Math.max(0, attempt - 1))));
 
         const current = this.records.get(itemKey);
         if (current) {
           this.records.set(itemKey, {
             ...current,
             status: 'retrying',
-            retryCount: attempt,
-            maxRetries,
+            retryCount: isRateLimit ? rateLimitWaits : attempt,
+            maxRetries: isRateLimit ? DEFAULT_MAX_RATE_LIMIT_WAITS : maxRetries,
             nextRetryAtMs: Date.now() + delayMs,
-            lastAttemptMessage:
-              err instanceof Error
+            lastAttemptMessage: isRateLimit
+              ? `تهدئة مؤقتة لطلبات الصوت — جارٍ المتابعة تلقائياً خلال ${Math.max(1, Math.round(delayMs / 1000))} ث…`
+              : err instanceof Error
                 ? `${err.message} (محاولة ${attempt}/${maxRetries})`
                 : `إعادة محاولة تحميل المقطع تلقائياً (${attempt}/${maxRetries})…`,
             updatedAtMs: Date.now(),
@@ -1141,6 +1366,7 @@ export class SeerahAudioDownloadManager {
   private async pumpQueue(): Promise<void> {
     if (this.isProcessing || this.isQueuePaused) return;
     this.isProcessing = true;
+    void this.acquireWakeLock();
 
     const maxSegRetries = this.adapters.maxSegmentRetries ?? DEFAULT_MAX_SEGMENT_RETRIES;
     const maxItemCycles = this.adapters.maxItemRetryCycles ?? DEFAULT_MAX_ITEM_RETRY_CYCLES;
@@ -1348,6 +1574,7 @@ export class SeerahAudioDownloadManager {
       }
     } finally {
       this.isProcessing = false;
+      void this.releaseWakeLock();
       this.scheduleAutoRecoveryIfNeeded();
     }
   }

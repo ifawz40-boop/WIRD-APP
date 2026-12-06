@@ -39,11 +39,9 @@ import { ThemeCustomizerSheet } from './components/ui/ThemeCustomizerSheet';
 import { installRuntimeLifecycleCoordinator } from './services/runtimeCoordinator';
 import {
   applyAppZoomToDocument,
-  computePinchZoomPercent,
   loadAppZoomPercent,
   resetAppZoomPercent,
   saveAppZoomPercent,
-  stepAppZoomPercent,
   subscribeAppZoom,
 } from './services/appZoomPreferences';
 
@@ -93,104 +91,14 @@ export default function App() {
     };
   }, []);
 
-  // Apply persisted app-wide zoom before paint and sync across tabs/controls
+  // Apply persisted content zoom preference before paint and sync across tabs/controls.
+  // Browser-native pinch-zoom (two-finger touch / trackpad) and Ctrl +/- / Ctrl+Wheel
+  // are intentionally NOT intercepted so native focal zoom & pan work identically to goldenquran.org.
   useLayoutEffect(() => {
     applyAppZoomToDocument(appZoomPercent);
   }, [appZoomPercent]);
 
   useEffect(() => subscribeAppZoom(setAppZoomPercent), []);
-
-  // App-wide zoom gestures: Ctrl/Cmd +/-/0, laptop trackpad pinch / Ctrl+wheel, and smooth two-finger touch pinch
-  useEffect(() => {
-    const handleZoomKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      if (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd') {
-        event.preventDefault();
-        setAppZoomPercent(saveAppZoomPercent(stepAppZoomPercent(appZoomRef.current, 'in')));
-        flashZoomHud();
-      } else if (event.key === '-' || event.code === 'NumpadSubtract') {
-        event.preventDefault();
-        setAppZoomPercent(saveAppZoomPercent(stepAppZoomPercent(appZoomRef.current, 'out')));
-        flashZoomHud();
-      } else if (event.key === '0' || event.code === 'Numpad0') {
-        event.preventDefault();
-        setAppZoomPercent(resetAppZoomPercent());
-        flashZoomHud();
-      }
-    };
-
-    const handleWheelZoom = (event: WheelEvent) => {
-      if (!event.ctrlKey) return;
-      event.preventDefault();
-      const direction = event.deltaY < 0 ? 'in' : 'out';
-      const next = stepAppZoomPercent(appZoomRef.current, direction, 5);
-      if (next !== appZoomRef.current) {
-        setAppZoomPercent(saveAppZoomPercent(next));
-      }
-      flashZoomHud();
-    };
-
-    let pinchStartDistance: number | null = null;
-    let pinchStartZoom = appZoomRef.current;
-
-    const getTouchDistance = (touches: TouchList): number => {
-      if (touches.length < 2) return 0;
-      const dx = touches[0].clientX - touches[1].clientX;
-      const dy = touches[0].clientY - touches[1].clientY;
-      return Math.hypot(dx, dy);
-    };
-
-    const handleTouchStart = (event: TouchEvent) => {
-      // Allow native focal pinch-pan when browser visualViewport is already zoomed in (>1.05x)
-      if (window.visualViewport && window.visualViewport.scale > 1.05) {
-        pinchStartDistance = null;
-        return;
-      }
-      if (event.touches.length === 2) {
-        const dist = getTouchDistance(event.touches);
-        if (dist > 16) {
-          pinchStartDistance = dist;
-          pinchStartZoom = appZoomRef.current;
-        }
-      } else {
-        pinchStartDistance = null;
-      }
-    };
-
-    const handleTouchMove = (event: TouchEvent) => {
-      if (event.touches.length !== 2 || pinchStartDistance === null) return;
-      if (window.visualViewport && window.visualViewport.scale > 1.05) return;
-      const currentDist = getTouchDistance(event.touches);
-      if (currentDist <= 16) return;
-      const nextZoom = computePinchZoomPercent(pinchStartZoom, pinchStartDistance, currentDist);
-      if (Math.abs(nextZoom - appZoomRef.current) >= 5) {
-        if (event.cancelable) event.preventDefault();
-        setAppZoomPercent(saveAppZoomPercent(nextZoom));
-        flashZoomHud();
-      }
-    };
-
-    const handleTouchEnd = (event: TouchEvent) => {
-      if (event.touches.length < 2) {
-        pinchStartDistance = null;
-      }
-    };
-
-    window.addEventListener('keydown', handleZoomKeyDown);
-    window.addEventListener('wheel', handleWheelZoom, { passive: false });
-    window.addEventListener('touchstart', handleTouchStart, { passive: true });
-    window.addEventListener('touchmove', handleTouchMove, { passive: false });
-    window.addEventListener('touchend', handleTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
-    return () => {
-      window.removeEventListener('keydown', handleZoomKeyDown);
-      window.removeEventListener('wheel', handleWheelZoom);
-      window.removeEventListener('touchstart', handleTouchStart);
-      window.removeEventListener('touchmove', handleTouchMove);
-      window.removeEventListener('touchend', handleTouchEnd);
-      window.removeEventListener('touchcancel', handleTouchEnd);
-    };
-  }, []);
 
   // Desktop sidebar collapse/expand state with localStorage persistence
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(() => {
@@ -923,7 +831,10 @@ export default function App() {
           isSidebarOpen={isDesktop ? isDesktopSidebarOpen : isMobileMenuOpen}
           onToggleSidebar={handleToggleSidebar}
           appZoomPercent={appZoomPercent}
-          onChangeAppZoom={(nextPercent) => setAppZoomPercent(saveAppZoomPercent(nextPercent))}
+          onChangeAppZoom={(nextPercent) => {
+            setAppZoomPercent(saveAppZoomPercent(nextPercent));
+            flashZoomHud();
+          }}
         />
 
         {/* PWA Update Ready Banner */}

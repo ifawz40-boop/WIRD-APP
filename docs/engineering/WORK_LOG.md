@@ -1461,3 +1461,26 @@ Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part spe
 - `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio.
 - Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, and `bun.lock`: **UNTOUCHED**.
 
+## 2026-12-06 — GoldenQuran-Style Content Zoom, Full-Quran Exact-Ayah Mutashabihat & Uninterrupted Seerah Offline Audio Downloads (Google AI Studio Workspace)
+
+### Summary of changes
+1. **GoldenQuran-Style Content Zoom & Native Pinch/Ctrl Zoom (`src/App.tsx`, `src/services/appZoomPreferences.ts`, `src/services/mushafLayoutGeometry.ts`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/library/MushafPaperFlipStage.tsx`, `src/components/layout/Header.tsx`):**
+   - Stopped uniform root `font-size` scaling (`root.style.fontSize = ''`) and removed `preventDefault()` hijacks on two-finger touch pinch, `Ctrl+Wheel`, and `Ctrl +/-/0` in `App.tsx`, restoring native browser zoom/pan without enlarging Header or Sidebar chrome.
+   - Added `zoomPercent` support to `computeMushafSpreadMaxWidthCss` and `estimateMushafSpreadDimensions`, subscribed `PrintedMushafSpread` to `subscribeAppZoom`, rendered `[data-testid="mushaf-spread-scaler"]` inside an `overflow-x-auto` container when zoomed `> 100%`, and updated `MushafPaperFlipStage` (`isZoomedIn` + `visualViewport.scale > 1.05`) to switch `touchAction` to `'pan-x pan-y pinch-zoom'` and yield non-mouse drags to native panning.
+2. **Real Full-Quran Exact-Ayah Mutashabihat Concordance (`scripts/generate-mutashabihat-index.mjs`, `public/data/mutashabihat-index.json`, `src/services/mutashabihatService.ts`, `src/components/library/TafsirContentPane.tsx`):**
+   - Removed the unrelated `surahMatches.slice(0, 2)` fallback in `TafsirContentPane.tsx`.
+   - Built a deterministic offline concordance across all `6,236` verified Tanzil ayahs (`src/data/quran-simple-surahs/*.json`, zero AI), generating `public/data/mutashabihat-index.json` (`124.2 KB`, indexing `2,806` ayahs / `6,744` verified lexical links, prioritizing all 10 exact curated pairs from `src/data/mutashabihatData.ts`).
+   - Created `mutashabihatService.ts` with verified Uthmani text resolution (`loadSurahVerses` + `resolveSafeAyahDisplayText`), deterministic LCS word-level diff highlighting (`tokenizeAyahForDiff`), curated scholarly `distinctionRule` attachment, and clickable `عرض هذه الآية` jump buttons inside `[data-testid="exact-mutashabihat-section"]`.
+3. **Root-Cause Fix for Seerah Offline Audio Downloads Stopping Mid-Chapter (`api/seerah-tts.ts`, `vercel.json`, `src/services/seerahAudioNarratorService.ts`, `src/services/seerahAudioDownloadManager.ts`):**
+   - Switched `api/seerah-tts.ts` primary model to fast `gemini-3.8-flash-lite-tts` (`FALLBACK_TTS_MODEL = 'gemini-3.8-flash-tts'`), configured `vercel.json` `functions["api/seerah-tts.ts"].maxDuration = 60` (eliminating Vercel's 10s serverless timeout), raised `RATE_LIMIT_MAX` `70 -> 120/min`, added `User-Agent: 'aistudio-build'`, tightened primary timeout to `16s`, and forwarded upstream `Retry-After` / `retryAfterSeconds` on `429` (live benchmark: `12.94s / 2.57 MB` -> `4.51s / 1.33 MB`).
+   - Tightened segment chunking (`750 -> 320` chars) and routed all chapter/character text fields through `splitLongTextIntoBoundedChunks`.
+   - Hardened `seerahAudioDownloadManager.ts` with automatic half-split + binary RIFF WAV stitching (`splitArabicTextInHalf`, `concatWavBuffers`, `fetchTtsWithTimeoutSplitFallback`), fatal `QuotaExceededError` classification, Screen Wake Lock while downloading, `750ms` inter-segment RPM pacing, and a dedicated `429` wait budget (`24` waits, separate from failure retries).
+
+### Verification outcomes
+- `npm test`: **PASS** (`85` suites, `1028 PASSED | 0 FAILED`, incl. `21` assertions in `src/tests/zoomMutashabihatSeerahReliability.test.ts`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` (`vite build`) & `lint_applet` (`tsc --noEmit` + Tanzil validation): **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (`scalerWidth` grew `805px -> 966px` at `120%` while Header stayed `60px`, root `fontSize` stayed `16px`, and `ctrlWheelPrevented === false`; Mutashabihat on `2:5` displayed `سورة لقمان — آية 5` and jumped cleanly to `31:5`; Seerah Downloads modal showed `43 / 43` offline readiness and stayed actively downloading through live Gemini `429` without aborting; `0` mobile overflow).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio.
+- Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock`: **UNTOUCHED**.
+

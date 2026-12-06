@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, Columns2, FileText, PanelLeft } from 'lucide-react';
 import type { Ayah } from '../../types/quran';
 import { computeMushafSpreadMaxWidthCss } from '../../services/mushafLayoutGeometry';
+import { loadAppZoomPercent, subscribeAppZoom } from '../../services/appZoomPreferences';
 import {
   DESKTOP_SPREAD_BREAKPOINT_PX,
   getSavedMushafSpreadMode,
@@ -81,8 +82,11 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
   const [activeTafsirPage, setActiveTafsirPage] = useState<number | null>(null);
   const [settledAnchorPage, setSettledAnchorPage] = useState<number>(anchorPage);
   const [programmaticTurn, setProgrammaticTurn] = useState<ProgrammaticTurnRequest | null>(null);
+  const [appZoomPercent, setAppZoomPercent] = useState<number>(() => loadAppZoomPercent());
   const dragCommittedTargetRef = useRef<number | null>(null);
   const turnRequestCounterRef = useRef<number>(0);
+
+  useEffect(() => subscribeAppZoom(setAppZoomPercent), []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -325,14 +329,16 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
     [isTwoPage, rightPage, leftPage, readingPage]
   );
 
+  const isMushafZoomedIn = appZoomPercent > 100;
   const spreadMaxWidthCss = useMemo(
     () =>
       computeMushafSpreadMaxWidthCss({
         isTwoPage,
         distractionFree,
         isOppositeTafsirActive,
+        zoomPercent: appZoomPercent,
       }),
-    [isTwoPage, distractionFree, isOppositeTafsirActive]
+    [isTwoPage, distractionFree, isOppositeTafsirActive, appZoomPercent]
   );
 
   const canStepPrev = isTwoPage && !isOppositeTafsirActive ? rightPage > 1 : readingPage > 1;
@@ -480,11 +486,25 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
         )}
 
         <div
-          className="w-full min-w-0 mx-auto"
-          style={{
-            maxWidth: spreadMaxWidthCss,
-            overflowAnchor: 'none',
-          }}
+          className={`w-full min-w-0 flex-1 ${isMushafZoomedIn ? 'overflow-x-auto pb-2' : ''}`}
+          style={{ overflowAnchor: 'none' }}
+        >
+        <div
+          data-testid="mushaf-spread-scaler"
+          data-mushaf-zoom={appZoomPercent}
+          className={`mx-auto ${isMushafZoomedIn ? 'shrink-0' : 'w-full min-w-0'}`}
+          style={
+            isMushafZoomedIn
+              ? {
+                  width: spreadMaxWidthCss,
+                  maxWidth: 'none',
+                  overflowAnchor: 'none',
+                }
+              : {
+                  maxWidth: spreadMaxWidthCss,
+                  overflowAnchor: 'none',
+                }
+          }
         >
           {isOppositeTafsirActive && activeTafsirAyah ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch">
@@ -546,6 +566,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                       visiblePages={visiblePages}
                       programmaticTurn={programmaticTurn}
                       onProgrammaticTurnComplete={handleProgrammaticTurnComplete}
+                      isZoomedIn={isMushafZoomedIn}
                     >
                       <QuranMushafFacsimilePage
                         page={pageNum}
@@ -589,6 +610,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
               visiblePages={visiblePages}
               programmaticTurn={programmaticTurn}
               onProgrammaticTurnComplete={handleProgrammaticTurnComplete}
+              isZoomedIn={isMushafZoomedIn}
             >
               <div
                 className={`grid items-stretch ${
@@ -621,6 +643,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
               </div>
             </MushafPaperFlipStage>
           )}
+        </div>
         </div>
 
         {/* Flanking Left Arrow = Next Page in RTL (Desktop) */}
