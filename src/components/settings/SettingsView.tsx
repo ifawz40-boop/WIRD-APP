@@ -70,6 +70,14 @@ import {
   requestOfflineStoragePersistence,
   type OfflineStorageStatus
 } from '../../services/offlineStorageService';
+import {
+  ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT,
+  collectAllAdhkarAndRuqyahOfflineTargets,
+  getAdhkarRuqyahOfflineReadiness,
+  prepareAdhkarRuqyahScopeOffline,
+  type OfflineAudioPrepareProgress,
+  type OfflineAudioReadiness
+} from '../../services/adhkarRuqyahAudioService';
 import { PWAInstallAction } from '../shared/OfflineStatusControls';
 import { WirdAvatar } from '../brand/WirdAvatar';
 import { AppearanceSelectorPanel } from '../ui/AppearanceSelectorPanel';
@@ -500,6 +508,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [audioQuotaPreflight, setAudioQuotaPreflight] = useState<QuotaPreflightResult | null>(null);
   const [isEnqueuingAudioJob, setIsEnqueuingAudioJob] = useState(false);
 
+  // Adhkar & Ruqyah Full Offline Audio State
+  const [adhkarRuqyahReadiness, setAdhkarRuqyahReadiness] = useState<OfflineAudioReadiness | null>(null);
+  const [isPreparingAdhkarRuqyahOffline, setIsPreparingAdhkarRuqyahOffline] = useState(false);
+  const [adhkarRuqyahOfflineProgress, setAdhkarRuqyahOfflineProgress] =
+    useState<OfflineAudioPrepareProgress | null>(null);
+
   const selectedAudioPlan = enginePlans.find(p => p.id === audioPlanId) || enginePlans[0] || null;
   const targetAudioPayload = (() => {
     if (audioScopeKind === 'range') {
@@ -557,6 +571,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshAdhkarRuqyahReadiness = async () => {
+      try {
+        const targets = collectAllAdhkarAndRuqyahOfflineTargets();
+        const ready = await getAdhkarRuqyahOfflineReadiness(targets, audioDownloadReciter);
+        if (active) setAdhkarRuqyahReadiness(ready);
+      } catch {
+        // ignore Cache Storage errors
+      }
+    };
+    void refreshAdhkarRuqyahReadiness();
+    const onChanged = () => void refreshAdhkarRuqyahReadiness();
+    window.addEventListener(ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT, onChanged);
+    const unsubAudio = offlineQuranAudioLibrary.subscribe(onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT, onChanged);
+      unsubAudio();
+    };
+  }, [audioDownloadReciter]);
+
+  const handlePrepareAllAdhkarRuqyahOffline = async () => {
+    if (isPreparingAdhkarRuqyahOffline) return;
+    setIsPreparingAdhkarRuqyahOffline(true);
+    setAdhkarRuqyahOfflineProgress(null);
+    try {
+      const storageStatus = await requestOfflineStoragePersistence().catch(() => null);
+      if (storageStatus) setOfflineStorageStatus(storageStatus);
+      const targets = collectAllAdhkarAndRuqyahOfflineTargets();
+      const result = await prepareAdhkarRuqyahScopeOffline({
+        labelAr: 'جميع آيات وأدعية الأذكار والرقية الشرعية',
+        targets,
+        reciterId: audioDownloadReciter,
+        onProgress: setAdhkarRuqyahOfflineProgress,
+      });
+      setAdhkarRuqyahReadiness(result.readiness);
+      await refreshOfflineAudioState();
+      if (result.readiness.isReady) {
+        onToast?.('اكتمل تجهيز جميع صوتيات الأذكار والرقية الشرعية للعمل دون إنترنت 100%.', 'success');
+      } else if (result.quranError) {
+        onToast?.(result.quranError, 'warn');
+      } else {
+        onToast?.(
+          `تم حفظ ${result.readiness.totalCached} من أصل ${result.readiness.totalItems} مقطعاً صوتياً للأذكار والرقية.`,
+          'info'
+        );
+      }
+    } catch (error) {
+      onToast?.(
+        error instanceof Error ? error.message : 'تعذر تجهيز صوتيات الأذكار والرقية دون إنترنت.',
+        'error'
+      );
+    } finally {
+      setIsPreparingAdhkarRuqyahOffline(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -1119,6 +1191,103 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           hasInstallPrompt={Boolean(hasInstallPrompt)}
           onInstall={() => onInstallPwa?.()}
         />
+
+        {/* Adhkar & Ruqyah Complete Offline Audio Package */}
+        <div
+          data-testid="settings-adhkar-ruqyah-offline-card"
+          className="pt-4 border-t border-[var(--wird-border)] space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-sm text-[var(--wird-text)]">
+              <Volume2 className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span>صوتيات الأذكار والرقية الشرعية دون إنترنت</span>
+            </div>
+            {adhkarRuqyahReadiness && (
+              <span
+                className={`text-[11px] font-bold tabular-nums ${
+                  adhkarRuqyahReadiness.isReady
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-[var(--wird-muted)]'
+                }`}
+              >
+                {adhkarRuqyahReadiness.isReady
+                  ? 'مكتمل 100% دون نت'
+                  : `${adhkarRuqyahReadiness.totalCached} / ${adhkarRuqyahReadiness.totalItems} مقطعاً محفوظاً`}
+              </span>
+            )}
+          </div>
+
+          <p className="text-[11px] text-[var(--wird-muted)] leading-5">
+            جهّز جميع الأذكار والأدعية النبوية المأثورة وآيات الرقية الشرعية القرآنية (بصوت القارئ المختار أدناه) على جهازك لتعمل بالصوت فوراً دون الحاجة للإنترنت.
+          </p>
+
+          {adhkarRuqyahReadiness && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2.5 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--wird-text)]">الأذكار والأدعية النبوية</span>
+                <span className="text-[11px] font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                  {adhkarRuqyahReadiness.sunnahCached} / {adhkarRuqyahReadiness.sunnahTotal}
+                </span>
+              </div>
+              <div className="rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2.5 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--wird-text)]">آيات الأذكار والرقية القرآنية</span>
+                <span className="text-[11px] font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                  {adhkarRuqyahReadiness.quranCached} / {adhkarRuqyahReadiness.quranTotal}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {adhkarRuqyahOfflineProgress && isPreparingAdhkarRuqyahOffline && (
+            <div className="space-y-1.5" aria-live="polite">
+              <div className="flex justify-between text-[11px] text-[var(--wird-muted)] tabular-nums">
+                <span>
+                  {adhkarRuqyahOfflineProgress.stage === 'sunnah'
+                    ? 'جارٍ حفظ صوتيات الأذكار والأدعية النبوية...'
+                    : 'جارٍ حفظ آيات الأذكار والرقية القرآنية...'}
+                </span>
+                <span className="font-mono">
+                  {adhkarRuqyahOfflineProgress.completed} / {adhkarRuqyahOfflineProgress.total}
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="تقدم تجهيز صوتيات الأذكار والرقية دون إنترنت"
+                aria-valuemin={0}
+                aria-valuemax={Math.max(1, adhkarRuqyahOfflineProgress.total)}
+                aria-valuenow={adhkarRuqyahOfflineProgress.completed}
+                className="h-2 rounded-full bg-[var(--wird-surface-muted)] overflow-hidden"
+              >
+                <div
+                  className="h-full bg-[var(--wird-primary)] dark:bg-[#E0A96D] transition-all"
+                  style={{
+                    width: `${Math.round(
+                      (adhkarRuqyahOfflineProgress.completed / Math.max(1, adhkarRuqyahOfflineProgress.total)) * 100
+                    )}%`
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handlePrepareAllAdhkarRuqyahOffline()}
+              disabled={isPreparingAdhkarRuqyahOffline || !isOnline}
+              className="w-full sm:w-auto min-h-11 px-4 py-2.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-50 text-[var(--wird-primary-ink)] font-bold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>
+                {isPreparingAdhkarRuqyahOffline
+                  ? 'جارٍ تجهيز صوتيات الأذكار والرقية...'
+                  : adhkarRuqyahReadiness?.isReady
+                  ? 'إعادة التحقق من صوتيات الأذكار والرقية'
+                  : 'تجهيز صوتيات الأذكار والرقية دون إنترنت'}
+              </span>
+            </button>
+          </div>
+        </div>
 
         {/* Bounded Offline Audio Library Manager */}
         <div className="pt-4 border-t border-[var(--wird-border)] space-y-4">

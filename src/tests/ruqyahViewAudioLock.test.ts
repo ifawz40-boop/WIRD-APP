@@ -49,8 +49,8 @@ export function runRuqyahViewAudioLockTests(): { passed: number; failed: number 
   test(
     'Unverified full-program recordings are not exposed as playable controls',
     !viewSource.includes('التسجيل الكامل (قيد التحقق)') &&
-      viewSource.includes('المتاح هنا تلاوة الآيات القرآنية فقط، وليس تسجيلًا كاملًا يضم الأدعية') &&
-      viewSource.includes('التسجيلات الكاملة التي تتضمن الأدعية لا تزال قيد التحقق.')
+      viewSource.includes('تُتلى بأصوات القراء المرخّصين (Al Quran Cloud)') &&
+      viewSource.includes('أدعية الرقية النبوية بصوت عربي فصيح جاهز للتشغيل الفوري والحفظ دون إنترنت')
   );
   test(
     'Playback errors never silently switch to another source',

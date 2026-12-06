@@ -172,7 +172,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'seerah', label: 'السيرة النبوية', icon: ScrollText },
         { id: 'series', label: 'السلاسل المرئية', icon: Tv },
         { id: 'ruqyah', label: 'الرقية الشرعية', icon: ShieldCheck },
-        { id: 'advisor', label: 'المستشار القرآني', icon: Compass },
+        { id: 'advisor', label: 'المساعد الذكي', icon: Compass },
         { id: 'settings', label: 'الإعدادات', icon: Settings },
       ],
     },

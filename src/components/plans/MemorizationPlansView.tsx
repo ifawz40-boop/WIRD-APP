@@ -154,7 +154,7 @@ export const MemorizationPlansView: React.FC<MemorizationPlansViewProps> = ({
             className="min-h-11 px-3.5 py-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors w-full sm:w-auto"
           >
             <Compass className="w-4 h-4 text-[var(--wird-accent)]" />
-            <span>استشارة المستشار القرآني</span>
+            <span>التحليل مع المساعد الذكي</span>
           </button>
         )}
       </div>

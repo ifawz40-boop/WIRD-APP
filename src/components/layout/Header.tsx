@@ -11,8 +11,6 @@ import {
   RefreshCw,
   Menu,
   Palette,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import { UserProfile } from '../../types/quran';
 import { useCloudSync } from '../../hooks/useCloudSync';
@@ -33,8 +31,6 @@ interface HeaderProps {
   onInstallPwa?: () => void;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
-  appZoomPercent?: number;
-  onChangeAppZoom?: (nextPercent: number) => void;
 }
 
 const TAB_SECTION_GROUPS: Record<string, string> = {
@@ -49,7 +45,7 @@ const TAB_SECTION_GROUPS: Record<string, string> = {
   seerah: 'السيرة النبوية',
   series: 'العلم والتزكية',
   ruqyah: 'العبادة اليومية',
-  advisor: 'الإرشاد القرآني',
+  advisor: 'التحليل الذكي',
   settings: 'النظام والحساب',
   showcase: 'نظام التصميم',
 };
@@ -67,8 +63,6 @@ export const Header: React.FC<HeaderProps> = ({
   onInstallPwa,
   isSidebarOpen,
   onToggleSidebar,
-  appZoomPercent = 100,
-  onChangeAppZoom,
 }) => {
   const { status, pendingCount, realtimeConnected, triggerSync } = useCloudSync();
 
@@ -206,46 +200,6 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           )}
         </button>
-
-        {/* Reading & Mushaf Content Zoom Controls (Desktop/Tablet) */}
-        {onChangeAppZoom && (
-          <div
-            role="group"
-            aria-label="تكبير وتصغير حجم صفحة التطبيق"
-            className="hidden md:inline-flex items-center rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] p-0.5 text-[11px] font-bold shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeAppZoom(appZoomPercent - 10)}
-              disabled={appZoomPercent <= 75}
-              aria-label="تصغير حجم الصفحة"
-              title="تصغير حجم المصحف والقراءة"
-              className="min-h-9 min-w-8 inline-flex items-center justify-center rounded-md text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-40 transition-colors"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeAppZoom(100)}
-              aria-label="إعادة ضبط حجم الصفحة إلى 100%"
-              title="إعادة ضبط حجم المصحف والقراءة إلى 100%"
-              data-testid="header-app-zoom-value"
-              className="min-h-9 px-1.5 font-mono tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:bg-[var(--wird-surface)] rounded-md transition-colors"
-            >
-              {appZoomPercent}%
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeAppZoom(appZoomPercent + 10)}
-              disabled={appZoomPercent >= 150}
-              aria-label="تكبير حجم الصفحة"
-              title="تكبير حجم المصحف والقراءة"
-              className="min-h-9 min-w-8 inline-flex items-center justify-center rounded-md text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-40 transition-colors"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
 
         {/* Live Theme & Design Customizer Trigger */}
         {onOpenThemeCustomizer && (

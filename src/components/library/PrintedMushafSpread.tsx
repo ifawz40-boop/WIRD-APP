@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BookOpen, ChevronLeft, ChevronRight, Columns2, FileText, PanelLeft } from 'lucide-react';
 import type { Ayah } from '../../types/quran';
 import { computeMushafSpreadMaxWidthCss } from '../../services/mushafLayoutGeometry';
@@ -277,6 +278,16 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
     setTafsirTarget(ayahs[0]);
   };
 
+  const handleTafsirPaneSelectAyah = useCallback(
+    (next: Ayah) => {
+      setTafsirTarget(next);
+      if (autoOpenTafsirOnSelect) {
+        onSelectAyah(next);
+      }
+    },
+    [autoOpenTafsirOnSelect, onSelectAyah, setTafsirTarget]
+  );
+
   const handleCloseTafsir = useCallback(() => {
     setActiveTafsirPage(null);
     setTafsirTarget(null);
@@ -309,7 +320,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
         return pageNum;
       }
     }
-    return activeTafsirPage || readingPage;
+    return activeTafsirAyah.page || activeTafsirPage || readingPage;
   }, [activeTafsirAyah, visiblePages, resolvedByPage, activeTafsirPage, readingPage]);
 
   const activePageAyahs = inspectedOwnerPage ? resolvedByPage[inspectedOwnerPage] : undefined;
@@ -469,9 +480,9 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
 
       {/* Main Facing Spread inside Viewport-Fitted Fixed-Aspect Stage + Flanking RTL Turn Buttons */}
       <div className="flex flex-col lg:flex-row items-center lg:items-stretch justify-center gap-3" dir="rtl" style={{ overflowAnchor: 'none' }}>
-        {/* Flanking Right Arrow = Previous Page in RTL (Desktop) */}
+        {/* Flanking Right Arrow = Previous Page in RTL (Wide Desktop >=1280px so 1024px spreads stay spacious) */}
         {isDesktopViewport && onAnchorPageChange && (
-          <div className="hidden lg:flex items-center shrink-0">
+          <div className="hidden xl:flex items-center shrink-0">
             <button
               type="button"
               disabled={!canStepPrev}
@@ -507,7 +518,7 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
           }
         >
           {isOppositeTafsirActive && activeTafsirAyah ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3.5 items-stretch">
               {spreadSlots.map((pageNum, slotIdx) => {
                 const shouldReplaceThisSlot =
                   (pageNum === rightPage && replaceRightSlotWithTafsir) ||
@@ -518,15 +529,12 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
                     <section
                       key={`opposite-tafsir-slot-${slotIdx}`}
                       aria-label="التفسير بدلاً من الصفحة المقابلة"
-                      className="relative min-w-0 min-h-[460px] md:min-h-0 md:h-full rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
+                      className="relative min-w-0 min-h-[460px] md:min-h-[500px] md:h-full rounded-[var(--wird-radius-card)] border border-[var(--wird-border-gold)] shadow-lg overflow-hidden bg-[var(--wird-surface)]"
                     >
                       <div className="h-full md:absolute md:inset-0 flex flex-col min-h-0">
                         <TafsirContentPane
                           ayah={activeTafsirAyah}
-                          onSelectAyah={next => {
-                            setTafsirTarget(next);
-                            onSelectAyah(next);
-                          }}
+                          onSelectAyah={handleTafsirPaneSelectAyah}
                           onClose={handleCloseTafsir}
                           returnToMushafLabel="العودة لصفحة المصحف"
                           pageNumber={inspectedOwnerPage || pageNum}
@@ -646,9 +654,9 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
         </div>
         </div>
 
-        {/* Flanking Left Arrow = Next Page in RTL (Desktop) */}
+        {/* Flanking Left Arrow = Next Page in RTL (Wide Desktop >=1280px so 1024px spreads stay spacious) */}
         {isDesktopViewport && onAnchorPageChange && (
-          <div className="hidden lg:flex items-center shrink-0">
+          <div className="hidden xl:flex items-center shrink-0">
             <button
               type="button"
               disabled={!canStepNext}
@@ -663,53 +671,52 @@ export const PrintedMushafSpread: React.FC<PrintedMushafSpreadProps> = ({
         )}
       </div>
 
-      {/* Desktop Bottom-Up Half-Page Tafsir Sheet (keeps both facing Mushaf pages centered & unobstructed) */}
-      {showSideSlideOverPanel && activeTafsirAyah && (
-        <>
-          <div
-            aria-hidden="true"
-            onClick={handleCloseTafsir}
-            className="fixed inset-0 z-[84] bg-black/15 backdrop-blur-[1px] transition-opacity animate-in fade-in duration-150"
-          />
-          <div className="fixed inset-x-0 bottom-0 z-[85] pointer-events-none flex justify-center px-3 sm:px-6 pb-0 sm:pb-3">
-            <aside
-              aria-label="نافذة التفسير السفلية"
-              className="pointer-events-auto w-full max-w-3xl h-[54vh] min-h-[340px] max-h-[62vh] rounded-t-2xl sm:rounded-2xl border border-[var(--wird-border-gold)] shadow-2xl overflow-hidden flex flex-col bg-[var(--wird-surface)] animate-in slide-in-from-bottom-8 duration-200"
-            >
-              <div
-                aria-hidden="true"
-                className="flex justify-center pt-2 pb-0.5 shrink-0 bg-[var(--wird-surface-muted)]"
+      {/* Desktop Bottom-Up Half-Page Tafsir Sheet (portaled to document.body so zoom/transform ancestors never trap fixed positioning) */}
+      {showSideSlideOverPanel && activeTafsirAyah && (() => {
+        const bottomSheetNode = (
+          <>
+            <div
+              aria-hidden="true"
+              onClick={handleCloseTafsir}
+              className="fixed inset-0 z-[94] bg-black/25 backdrop-blur-[1.5px] transition-opacity animate-in fade-in duration-150"
+            />
+            <div className="fixed inset-x-0 bottom-0 z-[95] pointer-events-none flex justify-center px-3 sm:px-6 pb-0 sm:pb-3">
+              <aside
+                aria-label="نافذة التفسير السفلية"
+                className="pointer-events-auto w-full max-w-3xl h-[min(56dvh,540px)] min-h-[320px] max-h-[68dvh] rounded-t-2xl sm:rounded-2xl border border-[var(--wird-border-gold)] shadow-2xl overflow-hidden flex flex-col bg-[var(--wird-surface)] animate-in slide-in-from-bottom-8 duration-200"
               >
-                <span className="h-1 w-10 rounded-full bg-[var(--wird-border-strong)]" />
-              </div>
-              <div className="flex-1 min-h-0 flex flex-col">
-                <TafsirContentPane
-                  ayah={activeTafsirAyah}
-                  onSelectAyah={next => {
-                    setTafsirTarget(next);
-                    onSelectAyah(next);
-                  }}
-                  onClose={handleCloseTafsir}
-                  pageNumber={inspectedOwnerPage || readingPage}
-                  pageAyahs={activePageAyahs}
-                  desktopLayout={isTwoPage ? desktopTafsirLayout : undefined}
-                  onChangeDesktopLayout={isTwoPage ? handleChangeTafsirLayout : undefined}
-                  compactHeader
-                />
-              </div>
-            </aside>
-          </div>
-        </>
-      )}
+                <div
+                  aria-hidden="true"
+                  className="flex justify-center pt-2 pb-0.5 shrink-0 bg-[var(--wird-surface-muted)]"
+                >
+                  <span className="h-1 w-10 rounded-full bg-[var(--wird-border-strong)]" />
+                </div>
+                <div className="flex-1 min-h-0 flex flex-col">
+                  <TafsirContentPane
+                    ayah={activeTafsirAyah}
+                    onSelectAyah={handleTafsirPaneSelectAyah}
+                    onClose={handleCloseTafsir}
+                    pageNumber={inspectedOwnerPage || readingPage}
+                    pageAyahs={activePageAyahs}
+                    desktopLayout={isTwoPage ? desktopTafsirLayout : undefined}
+                    onChangeDesktopLayout={isTwoPage ? handleChangeTafsirLayout : undefined}
+                    compactHeader
+                  />
+                </div>
+              </aside>
+            </div>
+          </>
+        );
+        return typeof document !== 'undefined' && document.body
+          ? createPortal(bottomSheetNode, document.body)
+          : bottomSheetNode;
+      })()}
 
       {/* Mobile Modal Tafsir Sheet */}
       {!isDesktopViewport && activeTafsirAyah && (
         <TafsirSheet
           ayah={activeTafsirAyah}
-          onSelectAyah={next => {
-            setTafsirTarget(next);
-            onSelectAyah(next);
-          }}
+          onSelectAyah={handleTafsirPaneSelectAyah}
           onClose={handleCloseTafsir}
           pageNumber={inspectedOwnerPage || readingPage}
           pageAyahs={activePageAyahs}

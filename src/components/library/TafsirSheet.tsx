@@ -89,7 +89,7 @@ export const TafsirSheet: React.FC<TafsirSheetProps> = ({
         aria-modal="true"
         aria-labelledby="wird-tafsir-dialog-title"
         onClick={event => event.stopPropagation()}
-        className="w-full sm:max-w-3xl max-h-[80vh] sm:max-h-[62vh] bg-[var(--wird-surface)] rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[var(--wird-border-gold)] overflow-hidden flex flex-col animate-in slide-in-from-bottom-8 duration-200 pb-[env(safe-area-inset-bottom)]"
+        className="w-full sm:max-w-3xl h-[74dvh] max-h-[82dvh] sm:h-[min(56dvh,540px)] sm:min-h-[320px] sm:max-h-[68dvh] bg-[var(--wird-surface)] rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[var(--wird-border-gold)] overflow-hidden flex flex-col animate-in slide-in-from-bottom-8 duration-200 pb-[env(safe-area-inset-bottom)]"
       >
         <div
           aria-hidden="true"

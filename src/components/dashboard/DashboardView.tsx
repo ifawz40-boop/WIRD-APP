@@ -1109,8 +1109,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               },
               {
                 tab: 'advisor' as NavTabId,
-                title: 'المستشار القرآني',
-                subtitle: 'نصائح التثبيت وعلاج التفلت',
+                title: 'المساعد الذكي',
+                subtitle: 'تحليل وتفكير شخصي لخطة حفظك عبر Gemini',
                 icon: Compass
               }
             ].map(action => {

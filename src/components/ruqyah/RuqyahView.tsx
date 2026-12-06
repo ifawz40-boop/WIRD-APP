@@ -11,6 +11,14 @@ import { QuranText } from '../shared/QuranText';
 import { buildQuranAyahAudioUrl, FALLBACK_QURAN_RECITERS, fetchQuranReciters } from '../../services/ruqyahAudioService';
 import { requestOfflineAudioCache } from '../../services/audioService';
 import { offlineQuranAudioLibrary } from '../../services/offlineQuranAudioLibrary';
+import {
+  ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT,
+  collectRuqyahOfflineAudioTargets,
+  getAdhkarRuqyahOfflineReadiness,
+  prepareAdhkarRuqyahScopeOffline,
+  resolvePropheticDhikrPlaybackSource,
+  type OfflineAudioReadiness
+} from '../../services/adhkarRuqyahAudioService';
 import type { MemorizedAyahRange } from '../../services/memorizedRangeService';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import { getRuqyahProgressDeviceId, loadRuqyahProgress } from '../../services/ruqyahProgressService';
@@ -139,9 +147,11 @@ function buildRangesFromRuqyahItems(items: RuqyahItem[]): MemorizedAyahRange[] {
 }
 
 type ManagedQueueEntry = {
+  entryKind?: 'quran' | 'dua';
   globalAyahNumber: number;
   itemId: string;
   title: string;
+  duaText?: string;
   surahNumber?: number;
   ayahNumber?: number;
   ayahText?: string;
@@ -206,6 +216,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   const [activeAudioSessionId, setActiveAudioSessionId] = useState<string | null>(null);
   const [audioIsOfflinePlayback, setAudioIsOfflinePlayback] = useState(false);
   const [availableOfflineAyahs, setAvailableOfflineAyahs] = useState<Set<number>>(() => new Set());
+  const [categoryFullOfflineReadiness, setCategoryFullOfflineReadiness] = useState<OfflineAudioReadiness | null>(null);
   const [sessionDownloads, setSessionDownloads] = useState<Record<string, SessionOfflineDownloadState | undefined>>({});
   const [categoryDownloadState, setCategoryDownloadState] = useState<SessionOfflineDownloadState | null>(null);
   const [audioCurrentAyahText, setAudioCurrentAyahText] = useState('');
@@ -317,6 +328,13 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   const categoryDuaCount = useMemo(() => currentItems.filter(i => i.type === 'dua').length, [currentItems]);
 
   const categoryOfflineSummary = useMemo(() => {
+    if (categoryFullOfflineReadiness) {
+      return {
+        cached: categoryFullOfflineReadiness.totalCached,
+        total: categoryFullOfflineReadiness.totalItems,
+        isReady: categoryFullOfflineReadiness.isReady
+      };
+    }
     const globals = new Set<number>();
     for (const item of currentItems) {
       if (item.type !== 'quran' || !item.surahNumber || !item.verseRange) continue;
@@ -331,7 +349,27 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
     const list = [...globals];
     const cached = list.filter(g => availableOfflineAyahs.has(g)).length;
     return { cached, total: list.length, isReady: list.length > 0 && cached === list.length };
-  }, [currentItems, availableOfflineAyahs]);
+  }, [currentItems, availableOfflineAyahs, categoryFullOfflineReadiness]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshFullCategoryReadiness = async () => {
+      try {
+        const targets = collectRuqyahOfflineAudioTargets(currentItems);
+        const ready = await getAdhkarRuqyahOfflineReadiness(targets, selectedReciterId);
+        if (active) setCategoryFullOfflineReadiness(ready);
+      } catch {
+        if (active) setCategoryFullOfflineReadiness(null);
+      }
+    };
+    void refreshFullCategoryReadiness();
+    const onOfflineChanged = () => void refreshFullCategoryReadiness();
+    window.addEventListener(ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT, onOfflineChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT, onOfflineChanged);
+    };
+  }, [currentItems, selectedReciterId, availableOfflineAyahs]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim();
@@ -455,34 +493,49 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       globalAudioCoordinator.claimFocus('ruqyah');
       activeBlobRevokeRef.current?.();
       activeBlobRevokeRef.current = null;
-      requestOfflineAudioCache(
-        audioQueueRef.current.slice(index, index + 20).map(item =>
-          buildQuranAyahAudioUrl(selectedReciterIdRef.current, item.globalAyahNumber)
-        )
-      );
       audio.playbackRate = getSavedPlaybackRate();
-      const networkUrl = buildQuranAyahAudioUrl(selectedReciterIdRef.current, entry.globalAyahNumber);
-      if (availableOfflineAyahsRef.current.has(entry.globalAyahNumber)) {
-        const resolved = await offlineQuranAudioLibrary.resolvePlaybackSource(
-          selectedReciterIdRef.current,
-          entry.globalAyahNumber,
-          networkUrl
-        );
+
+      if (entry.entryKind === 'dua' && entry.duaText) {
+        const resolvedDua = await resolvePropheticDhikrPlaybackSource(entry.duaText);
         if (requestId !== audioRequestIdRef.current) {
-          resolved.revoke?.();
+          resolvedDua.revoke?.();
           return;
         }
-        if (resolved.sourceKind === 'local-cache') {
-          activeBlobRevokeRef.current = resolved.revoke ?? null;
-          setAudioIsOfflinePlayback(true);
-          audio.src = resolved.src;
+        activeBlobRevokeRef.current = resolvedDua.revoke ?? null;
+        setAudioIsOfflinePlayback(resolvedDua.sourceKind === 'offline-cache');
+        audio.src = resolvedDua.src;
+      } else {
+        requestOfflineAudioCache(
+          audioQueueRef.current
+            .slice(index, index + 20)
+            .filter(item => item.entryKind !== 'dua' && item.globalAyahNumber > 0)
+            .map(item =>
+              buildQuranAyahAudioUrl(selectedReciterIdRef.current, item.globalAyahNumber)
+            )
+        );
+        const networkUrl = buildQuranAyahAudioUrl(selectedReciterIdRef.current, entry.globalAyahNumber);
+        if (availableOfflineAyahsRef.current.has(entry.globalAyahNumber)) {
+          const resolved = await offlineQuranAudioLibrary.resolvePlaybackSource(
+            selectedReciterIdRef.current,
+            entry.globalAyahNumber,
+            networkUrl
+          );
+          if (requestId !== audioRequestIdRef.current) {
+            resolved.revoke?.();
+            return;
+          }
+          if (resolved.sourceKind === 'local-cache') {
+            activeBlobRevokeRef.current = resolved.revoke ?? null;
+            setAudioIsOfflinePlayback(true);
+            audio.src = resolved.src;
+          } else {
+            setAudioIsOfflinePlayback(false);
+            audio.src = buildQuranAyahAudioUrl(selectedReciterIdRef.current, entry.globalAyahNumber);
+          }
         } else {
           setAudioIsOfflinePlayback(false);
           audio.src = buildQuranAyahAudioUrl(selectedReciterIdRef.current, entry.globalAyahNumber);
         }
-      } else {
-        setAudioIsOfflinePlayback(false);
-        audio.src = buildQuranAyahAudioUrl(selectedReciterIdRef.current, entry.globalAyahNumber);
       }
       audio.load();
 
@@ -491,10 +544,16 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
         try {
           const activeReciter = reciters.find(r => r.id === selectedReciterIdRef.current);
           navigator.mediaSession.metadata = new MediaMetadata({
-            title: entry.surahName
-              ? `${entry.title} — سورة ${entry.surahName} (${entry.ayahNumber || 1})`
-              : entry.title,
-            artist: activeReciter?.arabicName || 'تلاوة قرآنية معتمدة',
+            title:
+              entry.entryKind === 'dua'
+                ? entry.title
+                : entry.surahName
+                ? `${entry.title} — سورة ${entry.surahName} (${entry.ayahNumber || 1})`
+                : entry.title,
+            artist:
+              entry.entryKind === 'dua'
+                ? 'أدعية الرقية النبوية — وِرد'
+                : activeReciter?.arabicName || 'تلاوة قرآنية معتمدة',
             album: 'الرقية الشرعية — وِرد',
             artwork: [
               { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -515,7 +574,11 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       if (requestId !== audioRequestIdRef.current) return;
       setAudioIsPlaying(false);
       setAudioIsLoading(false);
-      setAudioError('تعذر تشغيل التلاوة من المصدر المعتمد. تحقق من الاتصال ثم أعد المحاولة.');
+      setAudioError(
+        entry.entryKind === 'dua'
+          ? 'تعذر تشغيل صوت الدعاء النبوي حالياً؛ تحقق من الاتصال أو حفظ القسم دون إنترنت.'
+          : 'تعذر تشغيل التلاوة من المصدر المعتمد. تحقق من الاتصال ثم أعد المحاولة.'
+      );
     }
   };
 
@@ -541,16 +604,55 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
     setAudioIsLoading(true);
     setAudioError('');
     try {
+      if (item && item.type === 'dua') {
+        const duaQueue: ManagedQueueEntry[] = [
+          {
+            entryKind: 'dua',
+            globalAyahNumber: 0,
+            itemId: item.id,
+            title: item.title,
+            duaText: item.text
+          }
+        ];
+        if (buildRequestId !== audioBuildRequestIdRef.current) return;
+        audioQueueRef.current = duaQueue;
+        setAudioQueueLength(duaQueue.length);
+        setAudioQueuePosition(0);
+        setAudioQueueLabel(item.title);
+        setAudioError('');
+        setAudioStatusMessage('');
+        setAudioIsLoading(false);
+        void playAudioQueuePosition(0);
+        return;
+      }
+
       const targetItems = item ? [item] : currentItems.filter(candidate => candidate.type === 'quran');
-      const queue = await getRuqyahAudioQueueForItems(targetItems);
+      const quranQueue: ManagedQueueEntry[] = (await getRuqyahAudioQueueForItems(targetItems)).map(entry => ({
+        ...entry,
+        entryKind: 'quran' as const
+      }));
       if (buildRequestId !== audioBuildRequestIdRef.current) return;
 
-      if (queue.length === 0) throw new Error('لا توجد آيات قرآنية صالحة للتشغيل في هذا القسم.');
+      const duaEntries: ManagedQueueEntry[] = item
+        ? []
+        : currentItems
+            .filter(candidate => candidate.type === 'dua' && candidate.text.trim())
+            .map(dua => ({
+              entryKind: 'dua' as const,
+              globalAyahNumber: 0,
+              itemId: dua.id,
+              title: dua.title,
+              duaText: dua.text
+            }));
+
+      const queue: ManagedQueueEntry[] = [...quranQueue, ...duaEntries];
+
+      if (queue.length === 0) throw new Error('لا توجد آيات قرآنية أو أدعية صالحة للتشغيل في هذا القسم.');
       if (buildRequestId !== audioBuildRequestIdRef.current) return;
       audioQueueRef.current = queue;
       setAudioQueueLength(queue.length);
       setAudioQueuePosition(0);
-      setAudioQueueLabel(item ? item.title : 'آيات قسم ' + activeCategoryMeta.label);
+      setAudioQueueLabel(item ? item.title : 'آيات وأدعية قسم ' + activeCategoryMeta.label);
       setAudioError('');
       setAudioStatusMessage('');
       setAudioIsLoading(false);
@@ -805,57 +907,39 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   };
 
   const handleDownloadCategoryOffline = async () => {
-    const quranItems = currentItems.filter(i => i.type === 'quran');
-    const ranges = buildRangesFromRuqyahItems(quranItems);
-    if (ranges.length === 0) return;
+    const targets = collectRuqyahOfflineAudioTargets(currentItems);
+    const totalCount = targets.sunnahUrls.length + targets.uniqueGlobalAyahs.length;
+    if (totalCount === 0) return;
 
-    setCategoryDownloadState({ isDownloading: true, completedItems: 0, totalItems: ranges.length });
+    setCategoryDownloadState({ isDownloading: true, completedItems: 0, totalItems: totalCount });
     try {
-      const job = await offlineQuranAudioLibrary.enqueueDownloadJob({
-        scopeKind: 'ruqyah',
-        labelAr: `آيات ${activeCategoryMeta.label}`,
+      const result = await prepareAdhkarRuqyahScopeOffline({
+        labelAr: `آيات وأدعية ${activeCategoryMeta.label}`,
+        targets,
         reciterId: selectedReciterIdRef.current,
-        ranges
-      });
-      setCategoryDownloadState({
-        isDownloading: job.status !== 'completed',
-        completedItems: job.completedItems,
-        totalItems: job.totalItems
-      });
-      if (job.status !== 'completed') {
-        const unsub = offlineQuranAudioLibrary.subscribe(() => {
-          void offlineQuranAudioLibrary.listJobs().then(jobs => {
-            const latest = jobs.find(j => j.jobId === job.jobId);
-            if (!latest) return;
-            setCategoryDownloadState({
-              isDownloading: latest.status === 'downloading' || latest.status === 'queued',
-              completedItems: latest.completedItems,
-              totalItems: latest.totalItems,
-              error: latest.lastError
-            });
+        onProgress: p => {
+          setCategoryDownloadState({
+            isDownloading: p.stage !== 'done',
+            completedItems: p.completed,
+            totalItems: p.total
           });
-        });
-        try {
-          const finished = await offlineQuranAudioLibrary.startOrResumeJob(job.jobId);
-          const refreshed = await offlineQuranAudioLibrary.getAvailableGlobalAyahsForReciter(selectedReciterIdRef.current);
-          availableOfflineAyahsRef.current = refreshed;
-          setAvailableOfflineAyahs(refreshed);
-          if (finished?.status === 'completed') {
-            onToast?.(`اكتمل حفظ تلاوة «${activeCategoryMeta.label}» للاستماع بدون إنترنت.`, 'success');
-          }
-        } finally {
-          unsub();
-          setCategoryDownloadState(null);
         }
-      } else {
-        const refreshed = await offlineQuranAudioLibrary.getAvailableGlobalAyahsForReciter(selectedReciterIdRef.current);
-        availableOfflineAyahsRef.current = refreshed;
-        setAvailableOfflineAyahs(refreshed);
-        setCategoryDownloadState(null);
+      });
+
+      const refreshed = await offlineQuranAudioLibrary.getAvailableGlobalAyahsForReciter(selectedReciterIdRef.current);
+      availableOfflineAyahsRef.current = refreshed;
+      setAvailableOfflineAyahs(refreshed);
+      setCategoryFullOfflineReadiness(result.readiness);
+      setCategoryDownloadState(null);
+
+      if (result.readiness.isReady) {
+        onToast?.(`اكتمل حفظ آيات وأدعية «${activeCategoryMeta.label}» للاستماع بدون إنترنت.`, 'success');
+      } else if (result.quranError) {
+        onToast?.(result.quranError, 'warn');
       }
     } catch (err) {
       setCategoryDownloadState(null);
-      onToast?.(err instanceof Error ? err.message : 'تعذر تنزيل تلاوة القسم.', 'error');
+      onToast?.(err instanceof Error ? err.message : 'تعذر تنزيل صوتيات القسم.', 'error');
     }
   };
 
@@ -1607,7 +1691,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                   <button
                     type="button"
                     onClick={() => startRuqyahAudio()}
-                    disabled={audioIsLoading || !currentItems.some(item => item.type === 'quran')}
+                    disabled={audioIsLoading || !currentItems.some(item => item.type === 'quran' || item.type === 'dua')}
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3.5 py-2 text-xs font-bold text-[var(--wird-primary-ink)] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
                   >
                     <Play className="w-3.5 h-3.5" />
@@ -1860,7 +1944,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                       </div>
 
                       <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
-                        نصوص الآيات من مصحف وِرد المعتمد. المتاح هنا تلاوة الآيات القرآنية فقط، وليس تسجيلًا كاملًا يضم الأدعية (عبر Al Quran Cloud) ولا تُحتسب تلقائياً ضمن عدادات القراءة؛ التسجيلات الكاملة التي تتضمن الأدعية لا تزال قيد التحقق.
+                        نصوص الآيات من مصحف وِرد المعتمد وتُتلى بأصوات القراء المرخّصين (Al Quran Cloud)، بينما تُقرأ أدعية الرقية النبوية بصوت عربي فصيح جاهز للتشغيل الفوري والحفظ دون إنترنت دون تعديل عدّادات القراءة.
                       </p>
                     </div>
                   }
@@ -2021,12 +2105,20 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
 
                       {/* Utility Actions (Audio, Favorite, Copy, Single-Item Reset) */}
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {item.type === 'quran' && (
+                        {(item.type === 'quran' || item.type === 'dua') && (
                           <button
                             type="button"
                             onClick={() => toggleItemAudio(item)}
                             aria-pressed={isPlayingThis}
-                            aria-label={isPlayingThis ? 'إيقاف تلاوة ' + item.title : 'تشغيل تلاوة ' + item.title}
+                            aria-label={
+                              item.type === 'quran'
+                                ? isPlayingThis
+                                  ? 'إيقاف تلاوة ' + item.title
+                                  : 'تشغيل تلاوة ' + item.title
+                                : isPlayingThis
+                                ? 'إيقاف دعاء ' + item.title
+                                : 'استماع إلى ' + item.title
+                            }
                             className={`flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
                               isPlayingThis
                                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
@@ -2034,7 +2126,13 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                             }`}
                           >
                             {isPlayingThis ? <Pause className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                            <span>{isPlayingThis ? 'إيقاف مؤقت' : 'استمع للآيات'}</span>
+                            <span>
+                              {isPlayingThis
+                                ? 'إيقاف مؤقت'
+                                : item.type === 'quran'
+                                ? 'استمع للآيات'
+                                : 'استمع للدعاء'}
+                            </span>
                           </button>
                         )}
 

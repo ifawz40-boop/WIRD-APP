@@ -1166,7 +1166,7 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
                   className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-primary)] hover:text-white text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border border-[var(--wird-border-gold)] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>حلّل مواضع التفلت مع المستشار</span>
+                  <span>حلّل مواضع التفلت مع المساعد الذكي</span>
                 </button>
               )}
             </div>

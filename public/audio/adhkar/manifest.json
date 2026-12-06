@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "voice": "Charon",
+  "codec": "mp3",
+  "bitrateKbps": 32,
+  "sampleRateHz": 24000,
+  "totalEntries": 19,
+  "totalBytes": 1393143,
+  "generatedAtIso": "2026-12-06T20:55:42.718Z",
+  "entries": {
+    "dhikr-6678d8ce34452742": {
+      "key": "dhikr-6678d8ce34452742",
+      "url": "/audio/adhkar/dhikr-6678d8ce34452742.mp3",
+      "bytes": 122061,
+      "durationSec": 30.46,
+      "sampleTitle": "سيد الاستغفار",
+      "itemIds": [
+        "adhkar:adhkar-sayyid-istighfar"
+      ]
+    },
+    "dhikr-0a680f0614131f68": {
+      "key": "dhikr-0a680f0614131f68",
+      "url": "/audio/adhkar/dhikr-0a680f0614131f68.mp3",
+      "bytes": 184269,
+      "durationSec": 46.01,
+      "sampleTitle": "أصبحنا وأصبح الملك لله",
+      "itemIds": [
+        "adhkar:adhkar-asbahna-mulk"
+      ]
+    },
+    "dhikr-b9a4c8a91eac6e44": {
+      "key": "dhikr-b9a4c8a91eac6e44",
+      "url": "/audio/adhkar/dhikr-b9a4c8a91eac6e44.mp3",
+      "bytes": 157581,
+      "durationSec": 39.34,
+      "sampleTitle": "أمسينا وأمسى الملك لله",
+      "itemIds": [
+        "adhkar:adhkar-amsayna-mulk"
+      ]
+    },
+    "dhikr-8a6b9b22ea563746": {
+      "key": "dhikr-8a6b9b22ea563746",
+      "url": "/audio/adhkar/dhikr-8a6b9b22ea563746.mp3",
+      "bytes": 44493,
+      "durationSec": 11.06,
+      "sampleTitle": "اللهم بك أصبحنا وبك أمسينا",
+      "itemIds": [
+        "adhkar:adhkar-bika-asbahna"
+      ]
+    },
+    "dhikr-a05b7c97d27cea13": {
+      "key": "dhikr-a05b7c97d27cea13",
+      "url": "/audio/adhkar/dhikr-a05b7c97d27cea13.mp3",
+      "bytes": 55341,
+      "durationSec": 13.78,
+      "sampleTitle": "اللهم بك أمسينا وبك أصبحنا",
+      "itemIds": [
+        "adhkar:adhkar-bika-amsayna"
+      ]
+    },
+    "dhikr-a3aa8416f116b096": {
+      "key": "dhikr-a3aa8416f116b096",
+      "url": "/audio/adhkar/dhikr-a3aa8416f116b096.mp3",
+      "bytes": 54957,
+      "durationSec": 13.68,
+      "sampleTitle": "بسم الله الذي لا يضر مع اسمه شيء",
+      "itemIds": [
+        "adhkar:adhkar-bismillah-la-yadurru"
+      ]
+    },
+    "dhikr-0372fabebe55d9b8": {
+      "key": "dhikr-0372fabebe55d9b8",
+      "url": "/audio/adhkar/dhikr-0372fabebe55d9b8.mp3",
+      "bytes": 34893,
+      "durationSec": 8.66,
+      "sampleTitle": "أعوذ بكلمات الله التامات من شر ما خلق",
+      "itemIds": [
+        "adhkar:adhkar-kalimat-tammat",
+        "ruqyah:d-11"
+      ]
+    },
+    "dhikr-6e17c01e47f0edfe": {
+      "key": "dhikr-6e17c01e47f0edfe",
+      "url": "/audio/adhkar/dhikr-6e17c01e47f0edfe.mp3",
+      "bytes": 150477,
+      "durationSec": 37.56,
+      "sampleTitle": "سؤال العفو والعافية في الدنيا والآخرة",
+      "itemIds": [
+        "adhkar:adhkar-afiyah"
+      ]
+    },
+    "dhikr-90574bf0d37086a8": {
+      "key": "dhikr-90574bf0d37086a8",
+      "url": "/audio/adhkar/dhikr-90574bf0d37086a8.mp3",
+      "bytes": 15117,
+      "durationSec": 3.72,
+      "sampleTitle": "سبحان الله وبحمده (مائة مرة)",
+      "itemIds": [
+        "adhkar:adhkar-subhanallah-100"
+      ]
+    },
+    "dhikr-b3a8578b2d445c0e": {
+      "key": "dhikr-b3a8578b2d445c0e",
+      "url": "/audio/adhkar/dhikr-b3a8578b2d445c0e.mp3",
+      "bytes": 53709,
+      "durationSec": 13.37,
+      "sampleTitle": "الاستغفار ثلاثاً واللهم أنت السلام",
+      "itemIds": [
+        "adhkar:adhkar-after-prayer-istighfar-salam"
+      ]
+    },
+    "dhikr-f3f7b367cf8520d2": {
+      "key": "dhikr-f3f7b367cf8520d2",
+      "url": "/audio/adhkar/dhikr-f3f7b367cf8520d2.mp3",
+      "bytes": 105933,
+      "durationSec": 26.42,
+      "sampleTitle": "لا إله إلا الله وحده لا شريك له (بعد الصلاة)",
+      "itemIds": [
+        "adhkar:adhkar-after-prayer-tahlil"
+      ]
+    },
+    "dhikr-4795062633a7bb55": {
+      "key": "dhikr-4795062633a7bb55",
+      "url": "/audio/adhkar/dhikr-4795062633a7bb55.mp3",
+      "bytes": 11277,
+      "durationSec": 2.76,
+      "sampleTitle": "سبحان الله (ثلاثاً وثلاثين)",
+      "itemIds": [
+        "adhkar:adhkar-after-prayer-tasbih-33"
+      ]
+    },
+    "dhikr-812d6852fda98edd": {
+      "key": "dhikr-812d6852fda98edd",
+      "url": "/audio/adhkar/dhikr-812d6852fda98edd.mp3",
+      "bytes": 14157,
+      "durationSec": 3.48,
+      "sampleTitle": "الحمد لله (ثلاثاً وثلاثين)",
+      "itemIds": [
+        "adhkar:adhkar-after-prayer-tahmid-33"
+      ]
+    },
+    "dhikr-493de6650935532c": {
+      "key": "dhikr-493de6650935532c",
+      "url": "/audio/adhkar/dhikr-493de6650935532c.mp3",
+      "bytes": 16749,
+      "durationSec": 2.88,
+      "sampleTitle": "الله أكبر (ثلاثاً وثلاثين)",
+      "itemIds": [
+        "adhkar:adhkar-after-prayer-takbir-33",
+        "adhkar:adhkar-sleep-takbir-34"
+      ]
+    },
+    "dhikr-d12a6f90d16fb067": {
+      "key": "dhikr-d12a6f90d16fb067",
+      "url": "/audio/adhkar/dhikr-d12a6f90d16fb067.mp3",
+      "bytes": 43005,
+      "durationSec": 8.42,
+      "sampleTitle": "اللهم أعني على ذكرك وشكرك وحسن عبادتك",
+      "itemIds": [
+        "adhkar:adhkar-after-prayer-ainni"
+      ]
+    },
+    "dhikr-c3f0be72a972c8c6": {
+      "key": "dhikr-c3f0be72a972c8c6",
+      "url": "/audio/adhkar/dhikr-c3f0be72a972c8c6.mp3",
+      "bytes": 24597,
+      "durationSec": 4.51,
+      "sampleTitle": "باسمك اللهم أموت وأحيا",
+      "itemIds": [
+        "adhkar:adhkar-sleep-bismika-amutu"
+      ]
+    },
+    "dhikr-072d609389e02bb1": {
+      "key": "dhikr-072d609389e02bb1",
+      "url": "/audio/adhkar/dhikr-072d609389e02bb1.mp3",
+      "bytes": 106437,
+      "durationSec": 20.18,
+      "sampleTitle": "باسمك ربي وضعت جنبي وبك أرفعه",
+      "itemIds": [
+        "adhkar:adhkar-sleep-bismika-rabbi-wadatu"
+      ]
+    },
+    "dhikr-e70d368b6ac6c8a8": {
+      "key": "dhikr-e70d368b6ac6c8a8",
+      "url": "/audio/adhkar/dhikr-e70d368b6ac6c8a8.mp3",
+      "bytes": 145293,
+      "durationSec": 36.26,
+      "sampleTitle": "اللهم أسلمت نفسي إليك وفوضت أمري إليك",
+      "itemIds": [
+        "adhkar:adhkar-sleep-aslamtu-nafsi"
+      ]
+    },
+    "dhikr-37d62d06c19590fb": {
+      "key": "dhikr-37d62d06c19590fb",
+      "url": "/audio/adhkar/dhikr-37d62d06c19590fb.mp3",
+      "bytes": 52797,
+      "durationSec": 10.75,
+      "sampleTitle": "الحمد لله الذي أحيانا بعدما أماتنا",
+      "itemIds": [
+        "adhkar:adhkar-wake-alhamdulillah-ahyana"
+      ]
+    }
+  }
+}

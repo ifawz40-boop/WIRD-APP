@@ -101,18 +101,29 @@ function parseRetryAfterHeader(headerVal: string | null): number | undefined {
   return undefined;
 }
 
+type TtsStylePreset = 'seerah' | 'adhkar_ruqyah';
+
+const STYLE_PROMPTS: Record<TtsStylePreset, string> = {
+  seerah:
+    'reverent, warm, articulate classical Arabic historical audiobook narration with clear diacritics and calm measured pauses',
+  adhkar_ruqyah:
+    'serene, reverent, devotional classical Arabic Islamic dhikr and prophetic supplication recitation with exact tashkeel diacritics, clear dignified pronunciation, gentle warmth, and calm measured pauses',
+};
+
 async function synthesizeWithGeminiModel(
   apiKey: string,
   model: string,
   text: string,
   voice: string,
-  timeoutMs = 18_000
+  timeoutMs = 18_000,
+  stylePreset: TtsStylePreset = 'seerah'
 ): Promise<
   | { ok: true; audioBuffer: Buffer; mimeType: string }
   | { ok: false; status: number; message: string; retryAfterSeconds?: number }
 > {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const styleInstruction = STYLE_PROMPTS[stylePreset] || STYLE_PROMPTS.seerah;
   try {
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
@@ -134,8 +145,7 @@ async function synthesizeWithGeminiModel(
                 annotations: [
                   {
                     type: 'speech_metadata',
-                    style:
-                      'reverent, warm, articulate classical Arabic historical audiobook narration with clear diacritics and calm measured pauses',
+                    style: styleInstruction,
                   },
                 ],
               },
@@ -235,6 +245,8 @@ export default async function seerahTtsHandler(req: any, res: any) {
 
   const requestedVoice = typeof rawBody.voice === 'string' ? rawBody.voice.trim() : 'Charon';
   const voice = ALLOWED_VOICES.has(requestedVoice) ? requestedVoice : 'Charon';
+  const stylePreset: TtsStylePreset =
+    rawBody.stylePreset === 'adhkar_ruqyah' ? 'adhkar_ruqyah' : 'seerah';
 
   if (!isKeyConfigured || !apiKey) {
     return sendJson(res, 503, {
@@ -245,10 +257,24 @@ export default async function seerahTtsHandler(req: any, res: any) {
   }
 
   const spokenText = expandHonorificsForTts(rawText);
-  let result = await synthesizeWithGeminiModel(apiKey, PRIMARY_TTS_MODEL, spokenText, voice, 16_000);
+  let result = await synthesizeWithGeminiModel(
+    apiKey,
+    PRIMARY_TTS_MODEL,
+    spokenText,
+    voice,
+    16_000,
+    stylePreset
+  );
   if (!result.ok && (result.status === 429 || result.status >= 500 || result.status === 404)) {
     const primaryRetryAfter = result.retryAfterSeconds;
-    const fallback = await synthesizeWithGeminiModel(apiKey, FALLBACK_TTS_MODEL, spokenText, voice, 22_000);
+    const fallback = await synthesizeWithGeminiModel(
+      apiKey,
+      FALLBACK_TTS_MODEL,
+      spokenText,
+      voice,
+      22_000,
+      stylePreset
+    );
     if (fallback.ok) {
       result = fallback;
     } else {

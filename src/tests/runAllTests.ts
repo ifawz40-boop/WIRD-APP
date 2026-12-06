@@ -83,6 +83,8 @@ import { runSeerahAudioDownloadsTests } from './seerahAudioDownloads.test';
 import { runRuqyahTasbihSettingsUpgradesTests } from './ruqyahTasbihSettingsUpgrades.test';
 import { runMushafStabilityAndSettingsTabsTests } from './mushafStabilityAndSettingsTabs.test';
 import { runZoomMutashabihatSeerahReliabilityTests } from './zoomMutashabihatSeerahReliability.test';
+import { runGeminiAdvisorWorkspaceTests } from './geminiAdvisorWorkspace.test';
+import { runAdhkarRuqyahAudioOfflineTests } from './adhkarRuqyahAudioOffline.test';
 
 export interface SuiteResult {
   passed: number;
@@ -213,6 +215,8 @@ async function main() {
     { name: 'Per-Section Ruqyah Isolation, Ruqyah-to-Adhkar Favorites & Multi-Source Tasbih V4 Sync', runner: runRuqyahTasbihSettingsUpgradesTests },
     { name: 'Fixed-Height Printed Mushaf Geometry, Compact Bookmarks & Prioritized Settings Tabs', runner: runMushafStabilityAndSettingsTabsTests },
     { name: 'GoldenQuran Native Zoom, Full-Quran Exact-Ayah Mutashabihat & Seerah TTS Reliability', runner: runZoomMutashabihatSeerahReliabilityTests },
+    { name: 'Gemini Thinking Assistant Workspace, SSE Streaming & Safe Markdown Rendering', runner: runGeminiAdvisorWorkspaceTests },
+    { name: 'Adhkar & Ruqyah Instant Audio, Strict Quran-Qari Routing & Full Offline Package', runner: runAdhkarRuqyahAudioOfflineTests },
   ];
 
   const { passed, failed } = await executeSuiteAggregation(suites);

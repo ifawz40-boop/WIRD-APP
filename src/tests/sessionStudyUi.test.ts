@@ -102,5 +102,38 @@ export function runSessionStudyUiTests(): { passed: number; failed: number } {
     assert(session.includes('const confirmed = confirmFinalSegmentMastery(cumulativeProgress);') && session.includes('saveCumulativeSessionProgress(confirmed);'), 'Cumulative final confirmation must persist synchronously before session completion');
     assert(spread.includes('autoOpenTafsirOnSelect ? (activeTafsirAyah || selectedAyah) : (selectedAyah || activeTafsirAyah)'), 'PrintedMushafSpread must keep active memorization ayah highlighted when autoOpenTafsirOnSelect is false');
   });
+  test('Memorization session Tafsir modes: portaled bottom-up sheet, decoupled navigation, spacious opposite-page layout, and floating settings popover', () => {
+    const spread = read('src/components/library/PrintedMushafSpread.tsx');
+    const session = read('src/components/session/MemorizationSessionView.tsx');
+    const pane = read('src/components/library/TafsirContentPane.tsx');
+    const sheet = read('src/components/library/TafsirSheet.tsx');
+    const css = read('src/wird-identity.css');
+
+    assert(
+      spread.includes("import { createPortal } from 'react-dom'") &&
+        spread.includes('createPortal(bottomSheetNode, document.body)'),
+      'Desktop bottom-up Tafsir sheet must portal to document.body so zoom/transform ancestors never push it off-screen'
+    );
+    assert(
+      spread.includes('if (autoOpenTafsirOnSelect) {') &&
+        spread.includes('onSelectAyah={handleTafsirPaneSelectAyah}'),
+      'Stepping verses or Mutashabihat inside session Tafsir must not mutate active memorization ayah'
+    );
+    assert(
+      session.includes('PRINTED_SESSION_PAGE_WIDTH_CLASSES') &&
+        session.includes('handleToggleCurrentAyahTafsir') &&
+        session.includes('<TafsirSheet'),
+      'Memorization session must expand width for printed 2-page/opposite Tafsir and expose bottom-up Tafsir sheet across connected and focused modes'
+    );
+    assert(
+      pane.includes('absolute inset-x-2 sm:inset-x-3 top-[calc(100%+4px)] z-30') &&
+        pane.includes('setShowSettings(false)'),
+      'Tafsir settings must render as a compact floating popover so it never crushes opposite-page or bottom-sheet reading height'
+    );
+    assert(
+      sheet.includes('h-[74dvh]') && !css.includes('will-change: opacity, transform;'),
+      'TafsirSheet must define explicit responsive dvh height and .wird-view-enter must not keep a permanent transform containing block'
+    );
+  });
   return { passed, failed };
 }

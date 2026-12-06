@@ -1,728 +1,969 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Compass,
-  BookOpen,
-  Calculator,
-  ShieldCheck,
+  Brain,
   Send,
-  Bot,
+  Square,
   User,
   Check,
   Copy,
   RotateCcw,
   RefreshCw,
   Trash2,
+  Database,
   ChevronDown,
-  ListChecks
+  AlertCircle,
+  CheckCircle2,
+  ArrowUpLeft,
+  ShieldAlert,
+  XCircle,
 } from 'lucide-react';
 import { UserProfile, MemorizationPlan, DailyLog } from '../../types/quran';
+import type { EngineGeneratedPlan } from '../../services/planningEngine';
+import type { WirdThemePreferences } from '../../services/themePreferences';
 import {
   AdvisorService,
   AdvisorStatus,
   AdvisorChatTurn,
+  AdvisorThinkingMode,
+  buildRichAdvisorContext,
   clearAdvisorChat,
   loadSavedAdvisorChat,
   saveAdvisorChat,
-  type AnonymousAdvisorMetrics
 } from '../../services/advisorService';
+import {
+  executeWirdAgentAction,
+  type AgentActionProposal,
+  type ExecutedAgentActionRecord,
+  type WirdAgentRuntimeBridge,
+} from '../../services/wirdAgentExecutor';
 import { RetentionService } from '../../services/retentionService';
 import { StorageService } from '../../services/storageService';
-import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
+import {
+  parseSafeMarkdownBlocks,
+  type MarkdownInlineSpan,
+} from '../../utils/safeMarkdown';
 
 interface QuranAdvisorViewProps {
   profile?: UserProfile;
   plans?: MemorizationPlan[];
+  enginePlans?: EngineGeneratedPlan[];
   logs?: DailyLog[];
+  themePrefs?: WirdThemePreferences;
   onStartSessionWithSurah?: (surahNumber: number) => void;
+  agentBridge?: WirdAgentRuntimeBridge;
 }
+
+const STARTER_PROMPTS = [
+  {
+    id: 'create-plan-mulk',
+    title: 'أنشئ لي خطة حفظ مخصصة',
+    subtitle: 'ناقش هدفك ودع Gemini يولّد الخطة ويفعّلها تلقائياً',
+    prompt:
+      'أريد إنشاء خطة لحفظ سورة الملك بمعدل 5 آيات يومياً مع يوم الجمعة للراحة وتثبيت تراكمي. أنشئ الخطة الآن وفعّلها.',
+  },
+  {
+    id: 'weekly-diagnosis',
+    title: 'تحليل أدائي وترتيب المراجعة',
+    subtitle: 'تشخيص وتيرة التزامك ونقاط التعثر مع خطة للأسبوع القادم',
+    prompt:
+      'حلّل أدائي الفعلي في الحفظ والمراجعة خلال الأسبوع الماضي، واشرح لي أسباب أي تعثر أو تراكم، ثم اقترح خطة عملية للأيام السبعة القادمة.',
+  },
+  {
+    id: 'customize-workspace',
+    title: 'تعديل إعدادات التطبيق والمصحف',
+    subtitle: 'تغيير المظهر أو القارئ أو سرعة التلاوة أو وضع فاصل',
+    prompt:
+      'أريد ضبط بيئة القراءة والحفظ: اقترح عليّ أفضل إعدادات للقراءة المسائية أو يمكنك تعديل المظهر والقارئ وسرعة التلاوة لي مباشرة.',
+  },
+  {
+    id: 'navigate-session',
+    title: 'الانتقال المباشر وبدء جلسة',
+    subtitle: 'افتح أي صفحة أو سورة في المصحف أو ابدأ جلسة فوراً',
+    prompt:
+      'ما أفضل خطوة أبدأ بها الآن بناءً على بياناتي؟ ويمكنك نقلي مباشرة للمصحف أو بدء جلسة حفظ عند موافقتي.',
+  },
+];
+
+const NAVIGATION_TOOLS = new Set([
+  'navigate_to_page',
+  'open_mushaf_location',
+  'start_memorization_session',
+]);
+
+const RenderInlineSpans: React.FC<{ spans: MarkdownInlineSpan[] }> = ({ spans }) => (
+  <>
+    {spans.map((span, idx) => {
+      if (span.type === 'bold') {
+        return (
+          <strong key={idx} className="font-bold text-[var(--wird-text)]">
+            {span.value}
+          </strong>
+        );
+      }
+      if (span.type === 'code') {
+        return (
+          <code
+            key={idx}
+            className="px-1.5 py-0.5 rounded bg-[var(--wird-surface)] border border-[var(--wird-border)] font-mono text-[0.9em] text-[var(--wird-text)]"
+          >
+            {span.value}
+          </code>
+        );
+      }
+      return <React.Fragment key={idx}>{span.value}</React.Fragment>;
+    })}
+  </>
+);
+
+const SafeMarkdownView: React.FC<{ text: string; compact?: boolean }> = React.memo(({ text, compact = false }) => {
+  const blocks = useMemo(() => parseSafeMarkdownBlocks(text), [text]);
+  if (blocks.length === 0) return null;
+
+  return (
+    <div
+      className={
+        compact
+          ? 'space-y-2 text-[11.5px] leading-6 text-[var(--wird-muted)]'
+          : 'space-y-3 text-[13.5px] sm:text-sm leading-7 text-[var(--wird-text)]'
+      }
+    >
+      {blocks.map((block, idx) => {
+        if (block.type === 'divider') {
+          return <hr key={idx} className="border-t border-[var(--wird-border)] my-3" />;
+        }
+        if (block.type === 'heading') {
+          const headingClass = compact
+            ? 'text-xs font-bold text-[var(--wird-text)] pt-1'
+            : block.level === 2
+              ? 'text-base font-bold text-[var(--wird-text)] font-editorial-ar pt-1'
+              : block.level === 3
+                ? 'text-[15px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-editorial-ar pt-1'
+                : 'text-sm font-bold text-[var(--wird-text)] pt-0.5';
+          return (
+            <h4 key={idx} dir="auto" className={headingClass}>
+              <RenderInlineSpans spans={block.spans} />
+            </h4>
+          );
+        }
+        if (block.type === 'ul') {
+          return (
+            <ul key={idx} className="space-y-1.5 pe-1">
+              {block.items.map((itemSpans, itemIdx) => (
+                <li key={itemIdx} dir="auto" className="flex items-start gap-2.5 leading-7">
+                  <span
+                    aria-hidden="true"
+                    className="mt-2.5 h-1.5 w-1.5 rounded-full bg-[var(--wird-accent)] shrink-0"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <RenderInlineSpans spans={itemSpans} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.type === 'ol') {
+          return (
+            <ol key={idx} className="space-y-2 pe-1">
+              {block.items.map((item, itemIdx) => (
+                <li key={itemIdx} dir="auto" className="flex items-start gap-2.5 leading-7">
+                  <span className="font-mono tabular-nums text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] mt-1 min-w-[1.25rem] shrink-0">
+                    {item.index}.
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <RenderInlineSpans spans={item.spans} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          );
+        }
+        return (
+          <p
+            key={idx}
+            dir="auto"
+            className={compact ? 'leading-6 text-[var(--wird-muted)]' : 'leading-7 text-[var(--wird-text)]'}
+          >
+            <RenderInlineSpans spans={block.spans} />
+          </p>
+        );
+      })}
+    </div>
+  );
+});
+
+SafeMarkdownView.displayName = 'SafeMarkdownView';
 
 export const QuranAdvisorView: React.FC<QuranAdvisorViewProps> = ({
   profile,
   plans = [],
+  enginePlans = [],
   logs = [],
+  themePrefs,
+  agentBridge,
 }) => {
   const currentScope = StorageService.getStorageScope();
-  const [selectedTopic, setSelectedTopic] = useState<'ai_advisor' | 'methods' | 'mutashabihat_rules' | 'calculator'>('ai_advisor');
   const [advisorStatus, setAdvisorStatus] = useState<AdvisorStatus | null>(null);
+  const [thinkingMode, setThinkingMode] = useState<AdvisorThinkingMode>('balanced');
+  const [includeUserContext, setIncludeUserContext] = useState<boolean>(true);
   const [userQuery, setUserQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [copiedTurnIndex, setCopiedTurnIndex] = useState<number | null>(null);
-  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
-  const [targetAjza, setTargetAjza] = useState<number>(3);
-  const [dailyMinutesInput, setDailyMinutesInput] = useState<string>('30');
-  const [showQuickActions, setShowQuickActions] = useState(false);
-  const chatScrollRef = useRef<HTMLDivElement | null>(null);
-
-  const parsedDailyMinutes = Number(dailyMinutesInput);
-  const safeDailyMinutes = Number.isFinite(parsedDailyMinutes) && parsedDailyMinutes > 0
-    ? Math.min(180, Math.max(15, Math.round(parsedDailyMinutes)))
-    : 30;
-  const targetPages = targetAjza === 30 ? 604 : Math.max(20, targetAjza * 20);
-  const estimatedDays = Math.round(targetPages / Math.max(0.5, safeDailyMinutes / 30));
-
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingTurnId, setStreamingTurnId] = useState<string | null>(null);
+  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<AdvisorChatTurn[]>(() => loadSavedAdvisorChat());
 
-  // Re-hydrate scoped chat history if user switches Guest / Authenticated account
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const agentBridgeRef = useRef(agentBridge);
+  agentBridgeRef.current = agentBridge;
+
+  // Re-hydrate scoped conversation on account switch
   useEffect(() => {
+    abortControllerRef.current?.abort();
+    setIsStreaming(false);
+    setStreamingTurnId(null);
     setChatMessages(loadSavedAdvisorChat());
   }, [currentScope]);
 
-  // Persist chat history whenever messages update
+  // Persist non-error turns when idle
   useEffect(() => {
-    saveAdvisorChat(chatMessages);
+    if (!isStreaming) {
+      saveAdvisorChat(chatMessages);
+    }
+  }, [chatMessages, isStreaming]);
+
+  // Keep latest streamed content visible
+  useEffect(() => {
     if (chatScrollRef.current) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
-  }, [chatMessages]);
+  }, [chatMessages, isStreaming]);
 
-  // Check server AI status on mount
+  // Check Gemini server availability on mount
   useEffect(() => {
     let active = true;
-    AdvisorService.checkStatus().then(status => {
+    AdvisorService.checkStatus().then((status) => {
       if (active) setAdvisorStatus(status);
     });
     return () => {
       active = false;
+      abortControllerRef.current?.abort();
     };
   }, []);
 
-  const buildCurrentAnonymousMetrics = (): AnonymousAdvisorMetrics => {
+  // Auto-size multi-line composer
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(144, Math.max(44, el.scrollHeight))}px`;
+  }, [userQuery]);
+
+  const currentContextMetrics = useMemo(() => {
     const userProfile = profile || StorageService.getProfile();
     const portions = RetentionService.getPortions();
     const weakVerses = RetentionService.getWeakVerses();
-    const activePlan = plans.find(p => p.isActive) || plans[0];
-    const recentLogs = logs.slice(-7);
-    const activeDays = recentLogs.filter(l => (l.minutesSpent || 0) > 0).length;
-    return {
-      goal: userProfile.memorizationGoal || 'حفظ القرآن الكريم',
-      activePlanTitle: activePlan?.title || 'خطة الحفظ',
-      memorizedAyahsCount: portions
-        .filter(p => p.status !== 'not_memorized')
-        .reduce((s, p) => s + (p.endAyah - p.startAyah + 1), 0),
-      weakVersesCount: weakVerses.length,
-      retentionScore: Math.round((activeDays / 7) * 100),
-      dueRevisionsCount: portions.filter(p => p.nextDueDate <= new Date().toISOString().split('T')[0]).length
+    return buildRichAdvisorContext({
+      profile: userProfile,
+      plans,
+      enginePlans,
+      logs,
+      portions,
+      weakVerses,
+      themePrefs,
+    });
+  }, [profile, plans, enginePlans, logs, themePrefs]);
+
+  const handleOpenActionDestination = (action: ExecutedAgentActionRecord) => {
+    const bridge = agentBridgeRef.current;
+    if (!bridge) return;
+    if (action.destinationTab === 'library' && action.destinationPage) {
+      bridge.openMushafPage(action.destinationPage);
+      return;
+    }
+    if (action.destinationTab) {
+      bridge.navigateToTab(action.destinationTab);
+    }
+  };
+
+  const handleConfirmPendingAction = async (turnId: string, actionId: string) => {
+    const bridge = agentBridgeRef.current;
+    if (!bridge) return;
+    const turn = chatMessages.find((t) => t.id === turnId);
+    const target = turn?.actions?.find((a) => a.id === actionId);
+    if (!target || target.status !== 'pending_confirmation') return;
+
+    const executed = await executeWirdAgentAction(
+      {
+        id: target.id,
+        name: target.name,
+        args: target.args,
+        labelAr: target.labelAr,
+        requiresConfirmation: target.requiresConfirmation,
+      },
+      bridge,
+      { userConfirmed: true }
+    );
+
+    setChatMessages((prev) =>
+      prev.map((t) =>
+        t.id === turnId
+          ? {
+              ...t,
+              actions: (t.actions || []).map((a) => (a.id === actionId ? executed : a)),
+            }
+          : t
+      )
+    );
+  };
+
+  const handleCancelPendingAction = (turnId: string, actionId: string) => {
+    setChatMessages((prev) =>
+      prev.map((t) =>
+        t.id === turnId
+          ? {
+              ...t,
+              actions: (t.actions || []).map((a) =>
+                a.id === actionId
+                  ? { ...a, status: 'cancelled', summaryAr: `تم إلغاء الإجراء: ${a.labelAr}` }
+                  : a
+              ),
+            }
+          : t
+      )
+    );
+  };
+
+  const sendPrompt = async (
+    rawPrompt: string,
+    overrideHistory?: AdvisorChatTurn[],
+    overrideMode?: AdvisorThinkingMode
+  ) => {
+    const prompt = rawPrompt.trim();
+    if (!prompt || isStreaming) return;
+
+    const activeMode = overrideMode || thinkingMode;
+    const baseHistory = overrideHistory ?? chatMessages;
+
+    const userTurn: AdvisorChatTurn = {
+      id: AdvisorService.createTurnId('user'),
+      sender: 'user',
+      text: prompt,
+      timestamp: 'الآن',
     };
-  };
+    const assistantTurnId = AdvisorService.createTurnId('gemini');
+    const placeholderAssistant: AdvisorChatTurn = {
+      id: assistantTurnId,
+      sender: 'advisor',
+      text: '',
+      thoughts: '',
+      thinkingMode: activeMode,
+      timestamp: 'الآن',
+    };
 
-  const quickActions = [
-    {
-      id: 'analyze_history',
-      title: 'تحليل وتيرة الحفظ والمراجعة',
-      desc: 'فحص معدل الإنجاز والانتظام الفعلي',
-      contextType: 'general',
-      prompt: 'قم بتحليل سجلي القرآني للأسبوع الماضي وحدد نمط الالتزام وأهم نقاط القوة والتحسين.'
-    },
-    {
-      id: 'missed_tasks',
-      title: 'تشخيص أسباب صعوبة الالتزام',
-      desc: 'معالجة الانقطاع والتفويت بهدوء',
-      contextType: 'workload',
-      prompt: 'ما هي الأسباب المحتملة لصعوبة الالتزام بالخطة، وكيف أتفادى تفويت المهام القرآنية؟'
-    },
-    {
-      id: 'workload_adjust',
-      title: 'تعديل واقعي لحجم الورد اليومي',
-      desc: 'موازنة الحفظ والمراجعة مع وقتك',
-      contextType: 'workload',
-      prompt: 'اقترح تعديلاً واقعياً ومتوازناً لمقدار الحفظ والمراجعة اليومي ليتناسب مع وقتي المتاح دون إرهاق.'
-    },
-    {
-      id: 'revision_priorities',
-      title: 'تحديد أولويات المراجعة والتثبيت',
-      desc: 'فرز المقاطع والآيات الأكثر حاجة',
-      contextType: 'priorities',
-      prompt: 'ما هي أولويات المراجعة العاجلة لمقاطعي المتتبعة اليوم بناءً على درجات الرسوخ وتكرار الأخطاء؟'
-    },
-    {
-      id: 'weekly_summary',
-      title: 'ملخص الإنجاز الأسبوعي',
-      desc: 'قراءة الدقائق والآيات والأوجه',
-      contextType: 'weekly_summary',
-      prompt: 'قدم لي ملخصاً إحصائياً دقيقاً لإنجازي الأسبوعي مع نصيحة منهجية للمرحلة القادمة.'
-    },
-    {
-      id: 'session_organizer',
-      title: 'توزيع جلسة الحفظ (30 دقيقة)',
-      desc: 'تطبيق معادلة المراجعة قبل الجديد',
-      contextType: 'session',
-      prompt: 'كيف أنظم جلسة الحفظ اليومية في 30 دقيقة لتحقيق أقصى درجات الرسوخ ومنع التفلت؟'
+    const nextMessages = [...baseHistory, userTurn, placeholderAssistant];
+    setChatMessages(nextMessages);
+    setIsStreaming(true);
+    setStreamingTurnId(assistantTurnId);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const response = await AdvisorService.streamChatMessage({
+      message: prompt,
+      history: baseHistory,
+      userData: includeUserContext ? currentContextMetrics : { todayDate: currentContextMetrics.todayDate },
+      thinkingMode: activeMode,
+      includeUserContext,
+      signal: controller.signal,
+      callbacks: {
+        onThoughtDelta: (thoughtChunk) => {
+          setChatMessages((prev) =>
+            prev.map((turn) =>
+              turn.id === assistantTurnId
+                ? { ...turn, thoughts: `${turn.thoughts || ''}${thoughtChunk}` }
+                : turn
+            )
+          );
+        },
+        onAnswerDelta: (answerChunk) => {
+          setChatMessages((prev) =>
+            prev.map((turn) =>
+              turn.id === assistantTurnId
+                ? { ...turn, text: `${turn.text}${answerChunk}` }
+                : turn
+            )
+          );
+        },
+      },
+    });
+
+    // Execute any Gemini-proposed app actions against the live WIRD runtime bridge
+    let executedRecords: ExecutedAgentActionRecord[] = [];
+    let deferredNavProposal: AgentActionProposal | null = null;
+    const bridge = agentBridgeRef.current;
+
+    if (response.success && Array.isArray(response.actions) && response.actions.length > 0 && bridge) {
+      for (const proposal of response.actions) {
+        const isNavTool = NAVIGATION_TOOLS.has(proposal.name);
+        if (isNavTool && !deferredNavProposal) {
+          deferredNavProposal = proposal;
+        }
+        const record = await executeWirdAgentAction(proposal, bridge, {
+          userConfirmed: false,
+          deferNavigation: isNavTool,
+        });
+        executedRecords.push(record);
+      }
     }
-  ];
 
-  const handleRunQuickAction = async (action: typeof quickActions[0]) => {
-    if (isLoading) return;
-    setLastFailedPrompt(null);
+    abortControllerRef.current = null;
+    setIsStreaming(false);
+    setStreamingTurnId(null);
 
-    const userMsg = action.prompt;
-    const newMsgs: AdvisorChatTurn[] = [...chatMessages, { sender: 'user', text: userMsg, timestamp: 'الآن' }];
-    setChatMessages(newMsgs);
-    setIsLoading(true);
-
-    const userProfile: UserProfile = profile || StorageService.getProfile();
-    const portions = RetentionService.getPortions();
-    const weakVerses = RetentionService.getWeakVerses();
-
-    try {
-      const response = await AdvisorService.analyzeProgress(
-        action.contextType,
-        logs,
-        userProfile,
-        plans,
-        portions,
-        weakVerses,
-        userMsg,
-        chatMessages
-      );
-      setChatMessages([
-        ...newMsgs,
-        {
-          sender: 'advisor',
-          text: response.text,
-          isFallback: response.isFallback,
-          timestamp: 'الآن'
+    let finalTurnsSnapshot: AdvisorChatTurn[] = [];
+    setChatMessages((prev) => {
+      finalTurnsSnapshot = prev.map((turn) => {
+        if (turn.id !== assistantTurnId) return turn;
+        if (response.success) {
+          return {
+            ...turn,
+            text: response.text,
+            thoughts: response.thoughts || turn.thoughts || undefined,
+            model: response.model,
+            thinkingMode: response.thinkingMode || activeMode,
+            actions: executedRecords.length > 0 ? executedRecords : undefined,
+            isError: false,
+          };
         }
-      ]);
-    } catch {
-      setLastFailedPrompt(userMsg);
-      setChatMessages([
-        ...newMsgs,
-        {
-          sender: 'advisor',
-          text: 'تعذر إكمال التحليل الآن. بياناتك المحلية محفوظة بالكامل؛ يمكنك إعادة المحاولة.',
-          isFallback: true,
-          timestamp: 'الآن'
+        if (response.code === 'ABORTED' && turn.text.trim().length > 0) {
+          return {
+            ...turn,
+            isError: false,
+          };
         }
-      ]);
-    } finally {
-      setIsLoading(false);
+        return {
+          ...turn,
+          text:
+            response.errorMessage ||
+            'تعذر إتمام التحليل عبر Gemini حالياً. يرجى المحاولة مرة أخرى.',
+          isError: true,
+          errorCode: response.code,
+        };
+      });
+      return finalTurnsSnapshot;
+    });
+
+    // Persist chat history BEFORE executing any cross-page navigation so returning to Advisor preserves the reply
+    if (finalTurnsSnapshot.length > 0) {
+      saveAdvisorChat(finalTurnsSnapshot);
     }
-  };
 
-  const sendPromptText = async (rawQuery: string) => {
-    const query = rawQuery.trim();
-    if (!query || isLoading) return;
-    setLastFailedPrompt(null);
-
-    const newMsgs: AdvisorChatTurn[] = [...chatMessages, { sender: 'user', text: query, timestamp: 'الآن' }];
-    setChatMessages(newMsgs);
-    setIsLoading(true);
-
-    try {
-      const metrics = buildCurrentAnonymousMetrics();
-      const response = await AdvisorService.sendChatMessage(query, chatMessages, metrics);
-      setChatMessages([
-        ...newMsgs,
-        {
-          sender: 'advisor',
-          text: response.text,
-          isFallback: response.isFallback,
-          timestamp: 'الآن'
-        }
-      ]);
-    } catch {
-      setLastFailedPrompt(query);
-      setChatMessages([
-        ...newMsgs,
-        {
-          sender: 'advisor',
-          text: 'تعذر إرسال الرسالة الآن. لم تتأثر بيانات الحفظ؛ اضغط إعادة المحاولة عند استقرار الاتصال.',
-          isFallback: true,
-          timestamp: 'الآن'
-        }
-      ]);
-    } finally {
-      setIsLoading(false);
+    if (deferredNavProposal && bridge) {
+      const navToRun = deferredNavProposal;
+      window.setTimeout(() => {
+        void executeWirdAgentAction(navToRun, bridge, { deferNavigation: false });
+      }, 320);
     }
   };
 
-  const handleSendCustomMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userQuery.trim() || isLoading) return;
-    const q = userQuery.trim();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!userQuery.trim() || isStreaming) return;
+    const text = userQuery.trim();
     setUserQuery('');
-    await sendPromptText(q);
+    await sendPrompt(text);
+  };
+
+  const handleStopStreaming = () => {
+    abortControllerRef.current?.abort();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void handleSubmit();
+    }
   };
 
   const handleClearConversation = () => {
-    setLastFailedPrompt(null);
+    if (isStreaming) {
+      abortControllerRef.current?.abort();
+    }
+    setIsStreaming(false);
+    setStreamingTurnId(null);
     setChatMessages(clearAdvisorChat());
   };
 
-  const handleCopyTurn = (text: string, idx: number) => {
+  const handleRetryOrRegenerate = (assistantIndex: number) => {
+    if (isStreaming) return;
+    let userIndex = assistantIndex - 1;
+    while (userIndex >= 0 && chatMessages[userIndex].sender !== 'user') {
+      userIndex -= 1;
+    }
+    if (userIndex < 0) return;
+    const promptToResend = chatMessages[userIndex].text;
+    const priorHistory = chatMessages.slice(0, userIndex);
+    void sendPrompt(promptToResend, priorHistory);
+  };
+
+  const handleCopyTurn = (text: string, id: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(text);
-      setCopiedTurnIndex(idx);
+      setCopiedTurnId(id);
       window.setTimeout(() => {
-        setCopiedTurnIndex(prev => (prev === idx ? null : prev));
+        setCopiedTurnId((prev) => (prev === id ? null : prev));
       }, 2000);
     }
   };
 
-  const methodologies = [
-    {
-      title: 'طريقة التكرار الشنقيطية',
-      description: 'قراءة الآية أو المقطع بصوت مسموع من 15 إلى 30 مرة متتالية حتى تنطبع في الذاكرة السمعية والبصرية، مع عدم تجاوز الآية إلا بعد ربطها بسابقتها.',
-      tag: 'الأعلى رسوخاً',
-      tips: [
-        'اقرأ الآية الأولى 10 مرات نظراً من المصحف بتركيز تام.',
-        'اقرأها 10 مرات غيباً مع التثبت من كل حركة.',
-        'انتقل للآية التالية وكررها بالقدر ذاته.',
-        'اربط الآيتين معاً واقرأهما 5 مرات متتابعة قبل التجاوز.'
-      ]
-    },
-    {
-      title: 'قاعدة المراجعة قبل الحفظ الجديد',
-      description: 'أكبر أسباب التفلت البدء بالجديد وإهمال الماضي. اجعل ثلثي وقت الجلسة لورد الماضي (المراجعة الصغرى والكبرى) ثم اختم بالحفظ الجديد.',
-      tag: 'وقاية من التفلت',
-      tips: [
-        'خصص 70% من وقت جلستك للمراجعة والتثبيت.',
-        'خصص 30% فقط للحفظ الجديد.',
-        'ما حُفظ في أسبوع يُراجع يومياً طوال الأسبوع التالي.'
-      ]
-    },
-    {
-      title: 'الحفظ المقترن بالسماع المتقن',
-      description: 'الاستماع لقارئ متقن كالشيخ الحصري أو المنشاوي قبل البدء بالحفظ لتجنب اللحن الخفي والجلي وترسيخ الوقف والابتداء.',
-      tag: 'لتصحيح التلاوة',
-      tips: [
-        'استمع للمقطع المقرر 3 مرات قبل حفظه.',
-        'ردد مع القارئ بصوت خافت مع متابعة الرسم في المصحف.',
-        'اختبر نفسك غيباً عبر إخفاء الكلمات في جلسة الحفظ.'
-      ]
-    }
-  ];
-
-  const mnemonicRules = [
-    {
-      rule: 'قاعدة المجاورة والموافقة',
-      explanation: 'تأتي الآية موافقة للفظ الأقرب إليها في السياق ذاته أو الآية التي سبقتها مباشرة.'
-    },
-    {
-      rule: 'قاعدة الزيادة لموضع التفصيل',
-      explanation: 'إذا ورد لفظ مختصر في موضع ومفصل بزيادة حرف أو كلمة في موضع آخر، فالزيادة غالباً في السورة الأطول أو السياق الأكثر تفصيلاً.'
-    },
-    {
-      rule: 'قاعدة الترتيب الهجائي',
-      explanation: 'في كثير من الألفاظ المتشابهة في المصحف، يتقدم الموضع المبدوء بالحرف الأسبق هجائياً.'
-    },
-    {
-      rule: 'قاعدة الربط البصري بمواضع الصفحة',
-      explanation: 'تثبيت موقع الآية في أعلى الوجه أو وسطه أو ختامه يمنع التردد والالتباس أثناء التلاوة غيباً.'
-    }
-  ];
+  const hasRecordedStudyData =
+    (currentContextMetrics.memorizedAyahsCount || 0) > 0 ||
+    (currentContextMetrics.dueRevisionsCount || 0) > 0 ||
+    (currentContextMetrics.weakVersesCount || 0) > 0 ||
+    (currentContextMetrics.weeklyMinutes || 0) > 0 ||
+    (currentContextMetrics.enginePlansSummary?.length || 0) > 0;
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* 1. Compact Editorial Header & Navigation */}
-      <div data-testid="advisor-top-toolbar" className="wird-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+    <div
+      data-testid="gemini-advisor-workspace"
+      className="max-w-4xl mx-auto flex flex-col min-h-[calc(100dvh-10.5rem)] sm:min-h-[calc(100dvh-8.5rem)]"
+    >
+      {/* Unified Workspace Card */}
+      <div className="wird-card rounded-2xl flex flex-col flex-1 min-h-[520px] max-h-[calc(100dvh-9.5rem)] sm:max-h-[calc(100dvh-7.5rem)] overflow-hidden">
+        {/* Compact Top Bar */}
+        <div
+          data-testid="advisor-top-toolbar"
+          className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b border-[var(--wird-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 bg-[var(--wird-surface)]"
+        >
           <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-bold text-[var(--wird-text)] flex items-center gap-2 font-editorial-ar">
-              <Compass className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
-              <span>المستشار القرآني ومنهجيات الحفظ والتثبيت</span>
+            <h2 className="text-base sm:text-lg font-bold text-[var(--wird-text)] font-editorial-ar flex items-center gap-2">
+              <Brain className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+              <span className="truncate">مساعد وِرد الذكي</span>
             </h2>
+            <p className="text-[11px] sm:text-xs text-[var(--wird-muted)] mt-0.5 truncate">
+              <span>Gemini للتحليل والتخطيط والتحكم بالتطبيق</span>
+              <span aria-hidden="true"> · </span>
+              <span>
+                {advisorStatus === null
+                  ? 'جاري التحقق من الاتصال'
+                  : advisorStatus.available
+                    ? 'متصل بكامل صلاحيات الصفحات'
+                    : 'غير متصل بالخادم'}
+              </span>
+            </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 text-xs font-semibold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-            <span>
-              {advisorStatus?.available ? 'متصل' : 'يعمل محلياً دون اتصال'}
-            </span>
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+            {/* Thinking Depth Segmented Toggle */}
+            <div
+              role="group"
+              aria-label="مستوى التفكير والتحليل"
+              className="inline-flex items-center p-0.5 sm:p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setThinkingMode('balanced')}
+                aria-pressed={thinkingMode === 'balanced'}
+                disabled={isStreaming}
+                className={`min-h-11 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                  thinkingMode === 'balanced'
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] font-bold'
+                    : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                }`}
+              >
+                متوازن
+              </button>
+              <button
+                type="button"
+                onClick={() => setThinkingMode('deep')}
+                aria-pressed={thinkingMode === 'deep'}
+                disabled={isStreaming}
+                className={`min-h-11 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                  thinkingMode === 'deep'
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] font-bold'
+                    : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                }`}
+              >
+                تفكير عميق
+              </button>
+            </div>
+
+            {/* Study Data Context Toggle */}
+            <button
+              type="button"
+              onClick={() => setIncludeUserContext((prev) => !prev)}
+              aria-pressed={includeUserContext}
+              disabled={isStreaming}
+              title="إرفاق حالة التطبيق وبيانات حفظك الفعلية لمساعدة Gemini في التحليل والتعديل"
+              className={`min-h-11 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                includeUserContext
+                  ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
+                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+              }`}
+            >
+              <Database className="w-3.5 h-3.5 shrink-0" />
+              <span>بيانات حفظي</span>
+            </button>
+
+            {/* Clear / New Conversation */}
+            {chatMessages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearConversation}
+                aria-label="محادثة جديدة"
+                className="min-h-11 px-2.5 sm:px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-strong)] text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">محادثة جديدة</span>
+                <span className="sm:hidden">جديد</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <HorizontalScrollRail ariaLabel="التنقل داخل المستشار القرآني" activeKey={selectedTopic}>
-          <div role="group" aria-label="أقسام المستشار القرآني" className="flex items-center gap-2 pb-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setSelectedTopic('ai_advisor')}
-              aria-pressed={selectedTopic === 'ai_advisor'}
-              className={`shrink-0 snap-start flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl border transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-                selectedTopic === 'ai_advisor'
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-transparent font-bold'
-                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-              }`}
-            >
-              <Bot className="w-4 h-4" />
-              <span>المستشار الذكي وتحليل وتيرة الحفظ</span>
-            </button>
+        {/* Conversation Area */}
+        <div
+          ref={chatScrollRef}
+          role="log"
+          aria-label="محادثة المساعد الذكي"
+          aria-live="polite"
+          aria-relevant="additions text"
+          className="flex-1 overflow-y-auto px-4 sm:px-6 py-5"
+        >
+          {chatMessages.length === 0 ? (
+            /* Serene Empty State with Action-Capable Starters */
+            <div className="h-full flex flex-col justify-center max-w-2xl mx-auto py-4 sm:py-6 space-y-6">
+              <div className="text-center space-y-2">
+                <h3 className="text-xl sm:text-2xl font-bold text-[var(--wird-text)] font-editorial-ar">
+                  كيف أساعدك في تطبيق وِرد اليوم؟
+                </h3>
+                <p className="text-xs sm:text-sm text-[var(--wird-muted)] leading-relaxed max-w-xl mx-auto">
+                  ناقشني بحرية لإنشاء خطط حفظ تلقائياً، أو تعديل إعدادات أي صفحة، أو نقلك مباشرة لأي سورة أو صفحة في المصحف.
+                </p>
 
-            <button
-              type="button"
-              onClick={() => setSelectedTopic('methods')}
-              aria-pressed={selectedTopic === 'methods'}
-              className={`shrink-0 snap-start flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl border transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-                selectedTopic === 'methods'
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-transparent font-bold'
-                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>منهجيات الحفظ المعتمدة</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedTopic('mutashabihat_rules')}
-              aria-pressed={selectedTopic === 'mutashabihat_rules'}
-              className={`shrink-0 snap-start flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl border transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-                selectedTopic === 'mutashabihat_rules'
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-transparent font-bold'
-                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>قواعد ضبط المتشابهات</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedTopic('calculator')}
-              aria-pressed={selectedTopic === 'calculator'}
-              className={`shrink-0 snap-start flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl border transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-                selectedTopic === 'calculator'
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-transparent font-bold'
-                  : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-              }`}
-            >
-              <Calculator className="w-4 h-4" />
-              <span>حاسبة التخطيط القرآني</span>
-            </button>
-          </div>
-        </HorizontalScrollRail>
-      </div>
-
-      {/* VIEW 1: AI ADVISOR & PERSISTED CONVERSATION */}
-      {selectedTopic === 'ai_advisor' && (
-        <div className="space-y-4">
-          {/* Interactive Chat Workspace with Collapsible Quick Actions */}
-          <div className="wird-card rounded-2xl p-4 sm:p-5 flex flex-col min-h-[460px] max-h-[650px]">
-            <div className="space-y-3 pb-3 mb-3 border-b border-[var(--wird-border)]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[var(--wird-text)]">
-                    سجل الاستشارة ({chatMessages.length})
-                  </span>
-                  <span className="text-[11px] text-[var(--wird-muted)]">
-                    · لتنظيم الحفظ والمراجعة فقط
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={showQuickActions}
-                    onClick={() => setShowQuickActions(prev => !prev)}
-                    className={`min-h-11 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                      showQuickActions
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                        : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-                    }`}
-                  >
-                    <ListChecks className="w-3.5 h-3.5" />
-                    <span>استشارات سريعة</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showQuickActions ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {chatMessages.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={handleClearConversation}
-                      disabled={isLoading}
-                      className="min-h-11 px-3 py-1.5 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-strong)] text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>محادثة جديدة</span>
-                    </button>
-                  )}
-                </div>
+                {includeUserContext && (
+                  <p className="text-[11px] sm:text-xs text-[var(--wird-muted)] pt-1 font-mono tabular-nums">
+                    {hasRecordedStudyData ? (
+                      <>
+                        <span>حالة التطبيق المرفقة: </span>
+                        <span className="text-[var(--wird-text)] font-semibold">
+                          {currentContextMetrics.enginePlansSummary?.length || 0} خطة ذكية
+                        </span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="text-[var(--wird-text)] font-semibold">
+                          {currentContextMetrics.memorizedAyahsCount || 0} آية محفوظة
+                        </span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="text-[var(--wird-text)] font-semibold">
+                          {currentContextMetrics.dueRevisionsCount || 0} مستحق اليوم
+                        </span>
+                      </>
+                    ) : (
+                      <span>يمكنك طلب إنشاء أول خطة حفظ، أو تعديل المظهر والقارئ، أو الانتقال لأي صفحة مباشرة.</span>
+                    )}
+                  </p>
+                )}
               </div>
 
-              {showQuickActions && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-2 border-t border-[var(--wird-border)]">
-                  {quickActions.map(action => (
-                    <button
-                      key={action.id}
-                      type="button"
-                      onClick={() => {
-                        setShowQuickActions(false);
-                        void handleRunQuickAction(action);
-                      }}
-                      disabled={isLoading}
-                      className="min-h-11 p-3 bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] rounded-xl border border-[var(--wird-border)] text-right transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                    >
-                      <div className="font-bold text-xs text-[var(--wird-text)]">
-                        {action.title}
-                      </div>
-                      <div className="text-[11px] text-[var(--wird-muted)] mt-0.5">
-                        {action.desc}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+              {/* 4 Concise Action & Analysis Starters */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {STARTER_PROMPTS.map((starter) => (
+                  <button
+                    key={starter.id}
+                    type="button"
+                    disabled={isStreaming}
+                    onClick={() => void sendPrompt(starter.prompt)}
+                    className="min-h-11 p-4 rounded-xl bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-surface)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-right transition-colors space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] disabled:opacity-50"
+                  >
+                    <div className="text-xs sm:text-[13px] font-bold text-[var(--wird-text)]">
+                      {starter.title}
+                    </div>
+                    <div className="text-[11px] sm:text-xs text-[var(--wird-muted)] leading-relaxed">
+                      {starter.subtitle}
+                    </div>
+                  </button>
+                ))}
+              </div>
 
-            {/* Messages Thread */}
-            <div
-              ref={chatScrollRef}
-              role="log"
-              aria-label="محادثة المستشار القرآني"
-              aria-live="polite"
-              aria-relevant="additions"
-              className="flex-1 overflow-y-auto space-y-4 px-1"
-            >
+              <p className="text-center text-[11px] text-[var(--wird-muted)] leading-relaxed">
+                النص القرآني والتفسير المعتمد يُرجع إليهما دائماً من مصحف «وِرد» الموثق، وتُطلب موافقتك قبل أي حذف.
+              </p>
+            </div>
+          ) : (
+            /* Live Multi-Turn Streaming Thread */
+            <div className="space-y-5 max-w-3xl mx-auto">
               {chatMessages.map((msg, idx) => {
                 const isUser = msg.sender === 'user';
-                return (
-                  <div
-                    key={idx}
-                    className={`flex items-start gap-3 ${isUser ? 'flex-row-reverse' : ''}`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                        isUser
-                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                          : 'bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border border-[var(--wird-border)]'
-                      }`}
-                    >
-                      {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
-                    </div>
+                const isThisStreaming = isStreaming && msg.id === streamingTurnId;
 
-                    <div
-                      className={`p-4 rounded-2xl max-w-[86%] text-xs sm:text-[13px] leading-relaxed space-y-2 ${
-                        isUser
-                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] rounded-tl-xs font-medium'
-                          : 'bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-[var(--wird-text)] rounded-tr-xs'
-                      }`}
-                    >
-                      <div className="whitespace-pre-line leading-7">
+                if (isUser) {
+                  return (
+                    <div key={msg.id} className="flex items-start gap-2.5 flex-row-reverse">
+                      <div className="w-8 h-8 rounded-xl bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] flex items-center justify-center shrink-0 mt-0.5">
+                        <User className="w-4 h-4" />
+                      </div>
+                      <div className="px-4 py-3 rounded-2xl rounded-tl-xs bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] max-w-[85%] text-[13.5px] sm:text-sm leading-7 whitespace-pre-wrap">
                         {msg.text}
                       </div>
+                    </div>
+                  );
+                }
 
-                      {!isUser && (
-                        <div className="pt-2 border-t border-[var(--wird-border)] flex items-center justify-between gap-3 text-[10px] text-[var(--wird-muted)]">
+                return (
+                  <div key={msg.id} className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] flex items-center justify-center shrink-0 mt-0.5">
+                      <Brain className="w-4 h-4" />
+                    </div>
+
+                    <div className="flex-1 min-w-0 rounded-2xl rounded-tr-xs bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] px-4 sm:px-5 py-4 space-y-3">
+                      {/* Live Thinking Phase Indicator */}
+                      {isThisStreaming && !msg.text && (
+                        <div
+                          role="status"
+                          className="flex items-center gap-2 text-xs font-semibold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
                           <span>
-                            {msg.isFallback
-                              ? 'تحليل عبر المحرك المنهجي المحلي'
-                              : 'تحليل سياقي للمستشار'}
+                            {msg.thinkingMode === 'deep'
+                              ? 'يفكر Gemini بعمق ويجهّز الإجراءات...'
+                              : 'يفكر Gemini ويجهّز الرد...'}
                           </span>
+                        </div>
+                      )}
+
+                      {/* Collapsible Gemini Reasoning Summary */}
+                      {msg.thoughts && msg.thoughts.trim().length > 0 && (
+                        <details
+                          data-testid="gemini-thinking-trace"
+                          className="rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] px-3.5 py-2.5 text-xs"
+                        >
+                          <summary className="cursor-pointer select-none font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] flex items-center justify-between gap-2 list-none">
+                            <span>مسار التفكير والتحليل</span>
+                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                          </summary>
+                          <div
+                            dir="auto"
+                            className="mt-2.5 pt-2.5 border-t border-[var(--wird-border)] max-h-56 overflow-y-auto pe-1"
+                          >
+                            <SafeMarkdownView text={msg.thoughts} compact />
+                          </div>
+                        </details>
+                      )}
+
+                      {/* Executed / Pending-Confirmation App Actions */}
+                      {Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                        <div className="space-y-2" data-testid="gemini-actions-list">
+                          {msg.actions.map((act) => {
+                            if (act.status === 'pending_confirmation') {
+                              return (
+                                <div
+                                  key={act.id}
+                                  data-testid="gemini-action-confirm-card"
+                                  className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-3 space-y-2.5"
+                                >
+                                  <div className="flex items-start gap-2 text-xs text-[var(--wird-text)]">
+                                    <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                      <div className="font-bold">يتطلب تأكيدك قبل التنفيذ</div>
+                                      <div className="text-[var(--wird-muted)] leading-relaxed">{act.labelAr}</div>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleConfirmPendingAction(msg.id, act.id)}
+                                      className="min-h-9 px-3 py-1.5 rounded-lg bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] text-xs font-bold hover:opacity-90 transition-opacity"
+                                    >
+                                      تأكيد التنفيذ
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCancelPendingAction(msg.id, act.id)}
+                                      className="min-h-9 px-3 py-1.5 rounded-lg border border-[var(--wird-border)] bg-[var(--wird-surface)] text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] transition-colors"
+                                    >
+                                      إلغاء
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            const isSuccess = act.status === 'executed';
+                            const isCancelled = act.status === 'cancelled';
+
+                            return (
+                              <div
+                                key={act.id}
+                                data-testid="gemini-action-card"
+                                data-action-name={act.name}
+                                data-action-status={act.status}
+                                className={`rounded-xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs ${
+                                  isSuccess
+                                    ? 'bg-[var(--wird-surface)] border-[var(--wird-border-gold)]'
+                                    : isCancelled
+                                      ? 'bg-[var(--wird-surface)] border-[var(--wird-border)] opacity-75'
+                                      : 'bg-red-500/8 border-red-500/30'
+                                }`}
+                              >
+                                <div className="flex items-start gap-2 min-w-0 flex-1">
+                                  {isSuccess ? (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                  ) : isCancelled ? (
+                                    <XCircle className="w-4 h-4 text-[var(--wird-muted)] shrink-0 mt-0.5" />
+                                  ) : (
+                                    <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="leading-relaxed text-[var(--wird-text)] font-medium">
+                                    {act.summaryAr}
+                                  </span>
+                                </div>
+
+                                {isSuccess && act.destinationTab && act.destinationTab !== 'advisor' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenActionDestination(act)}
+                                    className="min-h-9 self-end sm:self-auto px-3 py-1.5 rounded-lg bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-accent-soft)] border border-[var(--wird-border-gold)] text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                                  >
+                                    <span>{act.destinationLabelAr || 'فتح الصفحة'}</span>
+                                    <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Error vs. Normal Formatted Gemini Answer */}
+                      {msg.isError ? (
+                        <div className="space-y-3">
+                          <div className="flex items-start gap-2 text-xs sm:text-sm text-red-700 dark:text-red-300 leading-relaxed">
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <span>{msg.text}</span>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => handleCopyTurn(msg.text, idx)}
-                            aria-label="نسخ رد المستشار"
-                            className="inline-flex items-center gap-1 hover:text-[var(--wird-text)] transition-colors"
+                            onClick={() => handleRetryOrRegenerate(idx)}
+                            className="min-h-10 px-3.5 py-1.5 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 hover:border-[var(--wird-accent)] transition-colors"
                           >
-                            {copiedTurnIndex === idx ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                <span>تم النسخ</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                <span>نسخ</span>
-                              </>
-                            )}
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>إعادة المحاولة</span>
                           </button>
+                        </div>
+                      ) : (
+                        msg.text && <SafeMarkdownView text={msg.text} />
+                      )}
+
+                      {/* Quiet Action & Metadata Footer */}
+                      {!isThisStreaming && !msg.isError && (msg.text || (msg.actions && msg.actions.length > 0)) && (
+                        <div className="pt-2.5 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--wird-muted)]">
+                          <span>
+                            Gemini
+                            <span aria-hidden="true"> · </span>
+                            {msg.thinkingMode === 'deep' ? 'تفكير عميق' : 'متوازن'}
+                          </span>
+
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => handleRetryOrRegenerate(idx)}
+                              aria-label="إعادة توليد الإجابة"
+                              className="inline-flex items-center gap-1 hover:text-[var(--wird-text)] transition-colors py-1"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>إعادة توليد</span>
+                            </button>
+
+                            {(msg.text || (msg.actions && msg.actions.length > 0)) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyTurn(
+                                    msg.text.trim() ||
+                                      (msg.actions || []).map((a) => a.summaryAr).join('\n'),
+                                    msg.id
+                                  )
+                                }
+                                aria-label="نسخ الرد"
+                                className="inline-flex items-center gap-1 hover:text-[var(--wird-text)] transition-colors py-1"
+                              >
+                                {copiedTurnId === msg.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    <span>تم النسخ</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>نسخ</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
                   </div>
                 );
               })}
-
-              {isLoading && (
-                <div role="status" className="flex items-center gap-2 text-xs text-[var(--wird-muted)] py-2">
-                  <RefreshCw className="w-3.5 h-3.5 text-[var(--wird-accent)] animate-spin" />
-                  <span>يحلل المستشار سؤالك ومؤشرات تقدمك...</span>
-                </div>
-              )}
-
-              {lastFailedPrompt && !isLoading && (
-                <div className="flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => void sendPromptText(lastFailedPrompt)}
-                    className="min-h-9 px-3 py-1.5 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>إعادة محاولة آخر سؤال</span>
-                  </button>
-                </div>
-              )}
             </div>
+          )}
+        </div>
 
-            {/* Input Form */}
-            <form onSubmit={handleSendCustomMessage} className="mt-4 pt-3 border-t border-[var(--wird-border)] flex items-center gap-2">
-              <input
-                type="text"
-                aria-label="رسالتك إلى المستشار القرآني"
-                maxLength={500}
+        {/* Multi-Line Composer */}
+        <div className="px-4 sm:px-5 py-3.5 border-t border-[var(--wird-border)] bg-[var(--wird-surface)]">
+          <form onSubmit={handleSubmit} className="max-w-3xl mx-auto space-y-1.5">
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                aria-label="رسالتك إلى المساعد الذكي"
+                maxLength={2000}
                 value={userQuery}
-                onChange={e => setUserQuery(e.target.value)}
-                placeholder="اكتب سؤالك عن خطتك، علاج النسيان، أو ضبط المتشابهات..."
-                disabled={isLoading}
-                className="flex-1 min-h-11 px-4 py-2.5 bg-[var(--wird-surface-muted)] rounded-xl border border-[var(--wird-border)] text-xs sm:text-sm text-[var(--wird-text)] placeholder:text-[var(--wird-muted)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+                onChange={(e) => setUserQuery(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="اطلب من Gemini خطة أو تعديلاً أو نقلك لأي صفحة..."
+                disabled={isStreaming}
+                className="flex-1 min-h-11 max-h-36 resize-none px-4 py-2.5 bg-[var(--wird-surface-muted)] rounded-xl border border-[var(--wird-border)] text-xs sm:text-sm leading-6 text-[var(--wird-text)] placeholder:text-[var(--wird-muted)]/75 focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)] disabled:opacity-60"
               />
-              <button
-                type="submit"
-                disabled={isLoading || !userQuery.trim()}
-                aria-label="إرسال الرسالة"
-                className="min-h-11 min-w-11 p-2.5 bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-50 text-[var(--wird-primary-ink)] rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                title="إرسال"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
 
-      {/* VIEW 2: METHODOLOGIES */}
-      {selectedTopic === 'methods' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {methodologies.map((m, idx) => (
-            <div key={idx} className="wird-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
-              <div className="space-y-2">
-                <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                  {m.tag}
-                </span>
-                <h3 className="font-bold text-base text-[var(--wird-text)] font-editorial-ar">
-                  {m.title}
-                </h3>
-                <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
-                  {m.description}
-                </p>
-              </div>
-
-              <div className="bg-[var(--wird-surface-muted)] p-3.5 rounded-xl border border-[var(--wird-border)] space-y-1.5 text-xs text-[var(--wird-text)]">
-                <div className="font-bold text-[11px] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">خطوات التطبيق:</div>
-                {m.tips.map((tip, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed">
-                    <span className="text-[var(--wird-accent)] font-bold">•</span>
-                    <span>{tip}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* VIEW 3: MUTASHABIHAT RULES */}
-      {selectedTopic === 'mutashabihat_rules' && (
-        <div className="space-y-4">
-          <p className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] px-4 py-2.5 text-[11px] leading-6 text-[var(--wird-text)]">
-            هذه الملاحظات وسائل تذكّر مساعدة وليست قواعد قطعية لضبط ألفاظ القرآن؛ المرجع دائماً المصحف المعتمد والمراجعة على شيخ متقن.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {mnemonicRules.map((rule, idx) => (
-              <div key={idx} className="wird-card rounded-2xl p-5 space-y-2">
-                <div className="font-bold text-sm text-[var(--wird-primary)] dark:text-[var(--wird-accent)] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[var(--wird-accent)]" />
-                  <span>{rule.rule}</span>
-                </div>
-                <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
-                  {rule.explanation}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* VIEW 4: CALCULATOR */}
-      {selectedTopic === 'calculator' && (
-        <div className="wird-card rounded-2xl p-5 sm:p-6 space-y-5">
-          <div>
-            <h3 className="font-bold text-base text-[var(--wird-text)] flex items-center gap-2">
-              <Calculator className="w-5 h-5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-              <span>حاسبة التخطيط القرآني التقديرية</span>
-            </h3>
-            <p className="text-xs text-[var(--wird-muted)] mt-1">
-              احسب الزمن المتوقع لإتمام هدفك القرآني بحسب الوقت المتاح يومياً
-            </p>
-          </div>
-
-          <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[var(--wird-text)] font-semibold mb-1.5">
-                  الهدف القرآني المراد حفظه:
-                </label>
-                <select
-                  aria-label="الهدف القرآني المراد حفظه"
-                  value={targetAjza}
-                  onChange={e => setTargetAjza(Number(e.target.value))}
-                  className="w-full min-h-11 px-3 py-2 bg-[var(--wird-surface-muted)] text-[var(--wird-text)] rounded-xl border border-[var(--wird-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+              {isStreaming ? (
+                <button
+                  type="button"
+                  onClick={handleStopStreaming}
+                  aria-label="إيقاف التوليد"
+                  title="إيقاف التوليد"
+                  className="min-h-11 min-w-11 px-3 bg-[var(--wird-surface-muted)] hover:border-red-400 border border-[var(--wird-border-strong)] text-[var(--wird-text)] rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] shrink-0"
                 >
-                  <option value={1}>جزء واحد (20 صفحة)</option>
-                  <option value={3}>3 أجزاء (60 صفحة)</option>
-                  <option value={5}>5 أجزاء (100 صفحة)</option>
-                  <option value={10}>10 أجزاء (200 صفحة)</option>
-                  <option value={30}>القرآن كاملاً (604 صفحة)</option>
-                </select>
-              </div>
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span className="hidden sm:inline">إيقاف</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!userQuery.trim()}
+                  aria-label="إرسال الرسالة"
+                  title="إرسال"
+                  className="min-h-11 min-w-11 p-2.5 bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-45 text-[var(--wird-primary-ink)] rounded-xl inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] shrink-0"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              )}
+            </div>
 
-              <div className="space-y-2">
-                <label className="block text-[var(--wird-text)] font-semibold">
-                  الوقت المتاح يومياً (دقائق):
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="number"
-                    aria-label="الوقت المتاح يومياً بالدقائق"
-                    min={15}
-                    max={180}
-                    value={dailyMinutesInput}
-                    onChange={e => setDailyMinutesInput(e.target.value)}
-                    onBlur={() => setDailyMinutesInput(String(safeDailyMinutes))}
-                    className="w-28 min-h-11 px-3 py-2 bg-[var(--wird-surface-muted)] text-[var(--wird-text)] rounded-xl border border-[var(--wird-border)] font-mono tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
-                  />
-                  {[15, 30, 45, 60, 90].map(mins => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setDailyMinutesInput(String(mins))}
-                      aria-pressed={Number(dailyMinutesInput) === mins}
-                      className={`min-h-11 px-3 py-2 rounded-xl border font-bold font-mono tabular-nums transition-colors ${
-                        Number(dailyMinutesInput) === mins
-                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-transparent'
-                          : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-[var(--wird-border)]'
-                      }`}
-                    >
-                      {mins} د
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="flex items-center justify-between text-[11px] text-[var(--wird-muted)] px-1">
+              <span className="hidden sm:inline">Enter للإرسال · Shift+Enter لسطر جديد</span>
+              <span className="sm:hidden">اسأل أو اطلب تنفيذ أي إجراء</span>
+              {userQuery.length > 1500 && (
+                <span className="font-mono tabular-nums">{userQuery.length} / 2000</span>
+              )}
             </div>
-          </div>
-
-          {/* Result Summary */}
-          <div className="p-4 sm:p-5 bg-[var(--wird-surface-muted)] rounded-2xl border border-[var(--wird-border)] space-y-2.5 text-xs">
-            <div className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-              الخلاصة التقديرية للحفظ المتزن:
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="rounded-xl bg-[var(--wird-surface)] px-3.5 py-2.5 border border-[var(--wird-border)]">
-                <span className="text-[var(--wird-muted)]">المدة التقديرية: </span>
-                <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-mono tabular-nums">
-                  {estimatedDays} يوماً
-                </span>
-              </div>
-              <div className="rounded-xl bg-[var(--wird-surface)] px-3.5 py-2.5 border border-[var(--wird-border)]">
-                <span className="text-[var(--wird-muted)]">المقدار اليومي المقترح: </span>
-                <span className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                  {safeDailyMinutes >= 45 ? 'صفحة كاملة' : safeDailyMinutes >= 25 ? 'نصف صفحة' : '3-5 آيات'}
-                </span>
-              </div>
-            </div>
-          </div>
+          </form>
         </div>
-      )}
+      </div>
     </div>
   );
 };

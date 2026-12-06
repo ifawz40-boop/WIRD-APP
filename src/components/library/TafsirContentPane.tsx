@@ -134,8 +134,29 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
   const [tasbihFeedback, setTasbihFeedback] = useState<'idle' | 'added' | 'exists'>('idle');
   const [viewMode, setViewMode] = useState<'single_ayah' | 'page_overview'>('single_ayah');
   const [showSettings, setShowSettings] = useState(false);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const tasbihTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!showSettings) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setShowSettings(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowSettings(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showSettings]);
 
   const [mutashabihatMatches, setMutashabihatMatches] = useState<ResolvedMutashabihMatch[]>([]);
 
@@ -308,19 +329,20 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-[var(--wird-surface)] text-[var(--wird-text)]">
-      {/* Slim Single-Row Header + Collapsible Tafsir Settings Popover */}
+      {/* Slim Single-Row Header + Floating Collapsible Tafsir Settings Popover */}
       <div
-        className={`flex flex-col border-b border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/95 shrink-0 ${
-          compactHeader ? 'px-3 py-2' : 'px-4 py-2.5 sm:px-5'
+        ref={headerRef}
+        className={`relative z-20 flex flex-col border-b border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/95 shrink-0 ${
+          compactHeader ? 'px-2.5 sm:px-3.5 py-2' : 'px-3.5 py-2.5 sm:px-5'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           {/* Book Title & Active Ayah */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div
               className={`${
-                compactHeader ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
-              } bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] flex items-center justify-center shadow-xs shrink-0 border border-[var(--wird-border-gold)]`}
+                compactHeader ? 'hidden lg:flex w-7 h-7 rounded-lg' : 'hidden sm:flex w-8 h-8 rounded-xl'
+              } bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] items-center justify-center shadow-xs shrink-0 border border-[var(--wird-border-gold)]`}
             >
               <BookOpen className="w-3.5 h-3.5" />
             </div>
@@ -334,9 +356,11 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                 {currentBookName}
               </h2>
               <p className="text-[11px] text-[var(--wird-muted)] truncate tabular-nums">
-                سورة {surah?.name || ayah.surahNumber} · الآية {ayah.numberInSurah}
+                سورة {surah?.name || ayah.surahNumber} · آية {ayah.numberInSurah}
                 {pageNumber ? ` · ص ${pageNumber}` : ''}
-                {!compactHeader && currentAuthor ? ` · ${currentAuthor}` : ''}
+                {!compactHeader && currentAuthor && (
+                  <span className="hidden sm:inline"> · {currentAuthor}</span>
+                )}
               </p>
             </div>
           </div>
@@ -350,14 +374,14 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                 disabled={isLoading || !rawText}
                 aria-label="نسخ الآية والتفسير"
                 title="نسخ الآية والتفسير للمشاركة"
-                className={`order-3 min-h-9 min-w-9 px-2 py-1 rounded-lg border transition-all text-[11px] font-bold flex items-center justify-center gap-1 ${
+                className={`order-3 hidden sm:flex min-h-9 min-w-9 px-2 py-1 rounded-lg border transition-all text-[11px] font-bold items-center justify-center gap-1 ${
                   copied
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                     : 'bg-[var(--wird-surface)] border-[var(--wird-border-strong)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
                 } disabled:opacity-40`}
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5 text-[var(--wird-muted)]" />}
-                <span className="hidden sm:inline">{copied ? 'تم النسخ' : 'نسخ'}</span>
+                <span>{copied ? 'تم النسخ' : 'نسخ'}</span>
               </button>
             )}
 
@@ -436,13 +460,13 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
           </div>
         )}
 
-        {/* Collapsible Tafsir Settings Drawer (Compact, Organized, Zero Clutter by Default) */}
+        {/* Floating Collapsible Tafsir Settings Popover (Never Crushes Reading Body Height) */}
         {showSettings && (
           <div
             role="region"
             aria-label="لوحة إعدادات التفسير"
             data-testid="tafsir-settings-panel"
-            className="mt-2.5 pt-2.5 border-t border-[var(--wird-border)] space-y-2.5 text-xs"
+            className="absolute inset-x-2 sm:inset-x-3 top-[calc(100%+4px)] z-30 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] shadow-2xl p-3 space-y-2.5 text-xs max-h-[min(320px,55dvh)] overflow-y-auto overscroll-contain animate-in fade-in duration-150"
           >
             {/* Row 1: Tafsir Book Edition + Font Size */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -500,7 +524,10 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                   <button
                     type="button"
                     aria-pressed={desktopLayout === 'panel'}
-                    onClick={() => onChangeDesktopLayout('panel')}
+                    onClick={() => {
+                      onChangeDesktopLayout('panel');
+                      setShowSettings(false);
+                    }}
                     className={`min-h-8 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
                       desktopLayout === 'panel'
                         ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
@@ -513,7 +540,10 @@ export const TafsirContentPane: React.FC<TafsirContentPaneProps> = ({
                   <button
                     type="button"
                     aria-pressed={desktopLayout === 'replace_opposite'}
-                    onClick={() => onChangeDesktopLayout('replace_opposite')}
+                    onClick={() => {
+                      onChangeDesktopLayout('replace_opposite');
+                      setShowSettings(false);
+                    }}
                     className={`min-h-8 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
                       desktopLayout === 'replace_opposite'
                         ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'

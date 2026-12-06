@@ -90,7 +90,26 @@ export const SessionTafsirPanel: React.FC<{ ayah: Ayah }> = ({ ayah }) => {
           </div>
           {loading ? <p role="status" className="flex items-center gap-2 text-sm text-[var(--wird-muted)]"><Loader2 className="h-4 w-4 animate-spin" /> جارٍ تحميل التفسير…</p>
             : error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-rose-700 dark:text-rose-300"><span>تعذر تحميل التفسير الآن.</span><button type="button" onClick={() => setRetry(value => value + 1)} className="inline-flex min-h-10 items-center gap-2 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] px-3 hover:bg-[var(--wird-surface-muted)]"><RefreshCw className="h-4 w-4" /> إعادة المحاولة</button></div>
-              : <div className="space-y-2 text-sm leading-8 text-[var(--wird-text)]">{parseTafsirToSegments(text).map(segment => <span key={segment.id}>{segment.text}</span>)}</div>}
+              : (
+                <div className="space-y-2.5 text-sm leading-8 text-[var(--wird-text)] text-right">
+                  {parseTafsirToSegments(text).map(segment => {
+                    if (segment.type === 'paragraph_break') {
+                      return <div key={segment.id} className="h-1.5" aria-hidden="true" />;
+                    }
+                    if (segment.type === 'ayah_quote') {
+                      return (
+                        <span
+                          key={segment.id}
+                          className="font-quran text-[var(--wird-accent)] font-bold bg-[var(--wird-accent-soft)] px-1.5 py-0.5 rounded-md inline-block mx-1 border border-[var(--wird-border-gold)]"
+                        >
+                          {segment.text}
+                        </span>
+                      );
+                    }
+                    return <span key={segment.id}>{segment.text} </span>;
+                  })}
+                </div>
+              )}
           <p className="border-t border-[var(--wird-border)] pt-3 text-[11px] leading-6 text-[var(--wird-muted)]">التفسير من كتب معتمدة عبر المصدر المحدد؛ يُعرض للتدبر ولا يستبدل الرجوع لأهل العلم.</p>
           <AsbabAlNuzulSection ayah={ayah} />
           <RelatedHadithPanel ayah={ayah} />

@@ -3,6 +3,7 @@ import {
   Volume2,
   Play,
   Pause,
+  Loader2,
   Star,
   Copy,
   Check,
@@ -26,6 +27,7 @@ interface AdhkarCardProps {
   isCopied: boolean;
   isPlaying: boolean;
   isPaused: boolean;
+  isAudioLoading?: boolean;
   resolvedAyahs?: Ayah[];
   fontScale: AdhkarFontScale;
   showVirtueAndSource: boolean;
@@ -67,6 +69,7 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
   isCopied,
   isPlaying,
   isPaused,
+  isAudioLoading = false,
   resolvedAyahs,
   fontScale,
   showVirtueAndSource,
@@ -80,6 +83,7 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
 }) => {
   const formattedIndex = String(indexNumber).padStart(2, '0');
   const repeatLabel = targetCount === 1 ? 'مرة واحدة' : `${targetCount} مرات`;
+  const isAudioActive = isPlaying || isPaused || isAudioLoading;
 
   const handleCardClick = () => {
     if (!isCompleted) {
@@ -92,7 +96,9 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
       id={`adhkar-card-${item.id}`}
       onClick={handleCardClick}
       className={`wird-card p-5 md:p-6 transition-all duration-150 ${
-        isCompleted
+        isAudioActive
+          ? 'border-[var(--wird-border-gold)] ring-1 ring-[var(--wird-accent)]/50'
+          : isCompleted
           ? 'border-emerald-600/35 dark:border-emerald-400/35 bg-emerald-50/35 dark:bg-emerald-950/15 opacity-90'
           : 'cursor-pointer hover:border-[var(--wird-border-gold)] active:scale-[0.995]'
       }`}
@@ -127,34 +133,45 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
           className="flex items-center gap-1.5 shrink-0"
           onClick={e => e.stopPropagation()}
         >
-          {item.kind === 'quran' && (
-            <button
-              type="button"
-              onClick={onPlayAudio}
-              className={`min-h-11 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                isPlaying
-                  ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
-                  : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
-              }`}
-            >
-              {isPlaying ? (
-                <>
-                  <Pause className="w-3.5 h-3.5" />
-                  <span>إيقاف</span>
-                </>
-              ) : isPaused ? (
-                <>
-                  <Play className="w-3.5 h-3.5" />
-                  <span>استئناف</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>تلاوة</span>
-                </>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onPlayAudio}
+            aria-pressed={isPlaying}
+            aria-label={
+              isPlaying
+                ? `إيقاف ${item.title}`
+                : item.kind === 'quran'
+                ? `تلاوة ${item.title}`
+                : `استماع إلى ${item.title}`
+            }
+            className={`min-h-11 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+              isPlaying
+                ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
+                : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
+            }`}
+          >
+            {isAudioLoading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>جارٍ التشغيل</span>
+              </>
+            ) : isPlaying ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                <span>إيقاف</span>
+              </>
+            ) : isPaused ? (
+              <>
+                <Play className="w-3.5 h-3.5" />
+                <span>استئناف</span>
+              </>
+            ) : (
+              <>
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>{item.kind === 'quran' ? 'تلاوة' : 'استماع'}</span>
+              </>
+            )}
+          </button>
 
           <button
             type="button"

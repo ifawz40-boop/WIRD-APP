@@ -4,6 +4,7 @@ const CONTENT_CACHE_NAME = 'wird-app-content-v1';
 const MUSHAF_PAGE_CACHE_NAME = 'wird-app-mushaf-v1';
 const PINNED_MUSHAF_PAGE_CACHE_NAME = 'wird-app-mushaf-pinned-v1';
 const SEERAH_AUDIO_CACHE_NAME = 'wird-app-seerah-audio-v1';
+const ADHKAR_RUQYAH_DYNAMIC_CACHE_NAME = 'wird-app-adhkar-ruqyah-audio-v1';
 const MAX_MUSHAF_PAGE_CACHE_ENTRIES = 24;
 const MAX_OFFLINE_PACKAGE_ASSETS = 2000;
 const OFFLINE_MANIFEST_REQUEST_TIMEOUT_MS = 15000;
@@ -30,7 +31,8 @@ const OFFLINE_ASSET_CONTENT_TYPES = {
   '.ttf': ['font/ttf', 'application/x-font-ttf', 'application/octet-stream'],
   '.otf': ['font/otf', 'application/x-font-opentype', 'application/octet-stream'],
   '.json': ['application/json', 'text/json'],
-  '.webmanifest': ['application/manifest+json', 'application/json']
+  '.webmanifest': ['application/manifest+json', 'application/json'],
+  '.mp3': ['audio/mpeg', 'audio/mp3']
 };
 function offlineAssetExtension(pathname) {
   const match = pathname.toLowerCase().match(/\.[a-z0-9]+$/);
@@ -296,7 +298,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => Promise.all(
       cacheNames
-        .filter((name) => name.startsWith('wird-app-') && name !== CACHE_NAME && name !== AUDIO_CACHE_NAME && name !== CONTENT_CACHE_NAME && name !== MUSHAF_PAGE_CACHE_NAME && name !== PINNED_MUSHAF_PAGE_CACHE_NAME && name !== SEERAH_AUDIO_CACHE_NAME)
+        .filter((name) => name.startsWith('wird-app-') && name !== CACHE_NAME && name !== AUDIO_CACHE_NAME && name !== CONTENT_CACHE_NAME && name !== MUSHAF_PAGE_CACHE_NAME && name !== PINNED_MUSHAF_PAGE_CACHE_NAME && name !== SEERAH_AUDIO_CACHE_NAME && name !== ADHKAR_RUQYAH_DYNAMIC_CACHE_NAME)
         .map((name) => caches.delete(name))
     )).then(() => pruneUnlicensedEveryAyahAudioCache())
       .then(() => self.clients.claim())
@@ -360,6 +362,27 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin &&
       url.pathname.startsWith('/data/seerah/') &&
       url.pathname.endsWith('.json')) {
+    event.respondWith((async () => {
+      const contentCache = await caches.open(CONTENT_CACHE_NAME);
+      const cached = await contentCache.match(req);
+      if (cached && isValidOfflineAssetResponse(url.pathname, cached)) return cached;
+      try {
+        const networkResponse = await fetchWithTimeout(req, {}, OFFLINE_ASSET_REQUEST_TIMEOUT_MS);
+        if (isValidOfflineAssetResponse(url.pathname, networkResponse)) {
+          await contentCache.put(req, networkResponse.clone());
+        }
+        return networkResponse;
+      } catch {
+        return cached || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Bundled Adhkar & Ruqyah Prophetic audio assets: cache-first in CONTENT_CACHE_NAME for instant offline playback.
+  if (url.origin === self.location.origin &&
+      url.pathname.startsWith('/audio/adhkar/') &&
+      (url.pathname.endsWith('.mp3') || url.pathname.endsWith('.json'))) {
     event.respondWith((async () => {
       const contentCache = await caches.open(CONTENT_CACHE_NAME);
       const cached = await contentCache.match(req);

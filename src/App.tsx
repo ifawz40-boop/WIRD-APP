@@ -44,6 +44,7 @@ import {
   saveAppZoomPercent,
   subscribeAppZoom,
 } from './services/appZoomPreferences';
+import type { WirdAgentRuntimeBridge } from './services/wirdAgentExecutor';
 
 // Lazy loaded views for optimal chunking and initial load performance
 const QuranLibraryView = React.lazy(() => import('./components/library/QuranLibraryView').then(m => ({ default: m.QuranLibraryView })));
@@ -327,7 +328,7 @@ export default function App() {
     revision: 'المراجعة والتثبيت',
     tests: 'اختبارات الحفظ',
     progress: 'التقدم والإنجاز',
-    advisor: 'المستشار القرآني',
+    advisor: 'المساعد الذكي',
     adhkar: 'الأذكار والأدعية اليومية',
     seerah: 'السيرة النبوية الشريفة',
     series: 'السلاسل المرئية والدروس',
@@ -830,11 +831,6 @@ export default function App() {
           onInstallPwa={handleTriggerPwaInstall}
           isSidebarOpen={isDesktop ? isDesktopSidebarOpen : isMobileMenuOpen}
           onToggleSidebar={handleToggleSidebar}
-          appZoomPercent={appZoomPercent}
-          onChangeAppZoom={(nextPercent) => {
-            setAppZoomPercent(saveAppZoomPercent(nextPercent));
-            flashZoomHud();
-          }}
         />
 
         {/* PWA Update Ready Banner */}
@@ -967,8 +963,37 @@ export default function App() {
                 <QuranAdvisorView
                   profile={profile}
                   plans={plans}
+                  enginePlans={enginePlans}
                   logs={logs}
+                  themePrefs={themePrefs}
                   onStartSessionWithSurah={handleStartSession}
+                  agentBridge={{
+                    navigateToTab: (tab, opts) => {
+                      if (tab === 'seerah' && (opts?.seerahChapterId || opts?.seerahView)) {
+                        navigateTo({
+                          tab: 'seerah',
+                          seerahChapterId: opts.seerahChapterId,
+                          seerahView: opts.seerahView,
+                        });
+                      } else {
+                        handleNavigate(tab);
+                      }
+                    },
+                    openMushafPage: (page, khatmaId) => handleResumeReadingKhatma(page, khatmaId),
+                    startSession: (surahNumber, startAyah, endAyah, mode) =>
+                      handleStartSession(surahNumber, startAyah, endAyah, mode),
+                    getProfile: () => StorageService.getProfile(),
+                    saveProfile: handleSaveProfile,
+                    getEnginePlans: () => StorageService.getEnginePlans(),
+                    saveEnginePlans: handleUpdateEnginePlans,
+                    updateThemePreferences: (partial) => {
+                      const updated = saveThemePreferences(partial);
+                      setThemePrefs(updated);
+                    },
+                    setThemeMode: handleSetThemeMode,
+                    addWeakVerse: handleAddVerseToRevision,
+                    showToast,
+                  } satisfies WirdAgentRuntimeBridge}
                 />
               )}
 

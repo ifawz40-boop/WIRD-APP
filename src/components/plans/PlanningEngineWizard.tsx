@@ -508,7 +508,7 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
                 className="min-h-11 px-3.5 py-2 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] text-[var(--wird-text)] hover:border-[var(--wird-accent)] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <Compass className="w-4 h-4 text-[var(--wird-accent)]" />
-                <span>اقتراح عبر المستشار</span>
+                <span>اقتراح عبر المساعد الذكي</span>
               </button>
             )}
 

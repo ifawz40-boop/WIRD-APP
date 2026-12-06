@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useId, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Play,
   Pause,
@@ -50,6 +51,7 @@ import { attachAyahRepeatHandler } from '../../services/audioRepeatController';
 import { SessionTafsirPanel } from './SessionTafsirPanel';
 import { SelfRecitationRecorderCard } from './SelfRecitationRecorderCard';
 import { PrintedMushafSpread, type PrintedMushafSpreadContext } from '../library/PrintedMushafSpread';
+import { TafsirSheet } from '../library/TafsirSheet';
 import { stepSpreadPage } from '../../services/mushafSpreadService';
 import {
   DEFAULT_MEMORIZATION_DISPLAY_PREFERENCES,
@@ -80,6 +82,12 @@ import { CumulativeMemorizationStudio } from './CumulativeMemorizationStudio';
 const SESSION_PAGE_WIDTH_CLASSES: Record<MemorizationSessionPageWidth, string> = {
   comfortable: 'max-w-4xl',
   wide: 'max-w-6xl',
+  full: 'max-w-none'
+};
+
+const PRINTED_SESSION_PAGE_WIDTH_CLASSES: Record<MemorizationSessionPageWidth, string> = {
+  comfortable: 'max-w-6xl',
+  wide: 'max-w-7xl',
   full: 'max-w-none'
 };
 
@@ -256,6 +264,8 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
   const [awaitingFinalConfirm, setAwaitingFinalConfirm] = useState(false);
   const modalConfirmButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const prevSyncedTafsirAyahNumberRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (!currentAyah?.page) return;
     const ayahChanged = lastSyncedAyahNumRef.current !== currentAyah.number;
@@ -269,6 +279,33 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
       setPrintedPage(currentAyah.page);
     }
   }, [currentAyah?.number, currentAyah?.page, printedSpreadContext]);
+
+  // Keep open session Tafsir synced when advancing verses in the memorization session
+  useEffect(() => {
+    const prevNum = prevSyncedTafsirAyahNumberRef.current;
+    prevSyncedTafsirAyahNumberRef.current = currentAyah?.number ?? null;
+    if (!currentAyah || prevNum === null || prevNum === currentAyah.number) return;
+    setPrintedTafsirAyah(existing => {
+      if (!existing) return null;
+      return existing.number === prevNum ? currentAyah : existing;
+    });
+  }, [currentAyah]);
+
+  const handleToggleCurrentAyahTafsir = useCallback(() => {
+    if (!currentAyah) return;
+    setPrintedTafsirAyah(existing => {
+      const isSameOpen =
+        existing &&
+        existing.surahNumber === currentAyah.surahNumber &&
+        existing.numberInSurah === currentAyah.numberInSurah;
+      return isSameOpen ? null : currentAyah;
+    });
+    if (displayPreferences.viewMode === 'page' && displayPreferences.mushafStyle === 'printed') {
+      manualPrintedBrowseRef.current = false;
+      setOutOfRangeNotice(null);
+      setPrintedPage(currentAyah.page);
+    }
+  }, [currentAyah, displayPreferences.viewMode, displayPreferences.mushafStyle]);
 
   useEffect(() => {
     if (!awaitingFinalConfirm) return;
@@ -1262,10 +1299,16 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
     </>
   );
 
+  const isPrintedMushafMode =
+    displayPreferences.viewMode === 'page' && displayPreferences.mushafStyle === 'printed';
+  const sessionContainerWidthClass = (
+    isPrintedMushafMode ? PRINTED_SESSION_PAGE_WIDTH_CLASSES : SESSION_PAGE_WIDTH_CLASSES
+  )[displayPreferences.pageWidth];
+
   return (
     <div
       data-session-page-width={displayPreferences.pageWidth}
-      className={`w-full mx-auto space-y-5 ${SESSION_PAGE_WIDTH_CLASSES[displayPreferences.pageWidth]}`}
+      className={`w-full mx-auto space-y-5 ${sessionContainerWidthClass}`}
     >
       {/* 1. Streamlined Session Progress Bar & Unified Settings Drawer */}
       <header className="wird-card rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3">
@@ -1632,7 +1675,11 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         {displayPreferences.viewMode === 'page' ? (
           <section
             aria-label="كل آيات الجلسة"
-            className="mushaf-page-frame rounded-3xl bg-[var(--wird-surface-muted)] px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-md space-y-3"
+            className={`mushaf-page-frame rounded-3xl bg-[var(--wird-surface-muted)] shadow-md space-y-3 ${
+              displayPreferences.mushafStyle === 'printed'
+                ? 'px-2 py-3 sm:px-4 sm:py-4'
+                : 'px-3.5 py-3.5 sm:px-6 sm:py-5'
+            }`}
           >
             {/* Streamlined Single-Row Mushaf Bar (No duplicate Tafsir or bulky stacked rows) */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border-gold)] pb-2.5 text-xs">
@@ -1673,15 +1720,19 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   </div>
                 )}
 
-                {displayPreferences.mushafStyle === 'printed' && (
-                  <button
-                    type="button"
-                    onClick={() => setPrintedTafsirAyah(currentAyah)}
-                    className="min-h-10 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-2.5 py-1 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] whitespace-nowrap transition-colors"
-                  >
-                    تفسير الآية الحالية
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-pressed={Boolean(printedTafsirAyah)}
+                  onClick={handleToggleCurrentAyahTafsir}
+                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+                    printedTafsirAyah
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                      : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>تفسير الآية الحالية</span>
+                </button>
 
                 <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 min-h-10">
                   <span className="text-[11px] font-bold text-[var(--wird-muted)] whitespace-nowrap">العرض:</span>
@@ -1854,6 +1905,25 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         ) : (
           /* Single Focused Ayah Studio (only when viewMode === 'focused') */
           <div className={`bg-[var(--wird-surface)] rounded-3xl ${displayPreferences.density === 'compact' ? 'p-4 md:p-6 space-y-3' : 'p-6 md:p-10 space-y-5'} border border-[var(--wird-border-gold)] shadow-xs text-center relative`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--wird-border-gold)] text-xs">
+              <span className="font-bold font-quran text-sm text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                سورة {surahMeta.name} · الآية {currentAyah.numberInSurah}
+              </span>
+              <button
+                type="button"
+                aria-pressed={Boolean(printedTafsirAyah)}
+                onClick={handleToggleCurrentAyahTafsir}
+                className={`min-h-9 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+                  printedTafsirAyah
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                    : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>تفسير الآية الحالية</span>
+              </button>
+            </div>
+
             {currentAyah.numberInSurah === 1 && surahNumber !== 1 && surahNumber !== 9 && (
               <div className="font-quran text-lg text-[var(--wird-primary)] dark:text-[var(--wird-accent)] pb-2 border-b border-[var(--wird-border-gold)]">
                 <QuranBasmala surahNumber={surahNumber} />
@@ -2267,91 +2337,107 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         </div>
       )}
 
-      {/* Focused Modal Confirmation Dialog when in Cumulative Linking Mode */}
-      {awaitingFinalConfirm && studyMethod === 'cumulative_linking' && !cumulativeProgress.finalSegmentConfirmed && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => {
-            if (!isCompleting) setAwaitingFinalConfirm(false);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cumulative-confirm-dialog-title"
-            aria-label="تأكيد إتمام المقطع المتصل"
-            onClick={event => event.stopPropagation()}
-            className="w-full max-w-md rounded-3xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-6 shadow-2xl space-y-4 text-right"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                  الربط التراكمي والمنهجي
-                </span>
-                <h3
-                  id="cumulative-confirm-dialog-title"
-                  className="text-base font-bold text-[var(--wird-text)]"
-                >
-                  تأكيد الربط الختامي للورد ({sessionAyahs[0]?.numberInSurah ?? startAyah}–{sessionAyahs[sessionAyahs.length - 1]?.numberInSurah ?? endAyah})
-                </h3>
-              </div>
-              <button
-                type="button"
-                disabled={isCompleting}
-                onClick={() => setAwaitingFinalConfirm(false)}
-                aria-label="إغلاق حوار التأكيد"
-                className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-[var(--wird-muted)] hover:text-[var(--wird-text)] dark:hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs leading-6 text-[var(--wird-muted)]">
-              أكّد تسميع ومراجعة كامل مقطع الجلسة متصلاً قبل تسجيل إتمام جلسة الحفظ في سجلك اليومي.
-            </p>
-
-            <div className="rounded-2xl bg-white/80 dark:bg-[var(--wird-surface)] border border-[var(--wird-border)] px-4 py-3 text-xs flex items-center justify-between">
-              <span className="text-[var(--wird-muted)]">الآيات المثبتة في هذه الجلسة</span>
-              <span className="font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                {masteredIndices.size} / {sessionAyahs.length}
-              </span>
-            </div>
-
-            {completionError && (
-              <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                {completionError}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={isCompleting}
-                onClick={() => setAwaitingFinalConfirm(false)}
-                className="min-h-11 px-4 py-2 rounded-xl border border-[var(--wird-border-strong)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)]"
-              >
-                مراجعة إضافية
-              </button>
-              <button
-                ref={modalConfirmButtonRef}
-                type="button"
-                disabled={isCompleting}
-                onClick={() => {
-                  const confirmed = confirmFinalSegmentMastery(cumulativeProgress);
-                  saveCumulativeSessionProgress(confirmed);
-                  setCumulativeProgress(confirmed);
-                  setAwaitingFinalConfirm(false);
-                  void finalizeSessionCompletion();
-                }}
-                className="min-h-11 px-4 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] dark:bg-[var(--wird-accent)] dark:text-[var(--wird-accent-ink)] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
-              >
-                {isCompleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                <span>تأكيد إتمام كامل المقطع</span>
-              </button>
-            </div>
-          </section>
-        </div>
+      {/* Portaled Bottom-Up Half-Page Tafsir Sheet for Connected & Focused Session Modes */}
+      {!isPrintedMushafMode && printedTafsirAyah && (
+        <TafsirSheet
+          ayah={printedTafsirAyah}
+          onSelectAyah={nextAyah => setPrintedTafsirAyah(nextAyah)}
+          onClose={() => setPrintedTafsirAyah(null)}
+          pageNumber={printedTafsirAyah.page}
+          pageAyahs={sessionAyahs}
+        />
       )}
+
+      {/* Focused Modal Confirmation Dialog when in Cumulative Linking Mode (portaled to document.body) */}
+      {awaitingFinalConfirm && studyMethod === 'cumulative_linking' && !cumulativeProgress.finalSegmentConfirmed && (() => {
+        const confirmDialogNode = (
+          <div
+            className="fixed inset-0 z-[96] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => {
+              if (!isCompleting) setAwaitingFinalConfirm(false);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cumulative-confirm-dialog-title"
+              aria-label="تأكيد إتمام المقطع المتصل"
+              onClick={event => event.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] p-6 shadow-2xl space-y-4 text-right"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                    الربط التراكمي والمنهجي
+                  </span>
+                  <h3
+                    id="cumulative-confirm-dialog-title"
+                    className="text-base font-bold text-[var(--wird-text)]"
+                  >
+                    تأكيد الربط الختامي للورد ({sessionAyahs[0]?.numberInSurah ?? startAyah}–{sessionAyahs[sessionAyahs.length - 1]?.numberInSurah ?? endAyah})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={isCompleting}
+                  onClick={() => setAwaitingFinalConfirm(false)}
+                  aria-label="إغلاق حوار التأكيد"
+                  className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-[var(--wird-muted)] hover:text-[var(--wird-text)] dark:hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <p className="text-xs leading-6 text-[var(--wird-muted)]">
+                أكّد تسميع ومراجعة كامل مقطع الجلسة متصلاً قبل تسجيل إتمام جلسة الحفظ في سجلك اليومي.
+              </p>
+
+              <div className="rounded-2xl bg-white/80 dark:bg-[var(--wird-surface)] border border-[var(--wird-border)] px-4 py-3 text-xs flex items-center justify-between">
+                <span className="text-[var(--wird-muted)]">الآيات المثبتة في هذه الجلسة</span>
+                <span className="font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                  {masteredIndices.size} / {sessionAyahs.length}
+                </span>
+              </div>
+
+              {completionError && (
+                <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  {completionError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isCompleting}
+                  onClick={() => setAwaitingFinalConfirm(false)}
+                  className="min-h-11 px-4 py-2 rounded-xl border border-[var(--wird-border-strong)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)]"
+                >
+                  مراجعة إضافية
+                </button>
+                <button
+                  ref={modalConfirmButtonRef}
+                  type="button"
+                  disabled={isCompleting}
+                  onClick={() => {
+                    const confirmed = confirmFinalSegmentMastery(cumulativeProgress);
+                    saveCumulativeSessionProgress(confirmed);
+                    setCumulativeProgress(confirmed);
+                    setAwaitingFinalConfirm(false);
+                    void finalizeSessionCompletion();
+                  }}
+                  className="min-h-11 px-4 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] dark:bg-[var(--wird-accent)] dark:text-[var(--wird-accent-ink)] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  {isCompleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  <span>تأكيد إتمام كامل المقطع</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        );
+        return typeof document !== 'undefined' && document.body
+          ? createPortal(confirmDialogNode, document.body)
+          : confirmDialogNode;
+      })()}
 
       {/* 5. Sticky Session Navigation */}
       <div

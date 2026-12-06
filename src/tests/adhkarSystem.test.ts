@@ -321,13 +321,22 @@ export function runAdhkarSystemTests(): { passed: number; failed: number } {
 
   test('AdhkarView integrates verified local Quran chunks, offline audio playback, separated tabs, custom Tasbih, and QuranLibraryView avoids Sparkles icon', () => {
     const viewSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/adhkar/AdhkarView.tsx'), 'utf8');
+    const audioServiceSource = fs.readFileSync(path.resolve(process.cwd(), 'src/services/adhkarRuqyahAudioService.ts'), 'utf8');
     const cardSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/adhkar/AdhkarCard.tsx'), 'utf8');
     const tasbihSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/adhkar/TasbihStudioPanel.tsx'), 'utf8');
     const quranLibrarySource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/library/QuranLibraryView.tsx'), 'utf8');
     assert(viewSource.includes('loadSurahVerses(item.surahNumber!)'), 'AdhkarView must load verified local Quran chunks for Quranic adhkar');
-    assert(viewSource.includes('offlineQuranAudioLibrary.resolvePlaybackSource('), 'AdhkarView must support local-first offline audio playback');
-    assert(viewSource.includes("globalAudioCoordinator.register('adhkar'"), 'AdhkarView must register with globalAudioCoordinator');
-    assert(viewSource.includes("item.kind === 'quran'") || cardSource.includes("item.kind === 'quran'"), 'Only verified Quranic adhkar expose recitation audio playback');
+    assert(
+      viewSource.includes('AdhkarAudioPlaylistController') &&
+      audioServiceSource.includes('offlineQuranAudioLibrary.resolvePlaybackSource('),
+      'AdhkarView must support local-first offline audio playback'
+    );
+    assert(
+      viewSource.includes("globalAudioCoordinator.register('adhkar'") ||
+      audioServiceSource.includes("globalAudioCoordinator.register('adhkar'"),
+      'AdhkarView must register with globalAudioCoordinator'
+    );
+    assert(viewSource.includes("item.kind === 'quran'") || cardSource.includes("item.kind === 'quran'"), 'Quranic adhkar must remain clearly distinguished for authentic Qari recitation');
     assert(viewSource.includes('TasbihStudioPanel'), 'AdhkarView must separate Electronic Tasbih into TasbihStudioPanel');
     assert(tasbihSource.includes('onAddCustomPhrase') && tasbihSource.includes('onRemoveCustomPhrase'), 'TasbihStudioPanel must support adding and removing custom Tasbih phrases');
     assert(cardSource.includes('CircularCountdownRing'), 'AdhkarCard must render CircularCountdownRing countdown counter');

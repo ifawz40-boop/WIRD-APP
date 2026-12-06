@@ -1484,3 +1484,79 @@ Audited Google AI Studio's commit `e00856dc` against the owner's full 9-part spe
 - `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI / Vercel Production: **NOT TESTED** in Studio.
 - Canonical Firebase (`wird-quran-app` + `(default)`), `firestore.rules`, Quran corpus, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock`: **UNTOUCHED**.
 
+
+
+---
+
+## 2026-12-06 — Gemini 4 Smart Assistant («مساعد وِرد الذكي») Replacing Static Quran Advisor & Sub-Tabs
+
+### Summary of Changes
+- **Server-Side Gemini 4 Streaming & Reasoning Engine (`api/advisor.ts`, `server.ts`, `vercel.json`):**
+  - Replaced stale duplicate `/api/advisor/*` handlers in `server.ts` with direct delegation to `api/advisor.ts` and added `"api/advisor.ts": { "maxDuration": 60 }` to `vercel.json`.
+  - Upgraded `api/advisor.ts` to `@google/genai` with `gemini-4-hydrogen` primary + `gemini-3.1-flash-lite` fallback, removed deprecated `temperature` parameter, enabled `ThinkingLevel.MEDIUM` (`balanced`) and `ThinkingLevel.HIGH` (`deep`) with `includeThoughts: true`, added real SSE streaming (`POST /api/advisor/stream` emitting `thought`/`delta`/`done`/`error` JSON frames) + JSON fallback, real multi-turn `contents` array (up to 12 turns), strict payload/history validation (`16 KB` / `2000` chars), bounded IP rate limiting (`20 req/min`), and strict WIRD religious-content guardrails (Surah:Ayah refs only; never fabricate Quran/Hadith text).
+- **Streaming Client Service & Safe Markdown (`src/services/advisorService.ts`, `src/utils/safeMarkdown.ts`):**
+  - Fixed the root cause of static canned replies (old 12s `AbortController` timeout silently triggering `DeterministicAdvisorEngine`) by implementing `streamChatMessage` (`70s` timeout + user `AbortSignal`), anonymized study-progress context (`buildRichAdvisorContext`), and honest retryable error states with zero canned fallback.
+  - Added pure XSS-safe Markdown AST parser (`src/utils/safeMarkdown.ts`, zero `dangerouslySetInnerHTML`) rendering headings, bold, inline code, bullet/numbered lists, dividers, and per-block `dir="auto"` paragraphs.
+- **Pure Gemini Workspace UI & Coherent Navigation (`src/components/assistant/QuranAdvisorView.tsx`, `src/components/layout/Sidebar.tsx`, `src/components/layout/Header.tsx`, `src/App.tsx`, `src/components/dashboard/DashboardView.tsx`, `src/components/plans/MemorizationPlansView.tsx`, `src/components/plans/PlanningEngineWizard.tsx`, `src/components/revision/RevisionCenterView.tsx`):**
+  - Removed all 3 static tabs (`منهجيات الحفظ المعتمدة`, `قواعد ضبط المتشابهات`, `حاسبة التخطيط القرآني`) and rebuilt `#/advisor` into a focused multi-turn Gemini analytical workspace (`data-testid="gemini-advisor-workspace"`) with `متوازن`/`تفكير عميق` thinking selector (`min-h-11`), `بيانات حفظي` context toggle, `محادثة جديدة` reset, 4 analytical starter prompts, collapsible `مسار التفكير والتحليل` rendered cleanly via `SafeMarkdownView`, copy/regenerate actions, and Send/Stop multi-line composer.
+- **Tests & Verification (`src/tests/geminiSecurity.test.ts`, `src/tests/geminiAdvisorWorkspace.test.ts`, `src/tests/runAllTests.ts`, `e2e/advisor-ux.spec.ts`):**
+  - `npm test`: **PASS** (`86` suites, `1036 PASSED | 0 FAILED`); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+  - Live 2-round Desktop (`1440×900`) & Mobile (`390×844`) Chromium verification via `playwright-cli`: **PASS** (live Gemini 4 Hydrogen multi-turn streaming & reasoning verified against real WIRD metrics, zero static tabs, crisp collapsible reasoning formatting, `0` mobile overflow, `0` console errors). Protected files (`firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, `bun.lock`, canonical Quran JSONs) untouched.
+
+
+## 2026-12-06 — Gemini Full-App Action Tools Across All Pages & Header Page-Zoom Removal (AI Studio Workspace)
+
+### Summary of changes
+- **Header Page-Zoom Removal (`src/components/layout/Header.tsx`, `src/App.tsx`):** Removed the leftover top-bar page zoom widget (`تكبير وتصغير حجم صفحة التطبيق` / `header-app-zoom-value`) and unused `appZoomPercent`/`onChangeAppZoom` props while keeping native browser zoom and Mushaf-scoped zoom controls intact.
+- **Server-Side Gemini 4 Function Calling (`api/advisor.ts`):** Added 10 allowlisted `@google/genai` `FunctionDeclaration` tools (`navigate_to_page`, `open_mushaf_location`, `start_memorization_session`, `create_memorization_plan`, `manage_memorization_plan`, `update_app_settings`, `manage_reading_khatma`, `manage_mushaf_bookmark`, `add_weak_verse_to_revision`, `manage_tasbih_and_adhkar`), strict server-side argument validation & bounds (`validateAndNormalizeAgentAction`, max 5 actions/turn, `requiresConfirmation: true` for all delete/reset operations), and SSE `{ type: 'action', action }` streaming frames.
+- **Cross-App Runtime Executor & Advisor UI (`src/services/wirdAgentExecutor.ts`, `src/services/advisorService.ts`, `src/App.tsx`, `src/components/assistant/QuranAdvisorView.tsx`):** Connected validated proposals to real WIRD domain services and journaled/Cloud-Sync-V4 handlers (`PlanningEngine`, `PlanLifecycle`, `loadSurahVerses` for canonical local Quran text, `readingKhatmaService`, `mushafRibbonBookmarksService`, `adhkarProgressService`, `audioPreferences`, `mushafSpreadService`, and profile/theme persistence), added 1-click destination action cards and amber confirmation cards for destructive actions, eliminated duplicate summary bullet text below action cards, and compacted the mobile advisor toolbar.
+
+### Verification outcomes
+- `npm test` (`86` suites including expanded `geminiAdvisorWorkspace.test.ts`): **PASS** (`1038 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live 2-round Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (Header zoom gone; live plan generation & persistence into `#/plans`; multi-tool dark mode + Husary reciter + Mushaf reading ribbon p.50; direct Mushaf jump to p.50; destructive plan delete gated behind confirmation card; reciter speed `1.25x` + Tasbih addition on mobile with `0` overflow and `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, and `bun.lock` untouched.
+
+
+---
+
+## 2026-12-06 — Adhkar & Ruqyah Instant Classical Arabic Audio, Continuous Playback & Full Offline Preparation (AI Studio Workspace)
+
+### Summary of changes
+- **Devotional TTS Preset & Pre-Bundled Audio Infrastructure (`api/seerah-tts.ts`, `src/services/adhkarRuqyahAudioKeys.ts`, `scripts/generate-adhkar-ruqyah-audio.ts`, `public/audio/adhkar/*.mp3`, `public/audio/adhkar/manifest.json`):**
+  - Added `stylePreset: 'adhkar_ruqyah'` to `/api/seerah-tts` (`gemini-3.8-flash-lite-tts` primary + `gemini-3.8-flash-tts` fallback) for classical Arabic dhikr & prophetic supplication recitation while keeping all Quranic items strictly on authentic human Qari recitations.
+  - Created deterministic content-addressed key helpers (`adhkarRuqyahAudioKeys.ts`, covering `140` unique non-Quranic items across Adhkar & Ruqyah) and an idempotent MP3 pre-generator (`scripts/generate-adhkar-ruqyah-audio.ts`). Pre-generated `16` verified `24 kHz` mono `32 kbps` MP3 clips (`1.3 MB`) on disk (`public/audio/adhkar/manifest.json`); upstream Gemini TTS rate limits (`HTTP 429`) halted further batch generation in the sandbox, while all remaining `124` items seamlessly resolve and auto-cache offline via `/api/seerah-tts` (`wird-app-adhkar-ruqyah-audio-v1`) and can be pre-bundled anytime via the same resumable script.
+- **Unified Playback, Service Worker & Settings Offline Package (`src/services/adhkarRuqyahAudioService.ts`, `src/components/adhkar/AdhkarCard.tsx`, `src/components/adhkar/AdhkarView.tsx`, `src/components/ruqyah/RuqyahView.tsx`, `src/components/settings/SettingsView.tsx`, `vite.config.ts`, `public/sw.js`):**
+  - Built `AdhkarAudioPlaylistController` (single `HTMLAudioElement`, Prev/Next, speed `0.85×/1×/1.25×`, `MediaSession`, `globalAudioCoordinator`), dual-cache offline resolution (`wird-app-content-v1` + `wird-app-adhkar-ruqyah-audio-v1`), auto-cache on first play, and `prepareAdhkarRuqyahScopeOffline`.
+  - Enabled Play/Pause on every Adhkar card (`تلاوة` / `استماع`, `min-h-11`), continuous `"استماع للقسم"` / `"استماع للمفضلة"`, and `"حفظ بدون نت"` / Hub `"تجهيز صوتيات الأذكار دون إنترنت"` (fixing mobile toolbar wrapping on `390×844`).
+  - Enabled `"استمع للدعاء"` (`min-h-11`) on every Ruqyah Prophetic Dua card through Ruqyah's single managed `Audio` element, extended `"تشغيل آيات القسم"` to flow seamlessly from Quran ayahs into Prophetic Duas without modifying counters, added `settings-adhkar-ruqyah-offline-card` in Settings -> `العمل دون إنترنت`, and added `/audio/adhkar/*` to Vite precache & SW cache-first handling.
+
+### Verification outcomes
+- `npm test` (`87` suites including `adhkarRuqyahAudioOffline.test.ts` + updated `ruqyahViewAudioLock.test.ts` & `adhkarSystem.test.ts`): **PASS** (`1052 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (instant playback of bundled `/audio/adhkar/*.mp3` in Morning Adhkar, live auto-caching reflected as `1 / 140` in Settings -> `العمل دون إنترنت`, Ruqyah Prophetic Dua `استمع للدعاء` buttons verified at `44px`, fixed mobile Adhkar reader toolbar `<select>` wrapping, `0` overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.
+
+
+---
+
+## 2026-12-06 — Memorization Session Tafsir Display Audit & Fixes Across All Modes (AI Studio Workspace)
+
+### Summary of changes
+- **Bottom-Up Half-Page Sheet Portal & Containing-Block Fix (`src/components/library/PrintedMushafSpread.tsx`, `src/wird-identity.css`, `src/components/library/TafsirSheet.tsx`, `src/components/session/MemorizationSessionView.tsx`):**
+  - Diagnosed live in Chromium that `.wird-view-enter` (`will-change: opacity, transform` + `animation ... both` ending at `transform: translateY(0)`) and session `<div style={{ zoom }}>` trapped the non-portaled Desktop bottom-up Tafsir sheet (`نافذة التفسير السفلية`) off-screen at `y = 1217px` below the `900px` viewport fold.
+  - Portaled the Desktop bottom-up sheet (`PrintedMushafSpread.tsx`) and cumulative confirmation modal (`MemorizationSessionView.tsx`) to `document.body` via `createPortal`, removed the permanent transform/will-change containing block from `.wird-view-enter`, and added explicit responsive `dvh` height bounds to `TafsirSheet.tsx`.
+- **Opposite-Page Layout, Floating Settings Popover, Decoupled Navigation & Connected/Focused Support (`src/components/session/MemorizationSessionView.tsx`, `src/components/library/PrintedMushafSpread.tsx`, `src/components/library/TafsirContentPane.tsx`, `src/components/session/SessionTafsirPanel.tsx`):**
+  - Expanded Printed Mushaf session width (`comfortable: max-w-6xl`, `wide: max-w-7xl`) and moved flanking Mushaf arrows to `xl:flex` (`>= 1280px`), increasing Opposite-Page Tafsir width from `358px -> 449px` on `1440×900` and `270px -> 335px` on `1024×768`.
+  - Converted `tafsir-settings-panel` to a floating popover below the slim header (click-outside + `Escape` dismiss + auto-close on layout toggle) so opening settings never crushes reading height; freed narrow header space to eliminate book title & subtitle truncation on `390px`/`768px`/`1024px`/`1440px`.
+  - Decoupled `handleTafsirPaneSelectAyah` in `PrintedMushafSpread` when `autoOpenTafsirOnSelect === false` so browsing adjacent verses or Mutashabihat inside session Tafsir never mutates `currentAyahIndex`, stops audio, or triggers out-of-range warnings; fixed `inspectedOwnerPage` fallback to `activeTafsirAyah.page`; synced open session Tafsir when advancing verses via sticky Next/Prev; enabled bottom-up `"تفسير الآية الحالية"` sheet in Connected & Focused session modes; and formatted Quranic quotes/paragraphs cleanly in `SessionTafsirPanel.tsx`.
+
+### Verification outcomes
+- `npm test` (`87` suites including new regression test in `src/tests/sessionStudyUi.test.ts`): **PASS** (`1053 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live multi-viewport Chromium verification via `playwright-cli` on `1440×900`, `1024×768`, `768×1024`, and `390×844` (plus `#/library` smoke): **PASS** (`bottom1440` visible at `100%` and `125%` zoom, `opposite1440` `449×717px`, `decoupledOk: true`, `sessionNextFollowsTafsir: true`, `mobile390` `h2Truncated: false` & `subTruncated: false`, `0` overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.
+
