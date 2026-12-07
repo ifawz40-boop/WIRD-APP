@@ -772,12 +772,12 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 shrink-0">
             {readingKhatma && !readingKhatma.completedAt && (
               <button
                 type="button"
                 onClick={() => handleOpenMushafPage(getReadingKhatmaProgress(readingKhatma).resumePage)}
-                className="min-h-12 inline-flex items-center gap-2 px-4 py-2.5 rounded-[var(--wird-radius-control)] border border-white/25 bg-white/12 hover:bg-white/20 text-[#F9F6EE] text-xs md:text-sm font-bold transition-colors tabular-nums"
+                className="min-h-12 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[var(--wird-radius-control)] border border-white/25 bg-white/12 hover:bg-white/20 text-[#F9F6EE] text-xs md:text-sm font-bold transition-colors tabular-nums"
               >
                 <BookOpen className="w-4 h-4 text-[#E6B85C]" />
                 <span>استكمال ختمة القراءة · ص {getReadingKhatmaProgress(readingKhatma).resumePage}</span>
@@ -786,7 +786,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
             <button
               type="button"
               onClick={() => handleOpenMushafPage(selectedSurah.pageStart)}
-              className="min-h-12 inline-flex items-center gap-2 px-5 py-2.5 rounded-[var(--wird-radius-control)] wird-btn-accent text-xs md:text-sm font-bold"
+              className="min-h-12 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[var(--wird-radius-control)] wird-btn-accent text-xs md:text-sm font-bold"
             >
               <BookOpen className="w-4 h-4" />
               <span>فتح المصحف بالصفحات (604)</span>
@@ -839,18 +839,18 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
         data-testid="library-top-toolbar"
         className="wird-card rounded-2xl px-3 py-2.5 space-y-2.5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 text-xs">
           {/* Primary Section Tabs */}
           <div
             role="group"
             aria-label="أقسام تصفح القرآن"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
+            className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex sm:flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)]"
           >
             <button
               type="button"
               onClick={() => setActiveTab('surahs')}
               aria-pressed={activeTab === 'surahs'}
-              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`min-h-11 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap inline-flex items-center justify-center ${
                 activeTab === 'surahs'
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
                   : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
@@ -862,7 +862,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
               type="button"
               onClick={() => setActiveTab('juz')}
               aria-pressed={activeTab === 'juz'}
-              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`min-h-11 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap inline-flex items-center justify-center ${
                 activeTab === 'juz'
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
                   : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
@@ -875,25 +875,25 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
               onClick={() => setActiveTab('study')}
               aria-label={`تلاوة ودراسة: سورة ${selectedSurah.name}`}
               aria-pressed={activeTab === 'study'}
-              className={`min-h-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`min-h-11 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 ${
                 activeTab === 'study'
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
                   : 'text-[var(--wird-text)] hover:bg-[var(--wird-surface)]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate max-w-[140px] sm:max-w-[200px]">سورة {selectedSurah.name}</span>
+              <span className="truncate max-w-[100px] sm:max-w-[200px]">سورة {selectedSurah.name}</span>
             </button>
           </div>
 
           {/* Right Controls: Revelation Select (Surahs) + Audio Dropdown + Display Dropdown */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
             {activeTab === 'surahs' && (
               <select
                 aria-label="تصنيف النزول"
                 value={revelationFilter}
                 onChange={(e) => setRevelationFilter(e.target.value as 'all' | 'مكية' | 'مدنية')}
-                className="min-h-10 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+                className="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-11 rounded-[var(--wird-radius-control)] border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
               >
                 <option value="all">جميع السور (114)</option>
                 <option value="مكية">السور المكية</option>
@@ -905,7 +905,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
               type="button"
               aria-expanded={activeLibraryMenu === 'audio'}
               onClick={() => setActiveLibraryMenu(prev => toggleExclusiveToolbarMenu(prev, 'audio'))}
-              className={`min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`min-h-11 inline-flex items-center justify-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 activeLibraryMenu === 'audio'
                   ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
                   : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
@@ -921,7 +921,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
               type="button"
               aria-expanded={activeLibraryMenu === 'display'}
               onClick={() => setActiveLibraryMenu(prev => toggleExclusiveToolbarMenu(prev, 'display'))}
-              className={`min-h-10 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`min-h-11 inline-flex items-center justify-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 activeLibraryMenu === 'display'
                   ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
                   : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
@@ -952,7 +952,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
                   savePreferredReciter(next);
                   setActiveReciter(next);
                 }}
-                className="min-h-10 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 text-xs font-bold text-[var(--wird-text)]"
+                className="min-h-11 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-3 text-xs font-bold text-[var(--wird-text)]"
               >
                 {RECITERS.map(r => (
                   <option key={r.id} value={r.id}>{r.name}</option>
@@ -1014,24 +1014,24 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
                             onClick={() => handleOpenStudy(surah)}
                             aria-label={`فتح سورة ${surah.name} للدراسة`}
                             aria-pressed={isSelected}
-                            className="text-right text-[var(--wird-text)] hover:text-[var(--wird-primary)] dark:text-[var(--wird-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-accent)] rounded-md transition-colors"
+                            className="min-h-11 inline-flex items-center text-right text-[var(--wird-text)] hover:text-[var(--wird-primary)] dark:text-[var(--wird-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-accent)] rounded-md transition-colors"
                           >
                             سورة {surah.name}
                           </button>
                         </h3>
-                        <p className="text-xs text-[var(--wird-muted)] font-sans tracking-wide">
+                        <p className="text-xs text-[var(--wird-muted)] font-sans tracking-wide -mt-1">
                           {surah.englishName}
                         </p>
                       </div>
                     </div>
 
-                    <span className="text-[11px] font-semibold text-[var(--wird-muted)]">
+                    <span className="text-[11px] font-semibold text-[var(--wird-muted)] pt-2">
                       {surah.revelationType}
                     </span>
                   </div>
 
                   {/* Unboxed Metadata & Action Buttons */}
-                  <div className="mt-4 pt-3 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--wird-muted)] min-w-0">
+                  <div className="mt-3 pt-3 border-t border-[var(--wird-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--wird-muted)] min-w-0">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums min-w-0">
                       <span>{surah.versesCount} آيات</span>
                       <span aria-hidden="true">·</span>
@@ -1056,7 +1056,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
                         }}
                         title="قراءة في المصحف"
                         aria-label={`قراءة سورة ${surah.name} في المصحف`}
-                        className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] hover:text-[var(--wird-primary)] dark:text-[var(--wird-accent)] transition-colors"
+                        className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] hover:text-[var(--wird-primary)] dark:text-[var(--wird-accent)] transition-colors"
                       >
                         <BookOpen className="w-4 h-4" />
                       </button>
@@ -1068,7 +1068,7 @@ export const QuranLibraryView: React.FC<QuranLibraryViewProps> = ({
                         }}
                         title="بدء حفظ السورة"
                         aria-label={`بدء جلسة حفظ لسورة ${surah.name}`}
-                        className="min-h-10 min-w-10 flex items-center justify-center rounded-lg hover:bg-[var(--wird-accent-soft)] text-[var(--wird-muted)] hover:text-[var(--wird-accent)] transition-colors"
+                        className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-[var(--wird-accent-soft)] text-[var(--wird-muted)] hover:text-[var(--wird-accent)] transition-colors"
                       >
                         <BookMarked className="w-4 h-4" />
                       </button>

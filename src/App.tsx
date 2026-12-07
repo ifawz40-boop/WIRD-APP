@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Header } from './components/layout/Header';
 import { Sidebar, NavTabId } from './components/layout/Sidebar';
+import { QuickJumpModal } from './components/layout/QuickJumpModal';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { StorageService } from './services/storageService';
 import { RetentionService } from './services/retentionService';
@@ -66,6 +67,7 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTabId>(initialRoute.tab);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isThemeCustomizerOpen, setIsThemeCustomizerOpen] = useState(false);
+  const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
   const [themePrefs, setThemePrefs] = useState<WirdThemePreferences>(() => loadThemePreferences());
   const [appZoomPercent, setAppZoomPercent] = useState<number>(() => loadAppZoomPercent());
   const [zoomHudVisible, setZoomHudVisible] = useState(false);
@@ -150,15 +152,23 @@ export default function App() {
       const isToggleShortcut = (e.ctrlKey || e.metaKey) &&
         !e.altKey && !e.shiftKey &&
         (e.code === 'KeyB' || e.key === 'b' || e.key === 'B' || e.key === 'لا');
-      if (!isToggleShortcut || e.repeat || e.defaultPrevented) return;
+      const isQuickJumpShortcut = (e.ctrlKey || e.metaKey) &&
+        !e.altKey && !e.shiftKey &&
+        (e.code === 'KeyK' || e.key === 'k' || e.key === 'K' || e.key === 'ن');
+
+      if ((!isToggleShortcut && !isQuickJumpShortcut) || e.repeat || e.defaultPrevented) return;
 
       const target = e.target instanceof HTMLElement ? e.target : null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) {
+      if (isToggleShortcut && target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) {
         return;
       }
 
       e.preventDefault();
-      handleToggleSidebar();
+      if (isQuickJumpShortcut) {
+        setIsQuickJumpOpen(prev => !prev);
+      } else {
+        handleToggleSidebar();
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -831,6 +841,7 @@ export default function App() {
           onInstallPwa={handleTriggerPwaInstall}
           isSidebarOpen={isDesktop ? isDesktopSidebarOpen : isMobileMenuOpen}
           onToggleSidebar={handleToggleSidebar}
+          onOpenQuickJump={() => setIsQuickJumpOpen(true)}
         />
 
         {/* PWA Update Ready Banner */}
@@ -886,6 +897,7 @@ export default function App() {
                   onUpdateEnginePlans={handleUpdateEnginePlans}
                   onResumeReadingKhatma={handleResumeReadingKhatma}
                   onOpenSeries={handleOpenSeries}
+                  onOpenQuickJump={() => setIsQuickJumpOpen(true)}
                   onToast={showToast}
                 />
               )}
@@ -1054,6 +1066,17 @@ export default function App() {
           </AppErrorBoundary>
         </main>
       </div>
+
+      {/* Global Quick-Jump Palette (Ctrl+K) */}
+      <QuickJumpModal
+        isOpen={isQuickJumpOpen}
+        onClose={() => setIsQuickJumpOpen(false)}
+        onNavigate={handleNavigate}
+        onOpenMushafPage={(page) => handleResumeReadingKhatma(page)}
+        onStartSurahSession={(surahNumber, versesCount) =>
+          handleStartSession(surahNumber, 1, Math.min(10, versesCount || 10), 'memorize')
+        }
+      />
 
       {/* Live Theme & Workspace Customizer Sheet */}
       <ThemeCustomizerSheet

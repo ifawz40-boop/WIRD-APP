@@ -27,7 +27,6 @@ import type {
   TestScope
 } from '../../services/testQuestionGenerator';
 import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
-import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { READING_PAGE_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
 
 interface MemorizationTestsViewProps {
@@ -445,42 +444,39 @@ export const MemorizationTestsView: React.FC<MemorizationTestsViewProps> = ({
           </div>
         </div>
 
-        {/* Compact Single-Line Test Type Strip (5 Modes) */}
-        <HorizontalScrollRail
-          ariaLabel="شريط أنواع الاختبارات"
-          activeKey={selectedTestType}
-          className="border-t border-[var(--wird-border)] pt-2.5"
-          contentClassName="gap-1.5"
+        {/* Responsive Test Type Grid (5 Modes — Zero Clipping on Mobile/Tablet/Desktop) */}
+        <div
+          role="group"
+          aria-label="نوع الاختبار"
+          className="border-t border-[var(--wird-border)] pt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-1.5 text-xs font-semibold"
         >
-          <div role="group" aria-label="نوع الاختبار" className="flex items-center gap-1.5 text-xs font-semibold">
-            {[
-              { id: 'complete_verse' as const, label: 'أكمل الآية التالية', icon: BookOpen },
-              { id: 'bidirectional_recall' as const, label: 'الآية السابقة والتالية', icon: ArrowUpDown },
-              { id: 'fill_blank_words' as const, label: 'إكمال الكلمات المفقودة', icon: ListFilter },
-              { id: 'random_recall' as const, label: 'عشوائي من المحفوظ', icon: Shuffle },
-              { id: 'mutashabihat' as const, label: 'المتشابهات اللفظية', icon: BookOpen }
-            ].map(mode => {
-              const Icon = mode.icon;
-              const isSelected = selectedTestType === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => handleSwitchTestType(mode.id)}
-                  className={`min-h-11 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-                    isSelected
-                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
-                      : 'bg-[var(--wird-surface-muted)] border-transparent text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`} />
-                  <span>{mode.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </HorizontalScrollRail>
+          {[
+            { id: 'complete_verse' as const, label: 'أكمل الآية التالية', icon: BookOpen },
+            { id: 'bidirectional_recall' as const, label: 'الآية السابقة والتالية', icon: ArrowUpDown },
+            { id: 'fill_blank_words' as const, label: 'إكمال الكلمات المفقودة', icon: ListFilter },
+            { id: 'random_recall' as const, label: 'عشوائي من المحفوظ', icon: Shuffle },
+            { id: 'mutashabihat' as const, label: 'المتشابهات اللفظية', icon: BookOpen }
+          ].map(mode => {
+            const Icon = mode.icon;
+            const isSelected = selectedTestType === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => handleSwitchTestType(mode.id)}
+                className={`min-h-11 px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center sm:justify-start gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                  isSelected
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
+                    : 'bg-[var(--wird-surface-muted)] border-transparent text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`} />
+                <span className="truncate">{mode.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
         {showDisplaySettings && (
           <div className="border-t border-[var(--wird-border)] pt-3">

@@ -269,12 +269,12 @@ export const AuthScreen: React.FC = () => {
   }
 
   return (
-    <div dir="rtl" className="wird-app-shell relative min-h-screen flex flex-col items-center justify-center p-4 font-cairo overflow-hidden transition-colors">
+    <div dir="rtl" className="wird-app-shell relative min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 font-cairo overflow-hidden transition-colors">
       {/* Subtle Islamic Geometry Background Watermark */}
       <WirdIslamicPattern opacity={0.04} variant="gold" />
 
-      {/* Compact Four-Variant Quick Switcher */}
-      <div className="relative z-10 w-full max-w-md mb-3 flex items-center justify-between gap-2">
+      {/* Top Controls Bar */}
+      <div className="relative z-10 w-full max-w-md lg:max-w-5xl mb-4 flex items-center justify-between gap-2">
         <div
           role="group"
           aria-label="اختيار التصميم"
@@ -288,7 +288,7 @@ export const AuthScreen: React.FC = () => {
                 type="button"
                 onClick={() => handleSelectAuthDesign(id)}
                 aria-pressed={active}
-                className={`min-h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors wird-focus-ring ${
+                className={`min-h-11 px-3 rounded-lg text-xs font-bold transition-colors wird-focus-ring ${
                   active
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
@@ -304,23 +304,74 @@ export const AuthScreen: React.FC = () => {
           type="button"
           onClick={handleToggleAuthMode}
           aria-label="تبديل المظهر النهاري والليلي"
-          className="min-h-10 px-3 rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-strong)] inline-flex items-center gap-1.5 shadow-2xs transition-colors wird-focus-ring"
+          className="min-h-11 px-3.5 rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-border-strong)] inline-flex items-center gap-1.5 shadow-2xs transition-colors wird-focus-ring"
         >
           {appearanceMode === 'dark' ? (
             <>
-              <Sun className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
+              <Sun className="w-4 h-4 text-[var(--wird-accent)]" />
               <span>نهاري</span>
             </>
           ) : (
             <>
-              <Moon className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <Moon className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
               <span>ليلي</span>
             </>
           )}
         </button>
       </div>
 
-      <div className="relative z-10 w-full max-w-md bg-[var(--wird-surface)]/95 backdrop-blur-xl rounded-[var(--wird-radius-card)] p-6 sm:p-7 shadow-xl border border-[var(--wird-border)] space-y-5">
+      {/* Responsive Split-Canvas Container on Desktop, Single Focused Card on Mobile/Tablet */}
+      <div className="relative z-10 w-full max-w-md lg:max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Desktop Editorial Heritage Showcase Panel */}
+        <section
+          aria-label="مزايا منصة وِرد"
+          className="hidden lg:flex lg:col-span-6 wird-hero-surface relative rounded-[var(--wird-radius-card)] p-8 xl:p-10 flex-col justify-between overflow-hidden text-right"
+        >
+          <WirdIslamicPattern opacity={0.07} variant="gold" />
+          <div className="relative z-10 space-y-6">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#E6B85C]">
+              <BookOpen className="w-4 h-4" />
+              <span>رفيقك اليومي للقرآن والحفظ والعبادة</span>
+            </div>
+
+            <div className="space-y-3">
+              <h1 className="text-3xl xl:text-4xl font-extrabold text-[#F9F6EE] leading-snug wird-headline-balance">
+                وِرد متكامل يجمع المصحف، الحفظ المنهجي، والذكر اليومي
+              </h1>
+              <p className="text-sm text-[#F6F1E6]/85 leading-relaxed">
+                <span className="font-quran text-base text-[#F9F6EE]">«وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ»</span> — صُمِّم ليمنحك صفاء القراءة، دقة التكرار المتباعد، ومزامنة سحابية آمنة عبر أجهزتك.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              {[
+                { title: 'المصحف المطبوع 604', desc: 'قراءة بصفحة أو صفحتين مع التفسير والختمات' },
+                { title: 'جلسات تسميع وحفظ', desc: 'تكرار منهجي وتسجيل صوتي وتحليل للأخطاء' },
+                { title: 'المراجعة المتباعدة', desc: 'جداول ذكية للمراجعة الصغرى والكبرى والمتعثرة' },
+                { title: 'الأذكار والرقية والسيرة', desc: 'حصن المسلم بأصوات مشايخ وكتاب السيرة الكامل' },
+              ].map((pillar) => (
+                <div
+                  key={pillar.title}
+                  className="p-3.5 rounded-2xl bg-white/8 border border-white/14 space-y-1"
+                >
+                  <div className="text-xs font-extrabold text-[#F9F6EE]">{pillar.title}</div>
+                  <div className="text-[11px] text-[#F6F1E6]/78 leading-relaxed">{pillar.desc}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative z-10 pt-6 border-t border-white/15 flex items-center justify-between text-[11px] text-[#F6F1E6]/80">
+            <span>يعمل دون إنترنت (PWA)</span>
+            <span>·</span>
+            <span>خصوصية كاملة لبياناتك</span>
+            <span>·</span>
+            <span>مجاني ومفتوح الأثر</span>
+          </div>
+        </section>
+
+        {/* Auth Form Card */}
+        <div className="lg:col-span-6 w-full bg-[var(--wird-surface)]/95 backdrop-blur-xl rounded-[var(--wird-radius-card)] p-6 sm:p-7 xl:p-8 shadow-xl border border-[var(--wird-border)] space-y-5 flex flex-col justify-center">
         
         {/* Brand Header */}
         <div className="text-center pt-1">
@@ -518,7 +569,7 @@ export const AuthScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => { setMode('forgot'); clearError(); setSuccessMessage(null); }}
-                    className="text-[11px] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:underline font-medium"
+                    className="min-h-11 px-1.5 inline-flex items-center text-[11px] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:underline font-semibold"
                   >
                     نسيت كلمة المرور؟
                   </button>
@@ -595,6 +646,7 @@ export const AuthScreen: React.FC = () => {
           </p>
         </div>
 
+        </div>
       </div>
     </div>
   );

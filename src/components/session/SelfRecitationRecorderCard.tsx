@@ -584,7 +584,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 type="button"
                 aria-pressed={recitationScope === 'current'}
                 onClick={() => setRecitationScope('current')}
-                className={`min-h-8 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-11 px-3 py-1 rounded-lg transition-colors whitespace-nowrap ${
                   recitationScope === 'current'
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
@@ -596,7 +596,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 type="button"
                 aria-pressed={recitationScope === 'all_session'}
                 onClick={() => setRecitationScope('all_session')}
-                className={`min-h-8 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-11 px-3 py-1 rounded-lg transition-colors whitespace-nowrap ${
                   recitationScope === 'all_session'
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'

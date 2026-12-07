@@ -161,7 +161,7 @@ export const InlineAudioOfflineBadgeButton: React.FC<InlineAudioOfflineBadgeButt
             : `تنزيل تلاوة ${labelAr} للاستماع بدون إنترنت`
       }
       className={`inline-flex items-center gap-1.5 rounded-lg border transition-colors font-bold whitespace-nowrap ${
-        compact ? 'min-h-9 px-2.5 py-1 text-[11px]' : 'min-h-10 px-3 py-1.5 text-xs'
+        compact ? 'min-h-11 px-2.5 py-1.5 text-[11px]' : 'min-h-11 px-3 py-1.5 text-xs'
       } ${
         isDownloading
           ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'

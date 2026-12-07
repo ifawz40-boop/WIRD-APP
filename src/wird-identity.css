@@ -523,6 +523,21 @@ body {
   }
 }
 
+/* Tablet Floating Navigation Dock (640px - 1023px): balanced ergonomic width */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .wird-mobile-nav {
+    inset-inline: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(560px, calc(100vw - 32px));
+    bottom: 10px;
+    border-radius: 18px;
+    border: 1px solid var(--wird-border-strong);
+    box-shadow: var(--wird-shadow-lg);
+    padding: 5px 8px;
+  }
+}
+
 /* Explicit desktop hidden state for mobile nav bar */
 @media (min-width: 1024px) {
   .wird-mobile-nav {

@@ -240,3 +240,28 @@
 - `npm test` (`87` suites): **PASS** (`1060 PASSED | 0 FAILED`).
 - `npm run smoke:api-imports`: **PASS**.
 - `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+
+---
+
+## 2026-12-07 — Site-Wide Live-Vercel-Audited Responsive Overhaul, Global Quick-Jump (`Ctrl+K`), Tablet Floating Dock, Split Auth Showcase & 13-View UX Upgrade (AI Studio Workspace)
+
+### Summary of changes
+- **Live Vercel Baseline Audit (`https://wird-app.vercel.app/`):** Audited all `13` routes across Desktop (`1440×900`), Tablet (`768×1024`), and Mobile (`390×844`) via headless Chromium to pinpoint clipped horizontal tab/mode rails, sub-44px mobile touch targets, above-the-fold chrome bloat, and tablet navigation gaps.
+- **Global Quick-Jump Command Palette (`Ctrl+K`), Floating Tablet Dock & RTL Edge Fades (`src/services/quickJumpService.ts`, `src/components/layout/QuickJumpModal.tsx`, `src/components/layout/Header.tsx`, `src/App.tsx`, `src/wird-identity.css`, `src/components/shared/HorizontalScrollRail.tsx`, `src/tests/quickJump.test.ts`, `src/tests/runAllTests.ts`):**
+  - Added Arabic-normalized instant search (`normalizeArabicSearch`) across all `13` views, `114` Surahs, direct Mushaf pages `1–604` (prioritizing exact `pageStart`, e.g., `صفحة 293 -> سورة الكهف`), and `30` Juzs, presented in a responsive bottom-sheet / desktop command palette (`QuickJumpModal.tsx`).
+  - Added centered floating Tablet Navigation Dock (`640px–1023px`, `min(560px)`) in `src/wird-identity.css` and RTL horizontal scroll edge fades in `HorizontalScrollRail.tsx`.
+- **Auth Showcase & Dashboard Upgrades (`src/components/auth/AuthScreen.tsx`, `src/components/dashboard/DashboardView.tsx`):**
+  - Rebuilt Desktop Auth into an Andalusian Heritage split showcase (`lg:grid-cols-12`) with `min-h-11` buttons.
+  - Replaced clipped horizontal jump chips on `DashboardView` with a `3×2` / `6`-column responsive jump grid, added Hero `انتقال سريع` CTA, and fixed mobile Surah/ayah wrapping while keeping `e2e/dashboard-ux.spec.ts` selectors intact.
+- **13-View Responsive & Touch-Target Overhaul (`ReadingKhatmaPanel.tsx`, `QuranLibraryView.tsx`, `InlineAudioOfflineBadgeButton.tsx`, `PlanningEngineWizard.tsx`, `RevisionCenterView.tsx`, `MemorizationTestsView.tsx`, `RuqyahView.tsx`, `RealSheikhAudioDeck.tsx`, `AdhkarView.tsx`, `SeerahBookLanding.tsx`, `VideoSeriesView.tsx`, `WirdPrimitives.tsx`, `MemorizationSessionView.tsx`, `SelfRecitationRecorderCard.tsx`):**
+  - Collapsed `ReadingKhatmaPanel` behind a compact 1-row quick-start banner (`بدء ختمة 30 يوماً` + `تخصيص ختمة`), made Mobile `QuranLibraryView` top toolbar symmetrical (`3`-col tabs + full-width filter + `2`-col Audio/Display row), and raised all `114` Surah cards and inline audio buttons to `min-h-11`.
+  - Added `3` instant 1-tap Quick-Start Plan Templates (`خطة جزء عمّ`, `خطة سورة الملك`, `خطة سورة البقرة`) on `PlanningEngineWizard` empty state.
+  - Replaced clipped horizontal tabs/filters with responsive wrapping grids in `RevisionCenterView`, `MemorizationTestsView`, `RuqyahView`, and `WirdSegmentedTabs` (`WirdButton` `sm` upgraded to `min-h-11`); merged `AdhkarView` Hub search + offline audio CTA onto a single `md:flex-row` row; balanced `SeerahBookLanding` desktop toolbar + `min-h-11` chapter buttons; balanced `RealSheikhAudioDeck` mobile button rows; and upgraded `MemorizationSessionView` & `SelfRecitationRecorderCard` touch targets to `min-h-11`.
+
+### Verification outcomes
+- `npm test` (`88` suites including new `src/tests/quickJump.test.ts` registered in `src/tests/runAllTests.ts`): **PASS** (`1067 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- 2-round live Chromium verification via `playwright-cli` across all `13` routes × `3` viewports (`1440×900`, `768×1024`, `390×844` = `39` cells): **PASS** (`ox=0` and `clip=0` on `39/39` cells, `0` console errors, visual screenshots inspected for Desktop Auth, Desktop Dashboard, Tablet Plans + Dock, Mobile Ruqyah, Mobile Library, and Mobile Session).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected Quran corpus, `firebase-applet-config.json`, `src/lib/firebase.ts`, `api/firebase-init.ts`, `firestore.rules`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.
+

@@ -101,7 +101,6 @@ import {
 import type { RuqyahAudioSession, RuqyahCategory, RuqyahItem } from '../../data/ruqyahData';
 import { WirdIslamicPattern } from '../brand/WirdPattern';
 import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
-import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { READING_PAGE_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
 
 interface RuqyahViewProps {
@@ -1699,12 +1698,12 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
             }
           }}
         >
-          {/* Compact Single-Row Category Switcher Strip */}
+          {/* Responsive Zero-Clipping Category Grid (Mobile 2-col, Tablet 3-col, Desktop 5-col) */}
           <section aria-label="تصنيفات الرقية">
-            <HorizontalScrollRail
-              ariaLabel="أقسام الرقية المقروءة"
-              activeKey={showFavoritesOnly ? 'favorites' : activeCategory}
-              contentClassName="gap-2"
+            <div
+              role="group"
+              aria-label="أقسام الرقية المقروءة"
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"
             >
               {RECITATION_CATEGORIES.map(cat => {
                 const isActive = !showFavoritesOnly && activeCategory === cat.id;
@@ -1728,18 +1727,20 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                       setShowFavoritesOnly(false);
                       setActiveCategory(cat.id);
                     }}
-                    className={`min-h-12 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    className={`min-h-12 px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] min-w-0 ${
                       isActive
                         ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-xs'
                         : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)]'
                     }`}
                   >
-                    <span className={isActive ? 'text-[#E9C176]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}>
-                      {renderCategoryIcon(cat.id, 'w-4 h-4')}
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <span className={`shrink-0 ${isActive ? 'text-[#E9C176]' : 'text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'}`}>
+                        {renderCategoryIcon(cat.id, 'w-4 h-4')}
+                      </span>
+                      <span className="truncate">{cat.label}</span>
                     </span>
-                    <span>{cat.label}</span>
-                    <span className={`text-[11px] font-mono tabular-nums ${isActive ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
-                      ({catCompleted}/{catItems.length})
+                    <span className={`text-[11px] font-mono tabular-nums shrink-0 ${isActive ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
+                      {catCompleted}/{catItems.length}
                     </span>
                   </button>
                 );
@@ -1756,27 +1757,29 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                   setSourceFilter('all');
                   setShowFavoritesOnly(true);
                 }}
-                className={`min-h-12 shrink-0 snap-start px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                className={`col-span-2 sm:col-span-1 min-h-12 px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] min-w-0 ${
                   showFavoritesOnly
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-border-gold)] shadow-xs'
                     : 'bg-[var(--wird-surface)] text-[var(--wird-text)] border-[var(--wird-border-gold)] hover:border-[var(--wird-accent)]'
                 }`}
               >
-                <Heart
-                  className={`w-4 h-4 ${
-                    showFavoritesOnly
-                      ? 'text-[#E9C176] fill-[#E9C176]'
-                      : favoriteItems.length > 0
-                        ? 'text-rose-600 dark:text-rose-400 fill-current'
-                        : 'text-[var(--wird-accent)]'
-                  }`}
-                />
-                <span>المفضلة</span>
-                <span className={`text-[11px] font-mono tabular-nums ${showFavoritesOnly ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Heart
+                    className={`w-4 h-4 shrink-0 ${
+                      showFavoritesOnly
+                        ? 'text-[#E9C176] fill-[#E9C176]'
+                        : favoriteItems.length > 0
+                          ? 'text-rose-600 dark:text-rose-400 fill-current'
+                          : 'text-[var(--wird-accent)]'
+                    }`}
+                  />
+                  <span className="truncate">المفضلة</span>
+                </span>
+                <span className={`text-[11px] font-mono tabular-nums shrink-0 ${showFavoritesOnly ? 'opacity-85' : 'text-[var(--wird-muted)]'}`}>
                   ({favoriteItems.length})
                 </span>
               </button>
-            </HorizontalScrollRail>
+            </div>
           </section>
 
           {/* Real Human Sheikh Full Ruqyah Audio Selector & Official Alafasy Recording */}
@@ -1843,12 +1846,12 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                 </div>
 
                 {/* End: Reciter Select + Play/Stop + Collapsible Display & Reading Settings */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <select
                     aria-label="اختيار قارئ الرقية"
                     value={selectedReciterId}
                     onChange={event => handleAudioReciterChange(event.target.value)}
-                    className="min-h-11 max-w-[180px] rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                    className="min-h-11 w-full sm:w-auto sm:max-w-[190px] rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--wird-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
                   >
                     {reciters.map(reciter => (
                       <option key={reciter.id} value={reciter.id}>
@@ -1861,7 +1864,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                     type="button"
                     onClick={() => startRuqyahAudio()}
                     disabled={audioIsLoading || !currentItems.some(item => item.type === 'quran' || item.type === 'dua')}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3.5 py-2 text-xs font-bold text-[var(--wird-primary-ink)] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
+                    className="inline-flex min-h-11 flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] px-3.5 py-2 text-xs font-bold text-[var(--wird-primary-ink)] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)]"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>تشغيل آيات القسم</span>
@@ -1892,7 +1895,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                     type="button"
                     aria-expanded={showRuqyahSettingsMenu}
                     onClick={() => setShowRuqyahSettingsMenu(prev => !prev)}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                    className={`inline-flex min-h-11 flex-1 sm:flex-initial justify-center items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
                       showRuqyahSettingsMenu
                         ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
                         : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
@@ -2044,7 +2047,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                             type="button"
                             aria-pressed={showExplanationAndSource}
                             onClick={handleToggleExplanationAndSource}
-                            className={`min-h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                            className={`min-h-11 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                               showExplanationAndSource
                                 ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-border-gold)] text-[var(--wird-text)]'
                                 : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)]'
@@ -2058,7 +2061,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                             <span>{showExplanationAndSource ? 'إخفاء البيان والتخريج' : 'إظهار البيان والتخريج'}</span>
                           </button>
 
-                          <label className="inline-flex min-h-10 items-center gap-2 px-2.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-xs font-medium text-[var(--wird-text)] cursor-pointer">
+                          <label className="inline-flex min-h-11 items-center gap-2 px-2.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-xs font-medium text-[var(--wird-text)] cursor-pointer">
                             <input
                               type="checkbox"
                               checked={autoAdvance}
@@ -2075,7 +2078,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                               type="button"
                               onClick={() => void handleDownloadCategoryOffline()}
                               disabled={Boolean(categoryDownloadState?.isDownloading)}
-                              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] disabled:opacity-50 transition-colors whitespace-nowrap"
+                              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-border-strong)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] disabled:opacity-50 transition-colors whitespace-nowrap"
                             >
                               {categoryDownloadState?.isDownloading ? (
                                 <>

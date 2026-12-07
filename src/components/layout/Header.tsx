@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Menu,
   Palette,
+  Search,
 } from 'lucide-react';
 import { UserProfile } from '../../types/quran';
 import { useCloudSync } from '../../hooks/useCloudSync';
@@ -31,6 +32,7 @@ interface HeaderProps {
   onInstallPwa?: () => void;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  onOpenQuickJump?: () => void;
 }
 
 const TAB_SECTION_GROUPS: Record<string, string> = {
@@ -63,6 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
   onInstallPwa,
   isSidebarOpen,
   onToggleSidebar,
+  onOpenQuickJump,
 }) => {
   const { status, pendingCount, realtimeConnected, triggerSync } = useCloudSync();
 
@@ -152,6 +155,22 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Zone 2: Restraint Utility Controls & Single Contextual Primary Action */}
       <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+        {onOpenQuickJump && (
+          <button
+            type="button"
+            onClick={onOpenQuickJump}
+            aria-label="البحث والانتقال السريع"
+            title="البحث والانتقال السريع للسور والصفحات والأقسام (Ctrl+K)"
+            className="min-h-11 min-w-10 lg:min-w-0 inline-flex items-center justify-center gap-2 px-2 lg:px-3 py-1.5 text-xs font-semibold text-[var(--wird-muted)] hover:text-[var(--wird-text)] bg-transparent lg:bg-[var(--wird-surface)] hover:bg-[var(--wird-surface-muted)] lg:border lg:border-[var(--wird-border)] rounded-[var(--wird-radius-control)] transition-colors whitespace-nowrap shrink-0 wird-focus-ring"
+          >
+            <Search className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+            <span className="hidden lg:inline">بحث سريع...</span>
+            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-[10px] font-mono text-[var(--wird-muted)]">
+              Ctrl K
+            </kbd>
+          </button>
+        )}
+
         {!isStandalone && pwaInstallPrompt && onInstallPwa && (
           <button
             type="button"

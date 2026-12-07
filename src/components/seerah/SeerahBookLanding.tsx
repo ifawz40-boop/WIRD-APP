@@ -216,16 +216,16 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                   disabled={isPreparingOfflineText}
                   onClick={onPrepareOfflineText}
                   data-testid="seerah-landing-prepare-offline"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/25 text-[#F5F1E8] text-[11px] font-bold transition-colors disabled:opacity-60 tabular-nums"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 text-[#F5F1E8] text-xs font-bold transition-colors disabled:opacity-60 tabular-nums"
                 >
                   {isPreparingOfflineText ? (
                     <>
-                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                       <span>جارٍ تجهيز السيرة أوفلاين ({offlineTextStatus.percent}%)</span>
                     </>
                   ) : (
                     <>
-                      <HardDriveDownload className="w-3 h-3 shrink-0" />
+                      <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         حفظ كتاب السيرة بدون إنترنت ({offlineTextStatus.cachedCount}/{offlineTextStatus.totalCount})
                       </span>
@@ -254,94 +254,98 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
       {/* 2. Unified Compact Search, Era Filter & Character Directory Toolbar */}
       <div
         data-testid="seerah-top-toolbar"
-        className="wird-card p-3.5 sm:p-4 flex flex-wrap items-center gap-2.5"
+        className="wird-card p-3.5 sm:p-4 flex flex-col xl:flex-row xl:items-center gap-2.5"
       >
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            aria-label="ابحث في فصول وشخصيات السيرة النبوية"
-            value={searchQuery}
-            onFocus={onEnsureSearchIndex}
-            onChange={(e) => {
-              onEnsureSearchIndex();
-              setSearchQuery(e.target.value);
-            }}
-            placeholder="ابحث عن حدث، غزوة، فصل، أو شخصية..."
-            className="w-full min-h-11 pr-10 pl-8 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs sm:text-sm text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              aria-label="مسح البحث"
-              onClick={() => setSearchQuery('')}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              aria-label="ابحث في فصول وشخصيات السيرة النبوية"
+              value={searchQuery}
+              onFocus={onEnsureSearchIndex}
+              onChange={(e) => {
+                onEnsureSearchIndex();
+                setSearchQuery(e.target.value);
+              }}
+              placeholder="ابحث عن حدث، غزوة، فصل، أو شخصية..."
+              className="w-full min-h-11 pr-10 pl-8 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs sm:text-sm text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="مسح البحث"
+                onClick={() => setSearchQuery('')}
+                className="absolute left-2 top-1/2 -translate-y-1/2 min-h-9 min-w-9 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label="تصفية حسب العصر التاريخي"
+            value={selectedEraId}
+            onChange={(e) => setSelectedEraId(e.target.value)}
+            className="min-h-11 w-full sm:w-auto max-w-full min-w-0 shrink-0 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+          >
+            <option value="all">جميع العصور ({manifest.totalEras})</option>
+            {manifest.eras.map((era) => (
+              <option key={era.id} value={era.id}>
+                {era.title}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <select
-          aria-label="تصفية حسب العصر التاريخي"
-          value={selectedEraId}
-          onChange={(e) => setSelectedEraId(e.target.value)}
-          className="min-h-11 w-full sm:w-auto max-w-full min-w-0 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-xs font-bold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-        >
-          <option value="all">جميع العصور ({manifest.totalEras})</option>
-          {manifest.eras.map((era) => (
-            <option key={era.id} value={era.id}>
-              {era.title}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenCharacterDirectory}
+            className="min-h-11 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            <span>دليل الشخصيات ({manifest.totalCharacters})</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onOpenCharacterDirectory}
-          className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-        >
-          <Users className="w-4 h-4 shrink-0" />
-          <span>دليل الشخصيات ({manifest.totalCharacters})</span>
-        </button>
+          <button
+            type="button"
+            aria-pressed={batchSelectMode}
+            onClick={() => {
+              setBatchSelectMode((v) => !v);
+              if (batchSelectMode) setSelectedChapterIds([]);
+            }}
+            className={`min-h-11 px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+              batchSelectMode
+                ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-[var(--wird-text)]'
+            }`}
+          >
+            <Download className="w-4 h-4 shrink-0 text-[var(--wird-accent)]" />
+            <span>{batchSelectMode ? 'إنهاء تحديد الفصول' : 'تحميل عدة فصول'}</span>
+          </button>
 
-        <button
-          type="button"
-          aria-pressed={batchSelectMode}
-          onClick={() => {
-            setBatchSelectMode((v) => !v);
-            if (batchSelectMode) setSelectedChapterIds([]);
-          }}
-          className={`min-h-11 px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-            batchSelectMode
-              ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-              : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-[var(--wird-text)]'
-          }`}
-        >
-          <Download className="w-4 h-4 shrink-0 text-[var(--wird-accent)]" />
-          <span>{batchSelectMode ? 'إنهاء تحديد الفصول' : 'تحميل عدة فصول'}</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="seerah-open-downloads-btn"
-          onClick={onOpenDownloadsModal}
-          className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-        >
-          <Download className="w-4 h-4 shrink-0 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-          <span>قائمة التنزيلات</span>
-          {(downloadsSnapshot.activeCount > 0 ||
-            downloadsSnapshot.completedCount > 0 ||
-            downloadsSnapshot.errorCount > 0) && (
-            <span className="px-1.5 py-0.5 rounded-full bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-mono text-[10px]">
-              {downloadsSnapshot.activeCount > 0
-                ? `جارٍ ${downloadsSnapshot.activeCount}`
-                : downloadsSnapshot.errorCount > 0
-                  ? `يعاد ${downloadsSnapshot.errorCount}`
-                  : downloadsSnapshot.completedCount}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            data-testid="seerah-open-downloads-btn"
+            onClick={onOpenDownloadsModal}
+            className="min-h-11 px-3 py-2 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <Download className="w-4 h-4 shrink-0 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+            <span>قائمة التنزيلات</span>
+            {(downloadsSnapshot.activeCount > 0 ||
+              downloadsSnapshot.completedCount > 0 ||
+              downloadsSnapshot.errorCount > 0) && (
+              <span className="px-1.5 py-0.5 rounded-md bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-mono text-[10px]">
+                {downloadsSnapshot.activeCount > 0
+                  ? `جارٍ ${downloadsSnapshot.activeCount}`
+                  : downloadsSnapshot.errorCount > 0
+                    ? `يعاد ${downloadsSnapshot.errorCount}`
+                    : downloadsSnapshot.completedCount}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Live Sequential Audio Downloads Mini-Banner */}
@@ -547,7 +551,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                           </p>
                         </div>
 
-                        <span className="px-3 py-1 rounded-full bg-[var(--wird-surface-muted)] border border-[var(--wird-border)] text-[11px] font-mono text-[var(--wird-muted)]">
+                        <span className="text-xs font-mono font-bold tabular-nums text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
                           {secProg.completed} / {secProg.total} مكتمل
                         </span>
                       </div>
@@ -647,7 +651,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                         ? toggleSelectChapterForAudio(ch.id)
                                         : onOpenChapter(ch.id)
                                     }
-                                    className="text-right group block w-full"
+                                    className="text-right group block w-full min-h-11 py-1"
                                   >
                                     <h4 className="text-sm sm:text-base font-bold font-quran text-[var(--wird-text)] group-hover:text-[var(--wird-primary)] dark:group-hover:text-[var(--wird-accent)] transition-colors">
                                       {ch.title}
@@ -659,7 +663,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+                              <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto justify-end sm:self-center">
                                 {!batchSelectMode && (
                                   <button
                                     type="button"
@@ -696,7 +700,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                         onOpenDownloadsModal();
                                       }
                                     }}
-                                    className={`min-h-10 min-w-10 px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
+                                    className={`min-h-11 min-w-11 px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
                                       dlItem?.status === 'completed'
                                         ? 'bg-emerald-600/15 border-emerald-600/40 text-emerald-800 dark:text-emerald-300'
                                         : dlItem?.status === 'retrying'
@@ -705,13 +709,13 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                     }`}
                                   >
                                     {dlItem?.status === 'completed' ? (
-                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <CheckCircle2 className="w-4 h-4" />
                                     ) : dlItem?.status === 'retrying' ? (
-                                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                      <RefreshCw className="w-4 h-4 animate-spin" />
                                     ) : dlItem?.status === 'downloading' || dlItem?.status === 'queued' ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--wird-accent)]" />
+                                      <Loader2 className="w-4 h-4 animate-spin text-[var(--wird-accent)]" />
                                     ) : (
-                                      <Download className="w-3.5 h-3.5" />
+                                      <Download className="w-4 h-4" />
                                     )}
                                   </button>
                                 )}
@@ -724,7 +728,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                       : `تحديد ${ch.title} كمقروء`
                                   }
                                   onClick={() => onToggleChapterRead(ch.id)}
-                                  className={`min-h-10 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                                  className={`min-h-11 px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
                                     isDone
                                       ? 'bg-emerald-600/15 border-emerald-600/40 text-emerald-800 dark:text-emerald-300'
                                       : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
@@ -746,7 +750,7 @@ export const SeerahBookLanding: React.FC<SeerahBookLandingProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenChapter(ch.id)}
-                                  className="min-h-10 px-4 py-1.5 rounded-xl bg-[var(--wird-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                                  className="min-h-11 flex-1 sm:flex-initial justify-center px-4 py-1.5 rounded-xl bg-[var(--wird-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5"
                                 >
                                   <BookOpen className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
                                   <span>اقرأ الفصل</span>

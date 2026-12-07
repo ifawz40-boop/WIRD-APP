@@ -85,6 +85,7 @@ import { runMushafStabilityAndSettingsTabsTests } from './mushafStabilityAndSett
 import { runZoomMutashabihatSeerahReliabilityTests } from './zoomMutashabihatSeerahReliability.test';
 import { runGeminiAdvisorWorkspaceTests } from './geminiAdvisorWorkspace.test';
 import { runAdhkarRuqyahAudioOfflineTests } from './adhkarRuqyahAudioOffline.test';
+import { runQuickJumpTests } from './quickJump.test';
 
 export interface SuiteResult {
   passed: number;
@@ -217,6 +218,7 @@ async function main() {
     { name: 'GoldenQuran Native Zoom, Full-Quran Exact-Ayah Mutashabihat & Seerah TTS Reliability', runner: runZoomMutashabihatSeerahReliabilityTests },
     { name: 'Gemini Thinking Assistant Workspace, SSE Streaming & Safe Markdown Rendering', runner: runGeminiAdvisorWorkspaceTests },
     { name: 'Adhkar & Ruqyah Instant Audio, Strict Quran-Qari Routing & Full Offline Package', runner: runAdhkarRuqyahAudioOfflineTests },
+    { name: 'Global Quick-Jump Command Palette Search & Arabic Normalization', runner: runQuickJumpTests },
   ];
 
   const { passed, failed } = await executeSuiteAggregation(suites);

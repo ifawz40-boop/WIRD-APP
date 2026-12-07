@@ -185,27 +185,29 @@ export const ReadingKhatmaPanel: React.FC<Props> = ({
     setIsCreatingNew(false);
   };
 
-  const showCreator = isCreatingNew || !selectedKhatma || Boolean(selectedKhatma.completedAt);
+  const showCreator = isCreatingNew;
   const creatorPreviewPagesCount = Math.max(1, resolvedCreatorRange.endPage - resolvedCreatorRange.startPage + 1);
   const creatorDailyPreview = Math.ceil(creatorPreviewPagesCount / Math.max(1, newDurationDays));
 
   return (
     <section
       aria-labelledby="reading-khatma-title"
-      className="wird-card p-5 border-[var(--wird-border-gold)] space-y-4"
+      className="wird-card p-4 sm:p-5 border-[var(--wird-border-gold)] space-y-4"
     >
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <h2
             id="reading-khatma-title"
-            className="flex items-center gap-2 font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
+            className="flex items-center gap-2 font-bold text-sm sm:text-base text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
           >
             <BookOpenCheck className="h-5 w-5 shrink-0" />
             <span>ختمات القراءة المتعددة</span>
           </h2>
           <p className="text-xs text-[var(--wird-muted)]">
-            أنشئ أكثر من ختمة مستقلة بالاسم والموضع، وسجّل وردك مباشرة من داخل المصحف المطبوع أو النص المرن.
+            {isActive
+              ? 'سجّل وردك اليومي مباشرة من داخل المصحف المطبوع أو النص المرن.'
+              : 'أنشئ ختمة شهرية أو مخصصة بالاسم والموضع لمتابعة وردك اليومي من المصحف.'}
           </p>
         </div>
 
@@ -215,21 +217,41 @@ export const ReadingKhatmaPanel: React.FC<Props> = ({
               المكتملة: <strong className="text-[var(--wird-text)]">{historyCount}</strong>
             </span>
           )}
-          {selectedKhatma && !selectedKhatma.completedAt && (
+          {!isActive && !isCreatingNew && (
             <button
               type="button"
-              onClick={() => setIsCreatingNew(prev => !prev)}
-              aria-expanded={isCreatingNew}
-              className={`min-h-11 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
-                isCreatingNew
-                  ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                  : 'border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)]'
-              }`}
+              onClick={() => {
+                if (onCreateKhatma) {
+                  onCreateKhatma({
+                    title: 'ختمة القرآن الشهرية',
+                    durationDays: 30,
+                    sessionsPerDay: 2,
+                    startPage: 1,
+                    endPage: 604,
+                  });
+                } else {
+                  onStart({ durationDays: 30, sessionsPerDay: 2 });
+                }
+              }}
+              className="wird-btn-primary min-h-11 px-3.5 py-2 text-xs whitespace-nowrap"
             >
-              {isCreatingNew ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{isCreatingNew ? 'إغلاق الإنشاء' : 'إنشاء ختمة جديدة'}</span>
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>بدء ختمة 30 يوماً</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setIsCreatingNew(prev => !prev)}
+            aria-expanded={isCreatingNew}
+            className={`min-h-11 inline-flex items-center gap-1.5 rounded-[var(--wird-radius-control)] border px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+              isCreatingNew
+                ? 'border-[var(--wird-accent)] bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                : 'border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:border-[var(--wird-accent)]'
+            }`}
+          >
+            {isCreatingNew ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            <span>{isCreatingNew ? 'إغلاق الإنشاء' : isActive ? 'إنشاء ختمة جديدة' : 'تخصيص ختمة'}</span>
+          </button>
         </div>
       </div>
 

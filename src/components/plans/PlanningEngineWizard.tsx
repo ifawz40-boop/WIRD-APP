@@ -560,21 +560,127 @@ export const PlanningEngineWizard: React.FC<PlanningEngineWizardProps> = ({
 
       {/* Empty State when user has no Engine Plans yet */}
       {!isCreatingNew && enginePlans.length === 0 && (
-        <div className="wird-card border-dashed px-6 py-12 text-center space-y-3">
-          <Calendar className="mx-auto h-10 w-10 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-          <h3 className="text-base font-bold text-[var(--wird-text)]">
-            لا توجد خطة مخصصة نشطة بعد
-          </h3>
-          <p className="mx-auto max-w-md text-xs leading-6 text-[var(--wird-muted)]">
-            أنشئ خطتك الأولى باختيار السور أو الأجزاء المستهدفة وتحديد ما تحفظه مسبقاً ليحسب لك النظام جدولاً متزناً للحفظ والمراجعة.
-          </p>
-          <button
-            type="button"
-            onClick={resetAndOpenCreator}
-            className="wird-btn-primary mt-2 min-h-11 px-5 py-2.5 text-xs"
-          >
-            + بدء إنشاء خطة جديدة
-          </button>
+        <div className="space-y-5">
+          <div className="wird-card border-dashed px-6 py-10 text-center space-y-3">
+            <Calendar className="mx-auto h-10 w-10 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+            <h3 className="text-base font-bold text-[var(--wird-text)]">
+              لا توجد خطة مخصصة نشطة بعد
+            </h3>
+            <p className="mx-auto max-w-md text-xs leading-6 text-[var(--wird-muted)]">
+              أنشئ خطتك الأولى باختيار السور أو الأجزاء المستهدفة وتحديد ما تحفظه مسبقاً ليحسب لك النظام جدولاً متزناً للحفظ والمراجعة، أو ابدأ فوراً بأحد القوالب الجاهزة أدناه.
+            </p>
+            <button
+              type="button"
+              onClick={resetAndOpenCreator}
+              className="wird-btn-primary mt-2 min-h-11 px-5 py-2.5 text-xs"
+            >
+              + بدء إنشاء خطة جديدة
+            </button>
+          </div>
+
+          <section aria-label="قوالب البدء السريع لخطط الحفظ" className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="text-xs sm:text-sm font-bold text-[var(--wird-text)]">
+                انطلاقة سريعة بضغطة واحدة
+              </h4>
+              <span className="text-[11px] text-[var(--wird-muted)]">
+                تفتح المعاينة مباشرة للتعديل أو الاعتماد
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              {[
+                {
+                  title: 'خطة جزء عمّ (الجزء 30)',
+                  subtitle: 'من النبأ إلى الناس · وتيرة هادئة مع مراجعة صغرى وكبرى',
+                  meta: '564 آية · ~10 آيات يومياً',
+                  startSurah: 78,
+                  startAyah: 1,
+                  endSurah: 114,
+                  endAyah: 6,
+                  paceQuantity: 10,
+                },
+                {
+                  title: 'خطة سورة الملك',
+                  subtitle: 'السورة المنجية · مثالية لبناء عادة حفظ يومية ثابتة',
+                  meta: '30 آية · 3 آيات يومياً (10 أيام)',
+                  startSurah: 67,
+                  startAyah: 1,
+                  endSurah: 67,
+                  endAyah: 30,
+                  paceQuantity: 3,
+                },
+                {
+                  title: 'خطة سورة البقرة',
+                  subtitle: 'منهج متوازن للحفظ والربط التراكمي لسنام القرآن',
+                  meta: '286 آية · 5 آيات يومياً',
+                  startSurah: 2,
+                  startAyah: 1,
+                  endSurah: 2,
+                  endAyah: 286,
+                  paceQuantity: 5,
+                },
+              ].map((tpl) => (
+                <div
+                  key={tpl.title}
+                  className="wird-card p-4 flex flex-col justify-between gap-3 text-right hover:border-[var(--wird-border-gold)] transition-colors"
+                >
+                  <div className="space-y-1.5">
+                    <div className="text-xs sm:text-sm font-bold text-[var(--wird-text)] font-quran">
+                      {tpl.title}
+                    </div>
+                    <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
+                      {tpl.subtitle}
+                    </p>
+                    <div className="text-[11px] font-semibold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">
+                      {tpl.meta}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlanTitle(tpl.title);
+                      setStartSurah(tpl.startSurah);
+                      setStartAyah(tpl.startAyah);
+                      setEndSurah(tpl.endSurah);
+                      setEndAyah(tpl.endAyah);
+                      setPaceType('verses_per_day');
+                      setPaceQuantity(tpl.paceQuantity);
+                      setSelectedTargetJuz('');
+                      try {
+                        const generated = PlanningEngine.generatePlan({
+                          title: tpl.title,
+                          startSurah: tpl.startSurah,
+                          startAyah: tpl.startAyah,
+                          endSurah: tpl.endSurah,
+                          endAyah: tpl.endAyah,
+                          startDate,
+                          level,
+                          dailyAvailableMinutes,
+                          dailyRevisionMinutes,
+                          paceType: 'verses_per_day',
+                          paceQuantity: tpl.paceQuantity,
+                          activeDays,
+                          restDays,
+                          schedulePreference: 'single_session',
+                          consolidationMode,
+                          existingMemorized: [],
+                        });
+                        setPreviewPlan(generated);
+                        setIsCreatingNew(true);
+                        setWizardStep(4);
+                      } catch {
+                        setIsCreatingNew(true);
+                        setWizardStep(1);
+                      }
+                    }}
+                    className="wird-btn-secondary w-full min-h-11 px-3 py-2 text-xs"
+                  >
+                    معاينة واعتماد الخطة
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       )}
 

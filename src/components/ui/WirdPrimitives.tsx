@@ -39,7 +39,7 @@ export const WirdButton = React.forwardRef<HTMLButtonElement, WirdButtonProps>(
     };
 
     const sizeStyles: Record<NonNullable<WirdButtonProps['size']>, string> = {
-      sm: 'min-h-9 px-3 py-1.5 text-xs gap-1.5',
+      sm: 'min-h-11 px-3 py-1.5 text-xs gap-1.5',
       md: 'min-h-11 px-4 py-2 text-xs sm:text-sm gap-2',
       lg: 'min-h-12 px-5 py-2.5 text-sm gap-2',
       icon: 'min-h-11 min-w-11 p-2',
@@ -179,7 +179,7 @@ export function WirdSegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`wird-segmented-track inline-flex items-center gap-1 max-w-full overflow-x-auto no-scrollbar ${className}`}
+      className={`wird-segmented-track flex flex-wrap items-center gap-1 w-full ${className}`}
     >
       {options.map((option) => {
         const Icon = option.icon;
@@ -191,7 +191,7 @@ export function WirdSegmentedTabs<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(option.id)}
-            className={`min-h-9 px-3 py-1.5 rounded-[calc(var(--wird-radius-control)-3px)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 wird-focus-ring ${
+            className={`min-h-11 flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-[calc(var(--wird-radius-control)-3px)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150 wird-focus-ring ${
               isActive
                 ? 'bg-[var(--wird-surface)] text-[var(--wird-text)] shadow-2xs border border-[var(--wird-border)]'
                 : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)] border border-transparent'

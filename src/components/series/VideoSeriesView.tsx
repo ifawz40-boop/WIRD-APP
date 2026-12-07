@@ -679,7 +679,7 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ابحث بعنوان الدرس أو الموضوع..."
                   aria-label="البحث داخل دروس السلسلة"
-                  className="w-full min-h-10 pr-9 pl-3 rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-xs text-[var(--wird-text)] placeholder:text-[var(--wird-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+                  className="w-full min-h-11 pr-9 pl-3 rounded-[var(--wird-radius-control)] border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-xs text-[var(--wird-text)] placeholder:text-[var(--wird-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
                 />
               </div>
             </div>
@@ -738,7 +738,7 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
                             : `تحديد الدرس ${lesson.order} كمكتمل: ${lesson.title}`
                         }
                         aria-pressed={status === 'completed'}
-                        className={`mt-0.5 min-h-9 min-w-9 rounded-lg flex items-center justify-center shrink-0 transition-colors wird-focus-ring ${
+                        className={`min-h-11 min-w-11 rounded-lg flex items-center justify-center shrink-0 transition-colors wird-focus-ring ${
                           status === 'completed'
                             ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 hover:bg-emerald-500/20'
                             : status === 'in_progress'
@@ -759,7 +759,7 @@ export const VideoSeriesView: React.FC<VideoSeriesViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSelectLesson(lesson, false)}
-                        className="flex-1 min-w-0 text-right space-y-1 py-0.5 focus:outline-none wird-focus-ring rounded"
+                        className="flex-1 min-w-0 min-h-11 flex flex-col justify-center text-right space-y-1 py-1 focus:outline-none wird-focus-ring rounded"
                       >
                         <div className="flex items-baseline justify-between gap-2">
                           <span

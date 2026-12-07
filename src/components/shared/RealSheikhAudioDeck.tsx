@@ -147,7 +147,7 @@ export const RealSheikhAudioDeck: React.FC<RealSheikhAudioDeckProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
           <select
             aria-label={selectAriaLabel}
             value={activeOption.id}
@@ -168,7 +168,7 @@ export const RealSheikhAudioDeck: React.FC<RealSheikhAudioDeckProps> = ({
               onPlayOrToggleMp3(activeOption);
             }}
             disabled={isLoadingThis}
-            className={`min-h-11 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60 ${
+            className={`min-h-11 flex-1 sm:flex-initial justify-center px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60 ${
               isPlayingThis
                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
                 : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
@@ -202,7 +202,7 @@ export const RealSheikhAudioDeck: React.FC<RealSheikhAudioDeckProps> = ({
               type="button"
               aria-label="إيقاف تسجيل الشيخ"
               onClick={onStopMp3}
-              className="min-h-11 px-3 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1 hover:border-rose-500/40 whitespace-nowrap"
+              className="min-h-11 px-3 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center justify-center gap-1 hover:border-rose-500/40 whitespace-nowrap"
             >
               <Square className="w-3.5 h-3.5" />
               <span>إيقاف</span>
@@ -215,7 +215,7 @@ export const RealSheikhAudioDeck: React.FC<RealSheikhAudioDeckProps> = ({
               onClick={() => void handleDownloadOffline()}
               disabled={isDownloading}
               aria-label={`حفظ ${activeOption.trackLabelAr} دون إنترنت`}
-              className="min-h-11 px-3 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
+              className="min-h-11 flex-1 sm:flex-initial justify-center px-3 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-border-gold)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
             >
               {isDownloading ? (
                 <>
@@ -236,7 +236,7 @@ export const RealSheikhAudioDeck: React.FC<RealSheikhAudioDeckProps> = ({
               type="button"
               aria-expanded={showYouTubePlayer}
               onClick={handleToggleYouTube}
-              className={`min-h-11 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-11 w-full sm:w-auto justify-center px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 showYouTubePlayer
                   ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
                   : 'border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] hover:border-[var(--wird-border-gold)]'

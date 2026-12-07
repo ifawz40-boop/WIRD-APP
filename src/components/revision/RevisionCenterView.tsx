@@ -41,7 +41,6 @@ import { buildWeakVerseFailureTransaction, buildWeakVerseResolutionSnapshot } fr
 import { createSecureId } from '../../services/secureId';
 import type { RevisionRatedEvent, WeakVerseFailedEvent, WeakVerseResolvedEvent } from '../../services/domainEvents';
 
-import { HorizontalScrollRail } from '../shared/HorizontalScrollRail';
 import { SurahPickerControl } from '../shared/SurahPickerControl';
 import { DisplaySettingsPanelContent, useReadingDisplayPreferences } from '../shared/DisplaySettingsMenu';
 import { READING_PAGE_WIDTH_CLASSES } from '../../services/readingDisplayPreferences';
@@ -821,26 +820,27 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
           </div>
         )}
 
-        {/* Navigation Tabs (5 Views) with smooth horizontal scroll */}
-        <HorizontalScrollRail
-          ariaLabel="أقسام مركز المراجعة"
-          activeKey={activeTab}
-          className="border-t border-[var(--wird-border)] pt-2.5"
-          contentClassName="gap-1.5"
+        {/* Responsive Navigation Tabs (5 Views — Zero Clipping across Mobile/Tablet/Desktop) */}
+        <div
+          role="group"
+          aria-label="أقسام مركز المراجعة"
+          className="border-t border-[var(--wird-border)] pt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-1.5"
         >
           <button
             type="button"
             onClick={() => setActiveTab('daily_queue')}
             aria-pressed={activeTab === 'daily_queue'}
-            className={`flex min-h-11 shrink-0 snap-start items-center gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+            className={`flex min-h-11 items-center justify-between lg:justify-start gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
               activeTab === 'daily_queue'
                 ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
                 : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-transparent hover:text-[var(--wird-text)]'
             }`}
           >
-            <Clock className="w-4 h-4" />
-            <span>طابور المراجعة اليومي</span>
-            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span className="truncate">طابور المراجعة اليومي</span>
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 ${
               activeTab === 'daily_queue'
                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)] font-bold'
                 : dailyQueue.length > 0 
@@ -855,29 +855,31 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
             type="button"
             onClick={() => setActiveTab('weekly_overview')}
             aria-pressed={activeTab === 'weekly_overview'}
-            className={`flex min-h-11 shrink-0 snap-start items-center gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+            className={`flex min-h-11 items-center justify-start gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
               activeTab === 'weekly_overview'
                 ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
                 : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-transparent hover:text-[var(--wird-text)]'
             }`}
           >
-            <Calendar className="w-4 h-4" />
-            <span>نظرة أسبوعية للمراجعات</span>
+            <Calendar className="w-4 h-4 shrink-0" />
+            <span className="truncate">نظرة أسبوعية للمراجعات</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('weak_verses')}
             aria-pressed={activeTab === 'weak_verses'}
-            className={`flex min-h-11 shrink-0 snap-start items-center gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+            className={`flex min-h-11 items-center justify-between lg:justify-start gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
               activeTab === 'weak_verses'
                 ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
                 : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-transparent hover:text-[var(--wird-text)]'
             }`}
           >
-            <AlertTriangle className={`w-4 h-4 ${activeTab === 'weak_verses' ? 'text-[var(--wird-accent)]' : 'text-[var(--wird-accent)]'}`} />
-            <span>الآيات الملتبسة والصعبة</span>
-            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-[var(--wird-accent)] shrink-0" />
+              <span className="truncate">الآيات الملتبسة والصعبة</span>
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 ${
               activeTab === 'weak_verses'
                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
                 : 'bg-[var(--wird-accent-soft)] text-[var(--wird-accent)]'
@@ -890,15 +892,17 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
             type="button"
             onClick={() => setActiveTab('history')}
             aria-pressed={activeTab === 'history'}
-            className={`flex min-h-11 shrink-0 snap-start items-center gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+            className={`flex min-h-11 items-center justify-between lg:justify-start gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
               activeTab === 'history'
                 ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
                 : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-transparent hover:text-[var(--wird-text)]'
             }`}
           >
-            <History className="w-4 h-4" />
-            <span>سجل المراجعات السابقة</span>
-            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <History className="w-4 h-4 shrink-0" />
+              <span className="truncate">سجل المراجعات السابقة</span>
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 ${
               activeTab === 'history'
                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
                 : 'bg-[var(--wird-surface)]/80 text-[var(--wird-muted)]'
@@ -911,15 +915,17 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
             type="button"
             onClick={() => setActiveTab('retention_dashboard')}
             aria-pressed={activeTab === 'retention_dashboard'}
-            className={`flex min-h-11 shrink-0 snap-start items-center gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+            className={`flex min-h-11 items-center justify-between lg:justify-start gap-2 px-3.5 py-2 rounded-xl transition-all border text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] sm:col-span-2 lg:col-span-1 ${
               activeTab === 'retention_dashboard'
                 ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)] shadow-xs'
                 : 'bg-[var(--wird-surface-muted)] text-[var(--wird-muted)] border-transparent hover:text-[var(--wird-text)]'
             }`}
           >
-            <TrendingUp className="w-4 h-4" />
-            <span>لوحة قياس جودة الرسوخ</span>
-            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <TrendingUp className="w-4 h-4 shrink-0" />
+              <span className="truncate">لوحة قياس جودة الرسوخ</span>
+            </span>
+            <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums shrink-0 ${
               activeTab === 'retention_dashboard'
                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
                 : 'bg-[var(--wird-primary-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
@@ -927,27 +933,47 @@ export const RevisionCenterView: React.FC<RevisionCenterViewProps> = ({
               %{metrics.retentionScorePercentage}
             </span>
           </button>
-        </HorizontalScrollRail>
+        </div>
       </div>
 
       <div className="space-y-6" style={{ zoom: displayPreferences.uiScale / 100 }}>
       {/* VIEW 1: DAILY REVISION QUEUE */}
       {activeTab === 'daily_queue' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs text-[var(--wird-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--wird-muted)]">
             <span>المقاطع المستحقة للمراجعة اليوم (مرتبة حسب الأولوية والحاجة للتثبيت):</span>
             <span className="tabular-nums">إجمالي المقاطع المستحقة: <strong className="text-[var(--wird-text)]">{dailyQueue.length}</strong></span>
           </div>
 
           {dailyQueue.length === 0 ? (
-            <div className="wird-card rounded-2xl p-8 text-center space-y-3">
+            <div className="wird-card rounded-2xl p-6 sm:p-8 text-center space-y-4">
               <Award className="w-12 h-12 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] mx-auto" />
               <h3 className="text-base font-bold text-[var(--wird-text)]">
                 أحسنت! أتممت جميع مراجعات اليوم بنجاح
               </h3>
-              <p className="text-xs text-[var(--wird-muted)] max-w-md mx-auto">
-                لا توجد مقاطع قرآنية مستحقة للمراجعة اليوم. تم حفظ جميع الفواصل الزمنية وفق جدول التكرار المتباعد.
+              <p className="text-xs text-[var(--wird-muted)] max-w-md mx-auto leading-relaxed">
+                لا توجد مقاطع قرآنية مستحقة للمراجعة اليوم. يمكنك إضافة مقطع جديد تحفظه مسبقاً لإدراجه في جدول التكرار المتباعد أو بدء جلسة حفظ الآن.
               </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsAddPortionModalOpen(true)}
+                  className="wird-btn-primary min-h-11 px-4 py-2 text-xs"
+                >
+                  <Plus className="w-4 h-4 text-[var(--wird-accent)]" />
+                  <span>إضافة مقطع للمراجعة</span>
+                </button>
+                {onStartSession && (
+                  <button
+                    type="button"
+                    onClick={() => onStartSession(67, 1, 10, 'memorize')}
+                    className="wird-btn-secondary min-h-11 px-4 py-2 text-xs"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>بدء جلسة حفظ</span>
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className={`grid grid-cols-1 md:grid-cols-2 ${revisionSpacingGapClass}`}>

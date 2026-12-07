@@ -773,7 +773,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
                 onClick={() => handleStepFontScale(-1)}
                 disabled={scaleIdx <= 0}
                 aria-label="تصغير حجم خط الذكر"
-                className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
+                className="min-h-11 min-w-11 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
               >
                 أ-
               </button>
@@ -785,7 +785,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
                 onClick={() => handleStepFontScale(1)}
                 disabled={scaleIdx >= FONT_SCALE_ORDER.length - 1}
                 aria-label="تكبير حجم خط الذكر"
-                className="min-h-9 min-w-9 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
+                className="min-h-11 min-w-11 px-2 rounded-lg text-xs font-bold text-[var(--wird-text)] hover:bg-[var(--wird-surface)] disabled:opacity-35 transition-colors whitespace-nowrap"
               >
                 أ+
               </button>
@@ -1458,26 +1458,61 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       {/* 3D. DIRECTORY HUB VIEW (Adhkar Tab or Duas Tab when no specific category is open) */}
       {(activeTab === 'adhkar' || activeTab === 'duas') && !selectedCategory && (
         <div className="space-y-6">
-          {/* Global Encyclopedia Search + Offline Audio Readiness Bar */}
+          {/* Global Encyclopedia Search + Streamlined Offline Audio & Sheikh Deck */}
           <div className="space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                aria-label="البحث الشامل في موسوعة الأذكار والأدعية"
-                value={hubSearchQuery}
-                onChange={e => setHubSearchQuery(e.target.value)}
-                placeholder="ابحث في جميع الأذكار والأدعية والأقسام (مثل: السفر، المطر، الاستخارة، الكرب، آية الكرسي)..."
-                className="w-full min-h-12 pr-11 pl-10 py-2.5 rounded-2xl bg-[var(--wird-surface)] border border-[var(--wird-border)] text-sm text-[var(--wird-text)] shadow-2xs focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
-              />
-              {hubSearchQuery && (
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-[var(--wird-muted)] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  aria-label="البحث الشامل في موسوعة الأذكار والأدعية"
+                  value={hubSearchQuery}
+                  onChange={e => setHubSearchQuery(e.target.value)}
+                  placeholder="ابحث في جميع الأذكار والأدعية والأقسام (مثل: السفر، المطر، الاستخارة، الكرب، آية الكرسي)..."
+                  className="w-full min-h-12 pr-11 pl-10 py-2.5 rounded-2xl bg-[var(--wird-surface)] border border-[var(--wird-border)] text-sm text-[var(--wird-text)] shadow-2xs focus:outline-none focus:ring-2 focus:ring-[var(--wird-accent)]"
+                />
+                {hubSearchQuery && (
+                  <button
+                    type="button"
+                    aria-label="مسح البحث الشامل"
+                    onClick={() => setHubSearchQuery('')}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 min-h-10 min-w-10 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {allAdhkarOfflineReadiness?.isReady ? (
+                <span className="inline-flex min-h-12 items-center justify-center gap-1.5 px-3.5 rounded-2xl border border-emerald-600/30 bg-emerald-600/10 text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>الصوتيات جاهزة دون إنترنت</span>
+                </span>
+              ) : (
                 <button
                   type="button"
-                  aria-label="مسح البحث الشامل"
-                  onClick={() => setHubSearchQuery('')}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 min-h-9 min-w-9 flex items-center justify-center text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
+                  disabled={isDownloadingOfflineScope !== null}
+                  onClick={() => void handlePrepareOfflineAudio('all')}
+                  title={`المحفوظ دون إنترنت: ${allAdhkarOfflineReadiness?.totalCached ?? 0} / ${allAdhkarOfflineReadiness?.totalItems ?? 0} مقطعاً`}
+                  className="min-h-12 px-4 py-2 rounded-2xl bg-[var(--wird-surface)] border border-[var(--wird-border-gold)] hover:bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 shrink-0 transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  {isDownloadingOfflineScope === 'all' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span className="tabular-nums">
+                        جارٍ التجهيز
+                        {offlineDownloadProgress ? ` (${offlineDownloadProgress.completed}/${offlineDownloadProgress.total})` : '…'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>تجهيز صوتيات الأذكار دون إنترنت</span>
+                      <span className="font-mono text-[11px] opacity-75 tabular-nums">
+                        ({allAdhkarOfflineReadiness?.totalCached ?? 0}/{allAdhkarOfflineReadiness?.totalItems ?? 0})
+                      </span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
@@ -1516,49 +1551,6 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
                 {renderActiveAudioStrip()}
               </div>
             )}
-
-            <div className="wird-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2 text-xs font-bold text-[var(--wird-text)]">
-                  <Headphones className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
-                  <span>أصوات مشايخ حقيقيين للأذكار والآيات مع الحفظ دون إنترنت</span>
-                </div>
-                <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
-                  {allAdhkarOfflineReadiness?.isReady
-                    ? 'تم حفظ جميع تسجيلات حصن المسلم بصوت الشيخ حمد الدريهم والآيات القرآنية على جهازك للعمل دون إنترنت.'
-                    : `تسجيلات حقيقية بصوت المشايخ — المحفوظ دون إنترنت: ${allAdhkarOfflineReadiness?.totalCached ?? 0} / ${allAdhkarOfflineReadiness?.totalItems ?? 0} مقطعاً.`}
-                </p>
-              </div>
-
-              {allAdhkarOfflineReadiness?.isReady ? (
-                <span className="inline-flex min-h-10 items-center gap-1.5 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>جاهز بالكامل دون إنترنت</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={isDownloadingOfflineScope !== null}
-                  onClick={() => void handlePrepareOfflineAudio('all')}
-                  className="min-h-11 px-4 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50 shrink-0 transition-colors"
-                >
-                  {isDownloadingOfflineScope === 'all' ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>
-                        جارٍ التجهيز
-                        {offlineDownloadProgress ? ` (${offlineDownloadProgress.completed}/${offlineDownloadProgress.total})` : '…'}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <Download className="w-3.5 h-3.5" />
-                      <span>تجهيز صوتيات الأذكار دون إنترنت</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
           </div>
 
           {/* Search Results Mode */}

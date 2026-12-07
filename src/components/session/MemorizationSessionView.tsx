@@ -1366,7 +1366,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
             <button
               type="button"
               onClick={handleExit}
-              className="min-h-9 inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--wird-border)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors shrink-0"
+              className="min-h-11 inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--wird-border)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] transition-colors shrink-0"
             >
               <ArrowRight className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
               <span>خروج من الجلسة</span>
@@ -1388,14 +1388,14 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 type="button"
                 onClick={() => setIsRangeEditorOpen(prev => !prev)}
                 aria-expanded={isRangeEditorOpen}
-                className={`min-h-8 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                className={`min-h-11 inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
                   isRangeEditorOpen
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                     : 'bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
                 }`}
               >
                 <span>تغيير النطاق</span>
-                {isRangeEditorOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                {isRangeEditorOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
@@ -1408,7 +1408,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
               onClick={() => setSettingsOpenPersist(prev => !prev)}
               aria-expanded={isSettingsOpen}
               aria-controls={settingsPanelId}
-              className={`min-h-10 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+              className={`min-h-11 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
                 isSettingsOpen
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                   : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
@@ -1759,7 +1759,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                       type="button"
                       disabled={printedPage <= 1}
                       onClick={() => handlePrintedPageStep('prev')}
-                      className="min-h-9 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
+                      className="min-h-11 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
                       aria-label="صفحة المصحف السابقة في الجلسة"
                     >
                       السابقة
@@ -1772,7 +1772,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                       type="button"
                       disabled={printedPage >= 604}
                       onClick={() => handlePrintedPageStep('next')}
-                      className="min-h-9 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
+                      className="min-h-11 px-2.5 rounded-lg font-bold text-[var(--wird-text)] disabled:opacity-40 hover:bg-[var(--wird-surface-hover)]"
                       aria-label="صفحة المصحف التالية في الجلسة"
                     >
                       التالية
@@ -1784,7 +1784,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   type="button"
                   aria-pressed={Boolean(printedTafsirAyah)}
                   onClick={handleToggleCurrentAyahTafsir}
-                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+                  className={`min-h-11 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                     printedTafsirAyah
                       ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                       : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
@@ -1794,7 +1794,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   <span>تفسير الآية الحالية</span>
                 </button>
 
-                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 min-h-10">
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] px-2.5 min-h-11">
                   <span className="text-[11px] font-bold text-[var(--wird-muted)] whitespace-nowrap">العرض:</span>
                   <select
                     aria-label="تبديل نمط عرض صفحة المصحف"
@@ -1816,7 +1816,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   onClick={() => updateDisplayPreferences({ viewMode: 'focused' })}
                   aria-label="التبديل إلى عرض آية واحدة"
                   title="التركيز على آية واحدة فقط"
-                  className="min-h-10 inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap transition-colors"
+                  className="min-h-11 inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap transition-colors"
                 >
                   <span>عرض آية واحدة</span>
                 </button>
@@ -1998,7 +1998,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   type="button"
                   aria-pressed={Boolean(printedTafsirAyah)}
                   onClick={handleToggleCurrentAyahTafsir}
-                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+                  className={`min-h-11 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                     printedTafsirAyah
                       ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                       : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
@@ -2012,7 +2012,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   type="button"
                   onClick={() => updateDisplayPreferences({ viewMode: 'page' })}
                   aria-label="التبديل إلى عرض كل آيات الجلسة"
-                  className="min-h-10 inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap transition-colors"
+                  className="min-h-11 inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] px-3 py-1.5 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap transition-colors"
                 >
                   <span>عرض كل آيات الجلسة</span>
                 </button>
@@ -2106,7 +2106,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   <button
                     type="button"
                     onClick={() => updateDisplayPreferences({ mushafStyle: 'connected' })}
-                    className="min-h-9 px-2.5 py-1 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
+                    className="min-h-11 px-3 py-1.5 rounded-lg border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
                   >
                     العودة للعرض المتصل
                   </button>
@@ -2127,7 +2127,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 <button
                   type="button"
                   onClick={() => setRepeatCount(c => Math.max(0, c - 1))}
-                  className="min-h-10 min-w-10 rounded-xl bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-surface-hover)] text-[var(--wird-text)] font-bold text-xs flex items-center justify-center border border-[var(--wird-border)]"
+                  className="min-h-11 min-w-11 rounded-xl bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-surface-hover)] text-[var(--wird-text)] font-bold text-xs flex items-center justify-center border border-[var(--wird-border)]"
                   title="إنقاص مرة واحدة"
                 >
                   -1
@@ -2136,7 +2136,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 <button
                   type="button"
                   onClick={() => setRepeatCount(c => c + 1)}
-                  className="min-h-10 px-3.5 py-1.5 wird-btn-accent font-bold rounded-xl text-xs shadow-xs transition-transform active:scale-95 whitespace-nowrap"
+                  className="min-h-11 px-3.5 py-1.5 wird-btn-accent font-bold rounded-xl text-xs shadow-xs transition-transform active:scale-95 whitespace-nowrap"
                   title="زيادة التكرار (أو اضغط مسافة Space)"
                 >
                   + تكرار ({repeatCount})
@@ -2158,7 +2158,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   type="button"
                   aria-pressed={studyMethod === 'free'}
                   onClick={() => setStudyMethod(saveStudyMethod(surahNumber, startAyah, endAyah, 'free'))}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  className={`min-h-11 px-3 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap ${
                     studyMethod === 'free'
                       ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
                       : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
@@ -2170,7 +2170,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                   type="button"
                   aria-pressed={studyMethod === 'cumulative_linking'}
                   onClick={() => setStudyMethod(saveStudyMethod(surahNumber, startAyah, endAyah, 'cumulative_linking'))}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  className={`min-h-11 px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                     studyMethod === 'cumulative_linking'
                       ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
                       : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
@@ -2187,7 +2187,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 type="button"
                 onClick={handleCaptureWeakVerse}
                 disabled={isCapturingWeakVerse}
-                className={`min-h-10 px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`min-h-11 px-3.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                   weakMarkedAyahs.has(`${surahNumber}:${currentAyah.numberInSurah}`)
                     ? 'bg-[var(--wird-accent-soft)] border-[var(--wird-accent)] text-[var(--wird-accent)]'
                     : 'bg-[var(--wird-surface-muted)] border-[var(--wird-border-gold)] text-[var(--wird-text)] hover:border-[var(--wird-accent)]'
@@ -2402,7 +2402,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
             type="button"
             disabled={!sessionAyahs.length}
             onClick={handleToggleSegmentAudio}
-            className={`col-span-2 sm:col-span-1 min-h-10 rounded-xl px-3.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap ${
+            className={`col-span-2 sm:col-span-1 min-h-11 rounded-xl px-3.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap ${
               isSegmentPlaying
                 ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
                 : 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] hover:bg-[var(--wird-primary-hover)]'

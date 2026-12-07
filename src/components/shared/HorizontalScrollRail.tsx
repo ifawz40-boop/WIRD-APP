@@ -93,15 +93,29 @@ export const HorizontalScrollRail: React.FC<HorizontalScrollRailProps> = ({
         </button>
       )}
 
-      <div
-        ref={scrollerRef}
-        onScroll={updateScrollBounds}
-        onWheel={handleWheel}
-        role="region"
-        aria-label={ariaLabel}
-        className={`flex-1 min-w-0 overflow-x-auto no-scrollbar wird-scroll-rail flex items-center gap-2 py-0.5 ${contentClassName}`}
-      >
-        {children}
+      <div className="relative flex-1 min-w-0">
+        {canScrollStart && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-7 z-10 bg-gradient-to-l from-[var(--wird-bg)] via-[var(--wird-bg)]/70 to-transparent"
+          />
+        )}
+        <div
+          ref={scrollerRef}
+          onScroll={updateScrollBounds}
+          onWheel={handleWheel}
+          role="region"
+          aria-label={ariaLabel}
+          className={`w-full min-w-0 overflow-x-auto no-scrollbar wird-scroll-rail flex items-center gap-2 py-0.5 ${contentClassName}`}
+        >
+          {children}
+        </div>
+        {canScrollEnd && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-7 z-10 bg-gradient-to-r from-[var(--wird-bg)] via-[var(--wird-bg)]/70 to-transparent"
+          />
+        )}
       </div>
 
       {showArrowsOnDesktop && canScrollEnd && (

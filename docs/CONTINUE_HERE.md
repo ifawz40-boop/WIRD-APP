@@ -1,12 +1,30 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-07 (Vercel ESM Fix for `api/advisor.ts` & Sub-Route Forwarding + OS-Style Microphone Permission Flow & Streamlined Memorization Session UI — `87` suites / `1060 PASSED`)  
+**Last reconciled:** 2026-12-07 (Site-Wide Live-Vercel-Audited Responsive Overhaul, Global Quick-Jump `Ctrl+K`, Tablet Floating Dock, Split Auth Showcase & 13-View UX Upgrade — `88` suites / `1067 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Vercel ESM `api/advisor.ts` Fix, OS-Style Microphone Permission Flow & Streamlined Memorization Session Workspace (2026-12-07)
+## Active Checkpoint — Site-Wide Live-Vercel-Audited Responsive Overhaul, Global Quick-Jump (`Ctrl+K`), Tablet Dock & 13-View UX Upgrade (2026-12-07)
+
+1. **Global Quick-Jump Command Palette (`Ctrl+K` / `Cmd+K`), Floating Tablet Dock & RTL Scroll Edge Fades (`src/services/quickJumpService.ts`, `src/components/layout/QuickJumpModal.tsx`, `src/components/layout/Header.tsx`, `src/App.tsx`, `src/wird-identity.css`, `src/components/shared/HorizontalScrollRail.tsx`, `src/tests/quickJump.test.ts`, `src/tests/runAllTests.ts`):**
+   - Built Arabic-normalized instant search (`quickJumpService.ts`, `normalizeArabicSearch`, diacritic/alef/Arabic-Indic digit normalization) covering all `13` WIRD views, all `114` Surahs, direct Mushaf pages `1–604` (preferring exact `pageStart` matches, e.g. `صفحة 293 -> سورة الكهف`), and all `30` Juzs.
+   - Added `QuickJumpModal.tsx` (responsive mobile bottom sheet / desktop command palette with keyboard navigation, `Ctrl+K`/`Cmd+K` shortcut, and Header + Dashboard triggers) plus a centered floating Tablet Navigation Dock (`640px–1023px`, `min(560px)`) in `src/wird-identity.css` and RTL scroll edge fades in `HorizontalScrollRail.tsx`.
+2. **Split-Canvas Desktop Auth Showcase & Zero-Clipping Dashboard (`src/components/auth/AuthScreen.tsx`, `src/components/dashboard/DashboardView.tsx`):**
+   - Upgraded `AuthScreen.tsx` to an Andalusian Heritage split showcase canvas on Desktop (`lg:grid-cols-12`) with `min-h-11` action controls and clean mobile card presentation.
+   - Replaced clipped mobile horizontal jump pills on `DashboardView.tsx` with a zero-clipping `3×2` / `6`-column responsive jump grid, added Hero `انتقال سريع` CTA, fixed mobile Surah/ayah wrapping, and bumped links to `min-h-11` while preserving all `e2e/dashboard-ux.spec.ts` selectors.
+3. **Site-Wide Zero-Clipping & `44px` Touch-Target Upgrade Across All 13 Views (`QuranLibraryView.tsx`, `ReadingKhatmaPanel.tsx`, `InlineAudioOfflineBadgeButton.tsx`, `RevisionCenterView.tsx`, `MemorizationTestsView.tsx`, `PlanningEngineWizard.tsx`, `RuqyahView.tsx`, `RealSheikhAudioDeck.tsx`, `AdhkarView.tsx`, `SeerahBookLanding.tsx`, `VideoSeriesView.tsx`, `WirdPrimitives.tsx`, `MemorizationSessionView.tsx`, `SelfRecitationRecorderCard.tsx`):**
+   - Collapsed `ReadingKhatmaPanel` creation form behind a compact 1-row quick-start banner (`بدء ختمة 30 يوماً` + `تخصيص ختمة`), made `QuranLibraryView`'s mobile toolbar 100% symmetrical (`3`-col tab rail + full-width filter + `2`-col Audio/Display row), and raised all `114` Surah cards and inline audio buttons to `min-h-11`.
+   - Added `3` instant 1-tap Quick-Start Plan Templates (`خطة جزء عمّ`, `خطة سورة الملك`, `خطة سورة البقرة`) on `PlanningEngineWizard` empty state.
+   - Replaced clipped horizontal tab/mode rails with responsive wrapping grids across `RevisionCenterView`, `MemorizationTestsView`, `RuqyahView`, and `WirdSegmentedTabs` (`WirdPrimitives.tsx` `sm` upgraded to `min-h-11`); combined `AdhkarView` Hub search + offline CTA onto a single `md:flex-row` row; balanced `SeerahBookLanding` desktop toolbar + `min-h-11` chapter buttons; balanced `RealSheikhAudioDeck` mobile button rows; and raised `MemorizationSessionView` & `SelfRecitationRecorderCard` controls to `min-h-11`.
+4. **Verification (local AI Studio workspace):**
+   - Registered `runQuickJumpTests` (`7` assertions) in `src/tests/runAllTests.ts`; `npm test`: **PASS** (`88` suites, **`1067 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - 2-round live Chromium verification via `playwright-cli` across all `13` routes × `3` viewports (`1440×900`, `768×1024`, `390×844` = `39` cells): **PASS** (`ox=0` on `39/39`, `clip=0` on `39/39`, `0` console errors, Quick-Jump `293 -> سورة الكهف` & Plans templates verified live, visual screenshots inspected for Desktop Auth, Desktop Dashboard, Tablet Plans + Dock, Mobile Ruqyah, Mobile Library, and Mobile Session). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Vercel ESM `api/advisor.ts` Fix, OS-Style Microphone Permission Flow & Streamlined Memorization Session Workspace (2026-12-07 — Historical)
 
 1. **Fixed Vercel Serverless `500 FUNCTION_INVOCATION_FAILED`, Per-Model `429` Quota Fallback & Transient `503 UNAVAILABLE` Retry Resilience (`api/advisor.ts`, `vercel.json`, `scripts/smoke-api-imports.mjs`, `src/services/advisorService.ts`):**
    - Root cause #1 verified live on `https://wird-app.vercel.app/api/advisor/status` (`HTTP 500 FUNCTION_INVOCATION_FAILED`) and fixed: explicit `.ts` import (`../src/services/recitationAnalysisService.ts`), `type FunctionDeclaration`, trimmed `process.env.GEMINI_API_KEY`, safe string `req.body` JSON parsing, `vercel.json` rewrite `"/api/advisor/(.*)" -> "/api/advisor?route=$1"`, and `api/advisor.ts` coverage in native Node `scripts/smoke-api-imports.mjs` (confirmed live Vercel now returns `CONFIGURED_OPERATIONAL`).
