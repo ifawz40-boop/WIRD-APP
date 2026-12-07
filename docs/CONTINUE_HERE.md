@@ -1,12 +1,46 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-06 (Balanced Multi-Screen Mushaf Sizing & Instant Ayah-Click Bottom-Up Tafsir Sheet Across All Memorization Session Modes — `87` suites / `1054 PASSED`)  
+**Last reconciled:** 2026-12-06 (Gemini Audio Recitation Error Detection, Multi-Ayah Word Alignment & Every-Time Permission Checklist for Weak Verses — `87` suites / `1056 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Balanced Multi-Screen Mushaf Sizing & Instant Ayah-Click Bottom-Up Tafsir Sheet in Memorization Sessions (2026-12-06)
+## Active Checkpoint — Gemini Audio Recitation Error Detection, Multi-Ayah Word Alignment & Every-Time Permission Checklist for Weak Verses (2026-12-06)
+
+1. **Server-Side Gemini Audio Recitation Transcription & Verified-Corpus Alignment (`api/advisor.ts`, `server.ts`, `src/services/recitationAnalysisService.ts`):**
+   - Added `POST /api/advisor/recitation` (`TRANSCRIBE_RECITATION_MODEL = 'gemini-3.5-transcribe'`, falling back to `gemini-4-hydrogen` / `gemini-3.1-flash-lite`) with strict server-side payload validation (`validateRecitationRequestBody`, `normalizeAudioMimeType`, bounded `<= 30` ayahs and `<= 3.6M` base64 chars, `express.json({ limit: '4mb' })`).
+   - Built `src/services/recitationAnalysisService.ts` (`compareRecitedTranscriptToAyahs`, `normalizeArabicWordForRecitation`, `stripSpokenIstiadhaAndBasmala`) aligning the Gemini transcript against the **verified local Quran corpus** (`pageDisplayTexts` / `sessionAyahs`) with dynamic-programming sequence alignment and positional continuity tie-breaking so substituted/missed words stay anchored to their exact spoken ayah and word position without ever authoring Quranic text via AI.
+2. **Every-Time Permission Modal & Editable Per-Ayah Checklist (`src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/session/MemorizationSessionView.tsx`):**
+   - Upgraded `SelfRecitationRecorderCard` with a recitation scope selector (`الآية الحالية` vs `كل آيات الجلسة`), automatic post-recording Gemini analysis toggle (`تحليل التسميع بـ Gemini فور إنهاء التسجيل`), and a collapsible transcript editor (`toggle-manual-transcript-review`).
+   - Enforced a mandatory permission dialog (`data-testid="recitation-weak-verse-permission-card"`) every time Gemini finishes analyzing a recitation: ayahs with detected errors (`hasError === true`) are pre-checked (`selectedForWeakVerses: true`) while mastered ayahs are unchecked, and the learner can freely check/uncheck any ayah (`recitation-ayah-checkbox-${ayahNumber}`), use batch presets (`تحديد المتعثرة فقط` / `تحديد الكل` / `إلغاء تحديد الكل`), edit per-ayah notes, and either approve (`موافقة وإضافة الآيات المحددة (N)`) or decline automatic addition (`رفض الإضافة التلقائية (اكتفِ بالتقرير)`).
+   - Wired `handleBatchCaptureWeakVerses` in `MemorizationSessionView.tsx` to persist only the learner-approved ayahs to `weakVerses` using verified local `targetAyah.text` via journaled `onAddVerseToRevision`.
+3. **Verification (local AI Studio workspace):**
+   - Expanded `src/tests/sessionStudyUi.test.ts`; `npm test`: **PASS** (`87` suites, **`1056 PASSED | 0 FAILED`**); `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (verified multi-ayah Al-Mulk 1–5 analysis, word-level substitution & omission badges, unchecking Ayahs 4–5 before approving Ayahs 2–3, post-decision summary bar, and `0` console errors).
+
+---
+
+## Prior Checkpoint — Memorization Session Full UI/UX Reorganization, Non-Breaking Ayah Rosettes, Verified Cumulative Studio & Audio Overlap Fixes (2026-12-06 — Historical)
+
+1. **Balanced Single-Row Session Header, Unclipped 5-Ayah Connected View & Non-Breaking Ayah-Number Rosettes (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/CumulativeMemorizationStudio.tsx`):**
+   - Widened `SESSION_PAGE_WIDTH_CLASSES.comfortable` from `max-w-4xl` to `max-w-5xl` and reorganized the top session header into a balanced single-row desktop bar (`flex-col md:flex-row md:items-center md:justify-between`) and clean 2-row mobile header with an integrated progress strip (`تقدم الورد: الآية X من Y · الجزء J · ص P · %`).
+   - Bound every ayah's trailing word to its `.ayah-number` rosette with a non-breaking space inside `<span className="whitespace-nowrap">` across Connected Mushaf view and `CumulativeMemorizationStudio` (while preserving `<span className="sr-only">{pageDisplayTexts[index]}</span>`) so verse-number badges never orphan onto a new line by themselves.
+   - Removed the premature `max-h-[62vh]` scroll clip on standard 1–10 ayah sessions (`sessionAyahs.length > 10 ? 'max-h-[75vh] overflow-y-auto' : ''`) so all 5 ayahs of standard sessions (e.g. `Al-Mulk 1–5`) appear completely unclipped above the fold.
+2. **Cumulative Linking Studio Verified Text & Step-1 Progression Fixes (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/CumulativeMemorizationStudio.tsx`):**
+   - Loaded `pageDisplayTexts` (`loadSimpleAyahRange`) across both `page` and `focused` view modes and passed `verifiedAyahTexts={pageDisplayTexts}` to `CumulativeMemorizationStudio` so its embedded passage box renders verified collision-free Tanzil Simple text instead of raw Uthmani `ayah.text` combining marks.
+   - Fixed the progressive auto-masking `useEffect` in `MemorizationSessionView.tsx` so it never prematurely triggers `maskLevel = 1` (`إخفاء 30%`) at `repeatCount = 2` during Step 1 (`١. كرّر الآية بالنظر`, `0/3 -> 1/3 -> 2/3 -> 3/3`), and reset `setMaskLevel(0)` in `handleConfirmCurrentAyahMastery` when advancing to the next ayah so the new ayah always starts visible at Step 1.
+3. **Unified Practice Workstation, 1-Click View Switcher, Self-Recitation Audio Coordination & Baseline Alignment (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/shared/AudioPlaybackRateControl.tsx`):**
+   - Consolidated Word Masking (`الإخفاء`), Repetition Counter (`عدّاد التكرار والتثبيت` with mini progress bar), Study Method (`حفظ حر` / `الربط التراكمي والمنهجي`), and Weak-Verse Capture (`توثيق تعثر في هذه الآية`) into one cohesive Practice Workstation card, and added 1-click view switcher buttons (`عرض آية واحدة` / `عرض كل آيات الجلسة`) in the stage header while preserving `<select aria-label="تبديل نمط عرض صفحة المصحف">`.
+   - Wired `onStopExternalAudio={handleStopAudio}` into `SelfRecitationRecorderCard` and `handleCompareWithQari` so starting a recording or playing self-recitation stops Qari audio, and clicking `قارن بتلاوة الشيخ` pauses self-recitation playback first.
+   - Added `stackedLabel` support to `AudioPlaybackRateControl.tsx` so `القارئ`, `تكرار كل آية`, and `سرعة الصوت` align on an even horizontal baseline while preserving the `EveryAyah.com` link.
+4. **Verification (local AI Studio workspace):**
+   - Expanded `src/tests/sessionStudyUi.test.ts`; `npm test`: **PASS** (`87` suites, **`1055 PASSED | 0 FAILED`**); `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (single-row desktop header, unclipped 5-ayah Connected Mushaf, zero orphaned ayah-number rosettes, end-to-end Cumulative Studio `0/3 -> 3/3 -> إخفاء الآية للتسميع -> أتممت التسميع غيباً -> تثبيت الإتقان والانتقال للتالية` advancing cleanly to Ayah 2 with `إظهار كامل` active at Step 1, and `0` console errors).
+
+---
+
+## Prior Checkpoint — Balanced Multi-Screen Mushaf Sizing & Instant Ayah-Click Bottom-Up Tafsir Sheet in Memorization Sessions (2026-12-06 — Historical)
 
 1. **Instant Ayah-Click Bottom-Up Tafsir Sheet Across All Memorization Session Modes (`src/components/library/PrintedMushafSpread.tsx`, `src/components/session/MemorizationSessionView.tsx`, `src/components/session/CumulativeMemorizationStudio.tsx`, `src/tests/sessionStudyUi.test.ts`, `e2e/ux-restructuring.spec.ts`):**
    - Root cause fixed: Clicking an ayah in `#/session` previously did not open the bottom-up Tafsir sheet (`نافذة التفسير السفلية` / `TafsirSheet`) because (a) `MemorizationSessionView` passed `autoOpenTafsirOnSelect={false}` to `<PrintedMushafSpread>`, (b) Connected Mushaf Page mode (`صفحة متصلة`) returned early when clicking the active ayah (`index === currentAyahIndex`) and only changed `currentAyahIndex` without calling `setPrintedTafsirAyah(ayah)`, and (c) closing Opposite-Page Tafsir (`عرض التفسير مكان المقابلة`) left `'replace_opposite'` sticky in `localStorage`.

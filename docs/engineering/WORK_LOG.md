@@ -124,3 +124,39 @@
 - `compile_applet` & `lint_applet`: **PASS** (`0` errors).
 - Live Chromium verification via `playwright-cli` across Desktop (`1440×900`) and Mobile (`390×844`) for `#/session` ayah-click bottom-up Tafsir sheet in Connected (`صفحة متصلة`), Printed (`مصحف مطبوع` + Opposite-Page close reset), Focused (`آية واحدة`), and Mobile Printed modes, plus `375×667`, `390×844`, `768×1024`, `1024×768`, `1366×768`, `1440×900`, and `1920×1080` Mushaf geometry checks on `#/library` & `#/session`: **PASS** (`0` horizontal overflow, `0` console errors).
 - `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.
+
+---
+
+## 2026-12-06 — Memorization Session Full UI/UX Reorganization, Non-Breaking Ayah Rosettes, Verified Cumulative Studio & Audio Overlap Fixes (AI Studio Workspace)
+
+### Summary of changes
+- **Single-Row Session Header, Unclipped 5-Ayah Connected View & Non-Breaking Ayah-Number Rosettes (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/CumulativeMemorizationStudio.tsx`):**
+  - Widened `SESSION_PAGE_WIDTH_CLASSES.comfortable` from `max-w-4xl` to `max-w-5xl` and reorganized the top session header into a balanced single-row desktop bar (`flex-col md:flex-row md:items-center md:justify-between`) with an integrated `تقدم الورد` progress summary bar.
+  - Bound every ayah's trailing word to its `.ayah-number` rosette with `\u00A0` inside `<span className="whitespace-nowrap">` across Connected Mushaf view and `CumulativeMemorizationStudio` so verse-number badges never orphan onto a separate line.
+  - Applied internal scroll (`max-h-[75vh] overflow-y-auto`) only when `sessionAyahs.length > 10` so standard 5-ayah sessions render completely unclipped.
+- **Cumulative Linking Studio Verified Text & Step-1 Progression Fixes (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/CumulativeMemorizationStudio.tsx`):**
+  - Loaded `pageDisplayTexts` (`loadSimpleAyahRange`) across both `page` and `focused` view modes and passed `verifiedAyahTexts={pageDisplayTexts}` into `CumulativeMemorizationStudio` to prevent Uthmani combining-mark collisions.
+  - Prevented premature progressive auto-masking at `repeatCount = 2` during Step 1 (`١. كرّر الآية بالنظر`, `0/3 -> 3/3`) and reset `setMaskLevel(0)` in `handleConfirmCurrentAyahMastery` so advancing to the next ayah always starts visible at Step 1.
+- **Unified Practice Workstation, 1-Click View Switcher & Self-Recitation Audio Coordination (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/shared/AudioPlaybackRateControl.tsx`):**
+  - Consolidated Word Masking, Repetition Counter, Study Method, and Weak-Verse Capture into one Practice Workstation card, added 1-click `عرض آية واحدة` / `عرض كل آيات الجلسة` buttons, wired `onStopExternalAudio={handleStopAudio}` into `SelfRecitationRecorderCard`, and added `stackedLabel` baseline alignment to `AudioPlaybackRateControl`.
+
+### Verification outcomes
+- `npm test` (`87` suites including expanded assertions in `src/tests/sessionStudyUi.test.ts`): **PASS** (`1055 PASSED | 0 FAILED`).
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (`0` console errors).
+
+---
+
+## 2026-12-06 — Gemini Audio Recitation Error Detection, Multi-Ayah Word Alignment & Every-Time Permission Checklist for Weak Verses (AI Studio Workspace)
+
+### Summary of changes
+- **Server-Side Gemini Audio Transcription & Verified-Corpus Alignment (`api/advisor.ts`, `server.ts`, `src/services/recitationAnalysisService.ts`):**
+  - Added `POST /api/advisor/recitation` using server-side `@google/genai` (`gemini-3.5-transcribe` primary + `gemini-4-hydrogen` / `gemini-3.1-flash-lite` fallback) with strict input validation (`validateRecitationRequestBody`, `normalizeAudioMimeType`, `express.json({ limit: '4mb' })`).
+  - Built `src/services/recitationAnalysisService.ts` (`compareRecitedTranscriptToAyahs`, `normalizeArabicWordForRecitation`, `stripSpokenIstiadhaAndBasmala`) aligning spoken words against verified local Tanzil Simple text (`targetAyahs`) with positional continuity tie-breaking.
+- **Every-Time Permission Modal & Editable Per-Ayah Checklist (`src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/session/MemorizationSessionView.tsx`):**
+  - Added single-ayah vs full-session recitation scope selection, automatic post-recording Gemini analysis toggle, word-level diff badges, and a mandatory permission modal (`recitation-weak-verse-permission-card`) where flagged ayahs are pre-checked, mastered ayahs are unchecked, and learners can toggle checkboxes on any ayah (`recitation-ayah-checkbox-${ayahNumber}`), edit notes, and either approve (`موافقة وإضافة الآيات المحددة`) or decline (`رفض الإضافة التلقائية`).
+
+### Verification outcomes
+- `npm test` (`87` suites including expanded assertions in `src/tests/sessionStudyUi.test.ts`): **PASS** (`1056 PASSED | 0 FAILED`).
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (`0` console errors).

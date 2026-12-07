@@ -1,5 +1,17 @@
 import fs from 'fs';
 import path from 'path';
+import {
+  applyWeakVerseDraftPreset,
+  buildInitialWeakVerseSelectionDraft,
+  compareRecitedTranscriptToAyahs,
+  normalizeArabicWordForRecitation,
+  toggleWeakVerseDraftSelection,
+  updateWeakVerseDraftNote,
+} from '../services/recitationAnalysisService';
+import {
+  normalizeAudioMimeType,
+  validateRecitationRequestBody,
+} from '../../api/advisor';
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 export function runSessionStudyUiTests(): { passed: number; failed: number } {
   let passed = 0; let failed = 0;
@@ -135,6 +147,174 @@ export function runSessionStudyUiTests(): { passed: number; failed: number } {
     assert(
       sheet.includes('h-[74dvh]') && !css.includes('will-change: opacity, transform;'),
       'TafsirSheet must define explicit responsive dvh height and .wird-view-enter must not keep a permanent transform containing block'
+    );
+  });
+  test('Memorization session upgrade: non-breaking ayah-number rosettes, verified cumulative studio text, mask reset on cumulative advance, and audio overlap prevention', () => {
+    const session = read('src/components/session/MemorizationSessionView.tsx');
+    const cumulative = read('src/components/session/CumulativeMemorizationStudio.tsx');
+    const recorder = read('src/components/session/SelfRecitationRecorderCard.tsx');
+    const rateControl = read('src/components/shared/AudioPlaybackRateControl.tsx');
+
+    assert(
+      session.includes('<span aria-hidden="true" className="whitespace-nowrap">') &&
+        session.includes('<span>{trailingWord}</span>') &&
+        cumulative.includes('splitTrailingWordForBadge(maskedText)') &&
+        cumulative.includes('<span>{tail}</span>'),
+      'Ayah-number rosettes must bind to the trailing word with a non-breaking space so badges never orphan onto a separate line'
+    );
+    assert(
+      session.includes('verifiedAyahTexts={pageDisplayTexts}') &&
+        cumulative.includes('verifiedAyahTexts?: string[]') &&
+        cumulative.includes('const rawText = verifiedAyahTexts?.[absIdx] || ayah.text;'),
+      'CumulativeMemorizationStudio must prefer verified Tanzil Simple text so Uthmani combining marks never collide'
+    );
+    assert(
+      session.includes('if (currentAyahIndex < sessionAyahs.length - 1) {\n      handleStopAudio();\n      setMaskLevel(0);\n      setCurrentAyahIndex(prev => prev + 1);\n    }'),
+      'Advancing to the next ayah in Cumulative Linking Studio must reset maskLevel to 0 so the new ayah starts visible at Step 1'
+    );
+    assert(
+      session.includes('عرض آية واحدة') &&
+        session.includes('عرض كل آيات الجلسة'),
+      'Memorization stage header must expose 1-click toggles between whole-session and single-ayah focused views'
+    );
+    assert(
+      session.includes('onStopExternalAudio={handleStopAudio}') &&
+        recorder.includes('onStopExternalAudio?.()') &&
+        recorder.includes('playbackElRef.current.pause()') &&
+        recorder.includes('handleCompareWithQari'),
+      'SelfRecitationRecorderCard must stop Qari audio before recording/playing and pause self-recording before playing reference Qari audio'
+    );
+    assert(
+      rateControl.includes('stackedLabel?: boolean') &&
+        session.includes('stackedLabel'),
+      'AudioPlaybackRateControl must support stackedLabel alignment inside the session audio studio grid'
+    );
+  });
+  test('Gemini recitation analysis: multi-ayah word alignment, error detection, server payload validation, and mandatory user-permission checklist before adding weak verses', () => {
+    const session = read('src/components/session/MemorizationSessionView.tsx');
+    const recorder = read('src/components/session/SelfRecitationRecorderCard.tsx');
+
+    // 1. Arabic orthographic & diacritic normalization
+    assert(
+      normalizeArabicWordForRecitation('تَبَارَكَ') === 'تبارك' &&
+        normalizeArabicWordForRecitation('ٱلْأَرْضِ') === 'الارض' &&
+        normalizeArabicWordForRecitation('ٱلصَّلَوٰةَ') === 'الصلاه',
+      'normalizeArabicWordForRecitation must strip tashkeel and normalize Alef/Uthmani variants'
+    );
+
+    // 2. Multi-ayah sequence alignment across Al-Mulk 1-3:
+    //    - Ayah 1 recited perfectly (after spoken Basmala)
+    //    - Ayah 2 recited with a substitution ("السميع" instead of "العزيز") and omission ("الغفور")
+    //    - Ayah 3 omitted completely
+    const targetAyahs = [
+      {
+        ayahNumber: 1,
+        expectedText: 'تَبَارَكَ الَّذِي بِيَدِهِ الْمُلْكُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+      },
+      {
+        ayahNumber: 2,
+        expectedText: 'الَّذِي خَلَقَ الْمَوْتَ وَالْحَيَاةَ لِيَبْلُوَكُمْ أَيُّكُمْ أَحْسَنُ عَمَلًا وَهُوَ الْعَزِيزُ الْغَفُورُ',
+      },
+      {
+        ayahNumber: 3,
+        expectedText: 'الَّذِي خَلَقَ سَبْعَ سَمَاوَاتٍ طِبَاقًا مَا تَرَى فِي خَلْقِ الرَّحْمَنِ مِنْ تَفَاوُتٍ فَارْجِعِ الْبَصَرَ هَلْ تَرَى مِنْ فُطُورٍ',
+      },
+    ];
+
+    const report = compareRecitedTranscriptToAyahs({
+      surahNumber: 67,
+      surahName: 'الملك',
+      recitedTranscript:
+        'بسم الله الرحمن الرحيم تبارك الذي بيده الملك وهو على كل شيء قدير الذي خلق الموت والحياة ليبلوكم أيكم أحسن عملا وهو السميع',
+      targetAyahs,
+    });
+
+    assert(
+      report.ayahResults[0].status === 'mastered' &&
+        !report.ayahResults[0].hasError &&
+        report.ayahResults[0].accuracyPercent === 100,
+      'Ayah 1 recited accurately after Basmala must be classified as mastered (100%)'
+    );
+    assert(
+      report.ayahResults[1].hasError &&
+        report.ayahResults[1].missingWordCount >= 1 &&
+        report.ayahResults[1].substitutedWordCount >= 1,
+      'Ayah 2 with a word substitution and trailing omission must be flagged with hasError=true'
+    );
+    assert(
+      report.ayahResults[2].status === 'omitted' && report.ayahResults[2].hasError,
+      'Unrecited Ayah 3 must be classified as omitted with hasError=true'
+    );
+    assert(
+      report.masteredAyahNumbers.includes(1) &&
+        report.flaggedAyahNumbers.includes(2) &&
+        report.flaggedAyahNumbers.includes(3) &&
+        report.requiresPermissionToAddWeakVerses === true,
+      'Report must partition mastered vs flagged ayahs and require user permission before adding weak verses'
+    );
+
+    // 3. Editable user-permission checklist draft (user can toggle which ayahs get added and which do not)
+    let draft = buildInitialWeakVerseSelectionDraft(report, new Set(['67:3']));
+    assert(
+      draft[0].selectedForWeakVerses === false &&
+        draft[1].selectedForWeakVerses === true &&
+        draft[2].selectedForWeakVerses === true &&
+        draft[2].alreadyInWeakVerses === true,
+      'Initial permission draft must pre-select only ayahs with detected errors and leave mastered ayahs unchecked'
+    );
+
+    // User unchecks Ayah 3 and checks Ayah 1 manually, and customizes Ayah 2 note
+    draft = toggleWeakVerseDraftSelection(draft, 3);
+    draft = toggleWeakVerseDraftSelection(draft, 1);
+    draft = updateWeakVerseDraftNote(draft, 2, 'مراجعة خاتمة الآية الثانية');
+    assert(
+      draft[0].selectedForWeakVerses === true &&
+        draft[1].selectedForWeakVerses === true &&
+        draft[2].selectedForWeakVerses === false &&
+        draft[1].customNoteAr === 'مراجعة خاتمة الآية الثانية',
+      'User must be able to freely toggle any ayah selection on/off and edit custom notes before confirming'
+    );
+
+    draft = applyWeakVerseDraftPreset(draft, 'none');
+    assert(
+      draft.every(item => !item.selectedForWeakVerses),
+      'applyWeakVerseDraftPreset("none") must deselect all ayahs'
+    );
+    draft = applyWeakVerseDraftPreset(draft, 'errors_only');
+    assert(
+      !draft[0].selectedForWeakVerses &&
+        draft[1].selectedForWeakVerses &&
+        draft[2].selectedForWeakVerses,
+      'applyWeakVerseDraftPreset("errors_only") must restore selection to detected error ayahs only'
+    );
+
+    // 4. Server-side request validation
+    assert(
+      normalizeAudioMimeType('audio/webm;codecs=opus') === 'audio/webm' &&
+        normalizeAudioMimeType('video/mp4') === '',
+      'normalizeAudioMimeType must strip codec params and reject non-audio MIME types'
+    );
+    assert(
+      validateRecitationRequestBody({ surahNumber: 0, targetAyahs }).ok === false &&
+        validateRecitationRequestBody({ surahNumber: 67, targetAyahs: [] }).ok === false &&
+        validateRecitationRequestBody({ surahNumber: 67, targetAyahs }).ok === false &&
+        validateRecitationRequestBody({
+          surahNumber: 67,
+          surahName: 'الملك',
+          targetAyahs,
+          recitedTranscriptOverride: 'تبارك الذي بيده الملك',
+        }).ok === true,
+      'validateRecitationRequestBody must enforce bounds and require either valid audioBase64 or transcript'
+    );
+
+    // 5. UI & session wiring for permission modal and batch addition
+    assert(
+      recorder.includes('data-testid="recitation-weak-verse-permission-card"') &&
+        recorder.includes('data-testid="confirm-add-analyzed-weak-verses"') &&
+        recorder.includes('data-testid="decline-add-analyzed-weak-verses"') &&
+        session.includes('handleBatchCaptureWeakVerses') &&
+        session.includes('onBatchAddWeakVerses={onAddVerseToRevision ? handleBatchCaptureWeakVerses : undefined}'),
+      'SelfRecitationRecorderCard and MemorizationSessionView must wire the every-time permission prompt and editable per-ayah checklist'
     );
   });
   return { passed, failed };

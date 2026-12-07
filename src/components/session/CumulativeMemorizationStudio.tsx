@@ -30,6 +30,7 @@ import {
 
 interface CumulativeMemorizationStudioProps {
   sessionAyahs: Ayah[];
+  verifiedAyahTexts?: string[];
   currentAyahIndex: number;
   repeatCount: number;
   targetRepeats: number;
@@ -65,8 +66,18 @@ function maskAyahTextForRecall(text: string, hideAllExceptFirstWord: boolean): s
   if (words.length <= 1) return text;
   return [
     words[0],
-    ...words.slice(1).map(w => '•'.repeat(Math.min(6, Math.max(2, Array.from(w).length)))),
+    ...words.slice(1).map(w => '•'.repeat(Math.min(6, Math.max(2, Array.from(w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')).length)))),
   ].join(' ');
+}
+
+function splitTrailingWordForBadge(text: string): { prefix: string; tail: string } {
+  const trimmed = (text || '').trim();
+  const lastSpaceIdx = trimmed.lastIndexOf(' ');
+  if (lastSpaceIdx === -1) return { prefix: '', tail: trimmed };
+  return {
+    prefix: trimmed.slice(0, lastSpaceIdx + 1),
+    tail: trimmed.slice(lastSpaceIdx + 1),
+  };
 }
 
 /**
@@ -78,6 +89,7 @@ function maskAyahTextForRecall(text: string, hideAllExceptFirstWord: boolean): s
  */
 export const CumulativeMemorizationStudio: React.FC<CumulativeMemorizationStudioProps> = ({
   sessionAyahs,
+  verifiedAyahTexts,
   currentAyahIndex,
   repeatCount,
   targetRepeats,
@@ -491,6 +503,9 @@ export const CumulativeMemorizationStudio: React.FC<CumulativeMemorizationStudio
               {previewAyahs.map((ayah, idx) => {
                 const absIdx = previewStartIdx + idx;
                 const isTargetAyah = absIdx === currentAyahIndex;
+                const rawText = verifiedAyahTexts?.[absIdx] || ayah.text;
+                const maskedText = maskAyahTextForRecall(rawText, shouldMaskPreviewText);
+                const { prefix, tail } = splitTrailingWordForBadge(maskedText);
                 return (
                   <button
                     key={ayah.number}
@@ -503,8 +518,12 @@ export const CumulativeMemorizationStudio: React.FC<CumulativeMemorizationStudio
                         : ''
                     }`}
                   >
-                    <span>{maskAyahTextForRecall(ayah.text, shouldMaskPreviewText)}</span>
-                    <span className="ayah-number mx-1">{ayah.numberInSurah}</span>
+                    {prefix && <span>{prefix}</span>}
+                    <span className="whitespace-nowrap">
+                      <span>{tail}</span>
+                      {'\u00A0'}
+                      <span className="ayah-number mx-1">{ayah.numberInSurah}</span>
+                    </span>
                   </button>
                 );
               })}

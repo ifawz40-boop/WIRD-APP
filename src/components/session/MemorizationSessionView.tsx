@@ -80,7 +80,7 @@ import {
 import { CumulativeMemorizationStudio } from './CumulativeMemorizationStudio';
 
 const SESSION_PAGE_WIDTH_CLASSES: Record<MemorizationSessionPageWidth, string> = {
-  comfortable: 'max-w-4xl',
+  comfortable: 'max-w-5xl',
   wide: 'max-w-6xl',
   full: 'max-w-none'
 };
@@ -326,7 +326,6 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
 
   useEffect(() => {
     if (
-      displayPreferences.viewMode !== 'page' ||
       isLoadingAyahs ||
       sessionAyahs.length === 0 ||
       sessionAyahs[0].surahNumber !== surahNumber
@@ -357,7 +356,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         setPageDisplayError(true);
       });
     return () => { cancelled = true; };
-  }, [displayPreferences.viewMode, isLoadingAyahs, surahNumber, sessionAyahs]);
+  }, [isLoadingAyahs, surahNumber, sessionAyahs]);
 
   // Keep the selected verse visible when the user jumps from the sticky selector or the page list.
   useEffect(() => {
@@ -589,15 +588,14 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
     }
   }, [isMaskingDisabled]);
 
-  // Progressive masking cue when cumulative_linking method is active (works in both connected & focused views)
+  // Progressive masking cue when cumulative_linking method is active and user repeats beyond the initial sight-reading stage
   useEffect(() => {
     if (studyMethod !== 'cumulative_linking' || isMaskingDisabled) return;
+    const sightPrepRepeats = Math.max(2, Math.ceil(targetRepeats * 0.6));
     if (repeatCount >= targetRepeats && maskLevel < 3) {
       setMaskLevel(3);
-    } else if (repeatCount >= Math.max(2, Math.ceil(targetRepeats * 0.7)) && maskLevel < 2) {
+    } else if (repeatCount > sightPrepRepeats && maskLevel < 2) {
       setMaskLevel(2);
-    } else if (repeatCount >= Math.max(1, Math.ceil(targetRepeats * 0.4)) && maskLevel < 1) {
-      setMaskLevel(1);
     }
   }, [studyMethod, isMaskingDisabled, repeatCount, targetRepeats, maskLevel]);
 
@@ -910,6 +908,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
     setCumulativeProgress(outcome.state);
     if (currentAyahIndex < sessionAyahs.length - 1) {
       handleStopAudio();
+      setMaskLevel(0);
       setCurrentAyahIndex(prev => prev + 1);
     }
   };
@@ -949,6 +948,58 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         ? `تم توثيق الآية ${currentAyah.numberInSurah} في المراجعة العاجلة مع استمرار جلستك.`
         : 'تعذر حفظ الآية المتعثرة الآن؛ أعد المحاولة بعد التأكد من التخزين.'
     });
+  };
+
+  const handleBatchCaptureWeakVerses = async (
+    approvedAyahs: Array<{ ayahNumber: number; noteAr: string }>
+  ): Promise<{ savedCount: number; savedAyahNumbers: number[] }> => {
+    if (!onAddVerseToRevision || approvedAyahs.length === 0) {
+      return { savedCount: 0, savedAyahNumbers: [] };
+    }
+    const savedAyahNumbers: number[] = [];
+    for (const candidate of approvedAyahs) {
+      const targetAyah = sessionAyahs.find(a => a.numberInSurah === candidate.ayahNumber);
+      if (!targetAyah) continue;
+      const ayahKey = `${surahNumber}:${targetAyah.numberInSurah}`;
+      const mutationId =
+        weakCaptureMutationIdsRef.current.get(ayahKey) || `weak-${createSecureId()}`;
+      weakCaptureMutationIdsRef.current.set(ayahKey, mutationId);
+      try {
+        // Strictly uses verified local Quran text (targetAyah.text)
+        const saved = await onAddVerseToRevision(
+          surahNumber,
+          surahMeta.name,
+          targetAyah.numberInSurah,
+          targetAyah.text,
+          candidate.noteAr || `تشخيص Gemini للتسميع أثناء ${mode === 'review' ? 'المراجعة' : 'جلسة الحفظ'}`,
+          mutationId
+        );
+        if (saved) {
+          weakCaptureMutationIdsRef.current.delete(ayahKey);
+          savedAyahNumbers.push(targetAyah.numberInSurah);
+        }
+      } catch (err) {
+        console.error('[WIRD Session] Batch weak verse capture failed for ayah:', candidate.ayahNumber, err);
+      }
+    }
+
+    if (savedAyahNumbers.length > 0) {
+      setWeakMarkedAyahs(prev => {
+        const next = new Set(prev);
+        for (const no of savedAyahNumbers) {
+          next.add(`${surahNumber}:${no}`);
+        }
+        return next;
+      });
+      onToast?.(
+        savedAyahNumbers.length === 1
+          ? `تمت إضافة الآية ${savedAyahNumbers[0]} إلى مركز المراجعة العاجلة بناءً على موافقتك.`
+          : `تمت إضافة ${savedAyahNumbers.length} آيات (${savedAyahNumbers.join('، ')}) إلى مركز المراجعة العاجلة بناءً على موافقتك.`,
+        'success'
+      );
+    }
+
+    return { savedCount: savedAyahNumbers.length, savedAyahNumbers };
   };
 
   useEffect(() => () => {
@@ -1305,68 +1356,70 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
     isPrintedMushafMode ? PRINTED_SESSION_PAGE_WIDTH_CLASSES : SESSION_PAGE_WIDTH_CLASSES
   )[displayPreferences.pageWidth];
 
+  const sessionProgressPct = Math.round(
+    ((currentAyahIndex + 1) / Math.max(1, sessionAyahs.length)) * 100
+  );
+  const repeatProgressPct = Math.min(
+    100,
+    Math.round((repeatCount / Math.max(1, targetRepeats)) * 100)
+  );
+
   return (
     <div
       data-session-page-width={displayPreferences.pageWidth}
-      className={`w-full mx-auto ${isPrintedMushafMode ? 'space-y-2.5 sm:space-y-3' : 'space-y-5'} ${sessionContainerWidthClass}`}
+      className={`w-full mx-auto ${isPrintedMushafMode ? 'space-y-2.5 sm:space-y-3' : 'space-y-3.5 sm:space-y-4'} ${sessionContainerWidthClass}`}
     >
-      {/* 1. Streamlined Session Progress Bar & Unified Settings Drawer */}
-      <header className="wird-card rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onClick={handleExit}
-            className="min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--wird-border)] px-3 py-2 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] dark:text-[var(--wird-text)] transition-colors"
-          >
-            <ArrowRight className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
-            <span>خروج من الجلسة</span>
-          </button>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 min-w-0 text-xs">
-            <span className="font-bold text-sm text-[var(--wird-text)] font-quran">
-              سورة {surahMeta.name}
-            </span>
-            <span aria-hidden="true" className="text-[var(--wird-muted)]/50">·</span>
-            <span aria-live="polite" className="text-[var(--wird-muted)] font-mono tabular-nums font-semibold">
-              الآية {currentAyah.numberInSurah} (نطاق {startAyah}–{endAyah})
-            </span>
-            <span aria-hidden="true" className="text-[var(--wird-muted)]/50">·</span>
-            <span className="font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-              {formatTime(secondsElapsed)}
-            </span>
+      {/* 1. Streamlined Single-Row Desktop / Clean Two-Row Mobile Session Header Bar */}
+      <header className="wird-card rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 shadow-xs space-y-2">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+          {/* Right + Center Group: Exit + Session Identity + Timer + Range Switcher */}
+          <div className="flex flex-wrap items-center justify-between md:justify-start gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={() => setIsRangeEditorOpen(prev => !prev)}
-              aria-expanded={isRangeEditorOpen}
-              className={`min-h-9 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                isRangeEditorOpen
-                  ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                  : 'bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
-              }`}
+              onClick={handleExit}
+              className="min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--wird-border)] px-3 py-2 text-xs font-bold text-[var(--wird-text)] hover:border-[var(--wird-accent)] dark:text-[var(--wird-text)] transition-colors shrink-0"
             >
-              <span>تغيير النطاق</span>
-              {isRangeEditorOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              <ArrowRight className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)]" />
+              <span>خروج من الجلسة</span>
             </button>
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 text-xs">
+              <span className="font-bold text-sm text-[var(--wird-text)] font-quran whitespace-nowrap">
+                سورة {surahMeta.name}
+              </span>
+              <span aria-hidden="true" className="text-[var(--wird-muted)]/50">·</span>
+              <span aria-live="polite" className="text-[var(--wird-muted)] font-mono tabular-nums font-semibold whitespace-nowrap">
+                الآية {currentAyah.numberInSurah} (نطاق {startAyah}–{endAyah})
+              </span>
+              <span aria-hidden="true" className="text-[var(--wird-muted)]/50">·</span>
+              <span className="font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] whitespace-nowrap">
+                {formatTime(secondsElapsed)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsRangeEditorOpen(prev => !prev)}
+                aria-expanded={isRangeEditorOpen}
+                className={`min-h-9 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  isRangeEditorOpen
+                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                    : 'bg-[var(--wird-surface-muted)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
+                }`}
+              >
+                <span>تغيير النطاق</span>
+                {isRangeEditorOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              disabled={isCompleting}
-              onClick={() => void handleRequestCompleteSession()}
-              className="min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-3.5 py-2 text-xs font-bold shadow-xs transition-colors disabled:opacity-60"
-            >
-              {isCompleting ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
-              <span>{isCompleting ? 'جارٍ الحفظ...' : 'إنهاء وإتمام الجلسة'}</span>
-            </button>
-
+          {/* Left Group: Settings Toggle + Complete Session CTA */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
             <button
               ref={settingsToggleRef}
               type="button"
               onClick={() => setSettingsOpenPersist(prev => !prev)}
               aria-expanded={isSettingsOpen}
               aria-controls={settingsPanelId}
-              className={`min-h-11 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+              className={`min-h-11 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
                 isSettingsOpen
                   ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
                   : 'bg-[var(--wird-surface-muted)] text-[var(--wird-text)] border-[var(--wird-border)] hover:border-[var(--wird-accent)]'
@@ -1374,12 +1427,22 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" />
               <span>إعدادات العرض والصوت</span>
-              <span className={`hidden sm:inline text-[10px] font-mono tabular-nums ${
+              <span className={`hidden xl:inline text-[10px] font-mono tabular-nums ${
                 isSettingsOpen ? 'text-white/90' : 'text-[var(--wird-muted)]'
               }`}>
                 {displayPreferences.uiScale}% · {displayPreferences.fontSize}px
               </span>
-              {isSettingsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              {isSettingsOpen ? <ChevronUp className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
+            </button>
+
+            <button
+              type="button"
+              disabled={isCompleting}
+              onClick={() => void handleRequestCompleteSession()}
+              className="min-h-11 flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] px-3.5 py-2 text-xs font-bold shadow-xs transition-colors whitespace-nowrap disabled:opacity-60"
+            >
+              {isCompleting ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
+              <span>{isCompleting ? 'جارٍ الحفظ...' : 'إنهاء وإتمام الجلسة'}</span>
             </button>
           </div>
         </div>
@@ -1454,19 +1517,33 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
           </div>
         )}
 
-        <div
-          role="progressbar"
-          aria-label="تقدم جلسة الحفظ"
-          aria-valuemin={0}
-          aria-valuemax={sessionAyahs.length}
-          aria-valuenow={currentAyahIndex + 1}
-          aria-valuetext={`الآية ${currentAyah.numberInSurah} من ${sessionAyahs.length}`}
-          className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wird-primary-soft)] dark:bg-[var(--wird-surface-muted)]"
-        >
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[11px] text-[var(--wird-muted)]">
+            <span>
+              تقدم الورد: الآية <strong className="font-mono tabular-nums text-[var(--wird-text)]">{currentAyahIndex + 1}</strong> من <strong className="font-mono tabular-nums text-[var(--wird-text)]">{sessionAyahs.length}</strong>
+              {' · '}
+              الجزء <strong className="font-mono tabular-nums text-[var(--wird-text)]">{currentAyah.juz}</strong>
+              {' · '}
+              ص <strong className="font-mono tabular-nums text-[var(--wird-text)]">{currentAyah.page}</strong>
+            </span>
+            <span className="font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+              {sessionProgressPct}%
+            </span>
+          </div>
           <div
-            className="h-full rounded-full bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)] transition-all duration-300"
-            style={{ width: `${((currentAyahIndex + 1) / Math.max(1, sessionAyahs.length)) * 100}%` }}
-          />
+            role="progressbar"
+            aria-label="تقدم جلسة الحفظ"
+            aria-valuemin={0}
+            aria-valuemax={sessionAyahs.length}
+            aria-valuenow={currentAyahIndex + 1}
+            aria-valuetext={`الآية ${currentAyah.numberInSurah} من ${sessionAyahs.length}`}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--wird-primary-soft)] dark:bg-[var(--wird-surface-muted)]"
+          >
+            <div
+              className="h-full rounded-full bg-[var(--wird-primary)] dark:bg-[var(--wird-accent)] transition-all duration-300"
+              style={{ width: `${((currentAyahIndex + 1) / Math.max(1, sessionAyahs.length)) * 100}%` }}
+            />
+          </div>
         </div>
 
         {isSettingsOpen && (
@@ -1670,18 +1747,18 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
         )}
       </header>
 
-      {/* 2. Memorization Stage (Content-Only Zoom) + Merged Masking & Counter Toolbar */}
-      <div className="space-y-4" style={{ zoom: displayPreferences.uiScale / 100 }}>
+      {/* 2. Memorization Stage (Content-Only Zoom) + Organized Practice Workstation */}
+      <div className="space-y-3.5" style={{ zoom: displayPreferences.uiScale / 100 }}>
         {displayPreferences.viewMode === 'page' ? (
           <section
             aria-label="كل آيات الجلسة"
             className={`mushaf-page-frame rounded-2xl sm:rounded-3xl bg-[var(--wird-surface-muted)] shadow-md ${
               displayPreferences.mushafStyle === 'printed'
                 ? 'px-1.5 py-2 sm:px-3.5 sm:py-3 space-y-2'
-                : 'px-3.5 py-3.5 sm:px-6 sm:py-5 space-y-3'
+                : 'px-3.5 py-3 sm:px-6 sm:py-4 space-y-2.5'
             }`}
           >
-            {/* Streamlined Single-Row Mushaf Bar (No duplicate Tafsir or bulky stacked rows) */}
+            {/* Streamlined Single-Row Mushaf Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wird-border-gold)] pb-2 text-xs">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <h3 className="text-sm sm:text-base font-bold font-quran text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
@@ -1689,6 +1766,10 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 </h3>
                 <span className="text-[11px] text-[var(--wird-muted)] tabular-nums">
                   (آية {sessionAyahs[0]?.numberInSurah ?? startAyah}–{sessionAyahs[sessionAyahs.length - 1]?.numberInSurah ?? endAyah})
+                </span>
+                <span aria-hidden="true" className="text-[var(--wird-muted)]/50 hidden sm:inline">·</span>
+                <span className="text-[11px] text-[var(--wird-muted)] hidden sm:inline">
+                  اضغط على أي آية للتفسير
                 </span>
               </div>
 
@@ -1750,11 +1831,21 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                     <option value="printed">مصحف مطبوع</option>
                   </select>
                 </label>
+
+                <button
+                  type="button"
+                  onClick={() => updateDisplayPreferences({ viewMode: 'focused' })}
+                  aria-label="التبديل إلى عرض آية واحدة"
+                  title="التركيز على آية واحدة فقط"
+                  className="min-h-10 inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap transition-colors"
+                >
+                  <span>عرض آية واحدة</span>
+                </button>
               </div>
             </div>
 
             {displayPreferences.mushafStyle === 'printed' ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {(() => {
                   const isCurrentVisible = printedSpreadContext?.visiblePages?.length
                     ? printedSpreadContext.isOppositeTafsirActive
@@ -1815,9 +1906,9 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 )}
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="surah-header-banner rounded-2xl py-3 px-5 text-white text-center shadow-xs">
-                  <div className="flex items-center justify-between text-[11px] text-white/90 font-sans-ui border-b border-[var(--wird-border-gold)] pb-1.5 mb-1.5">
+              <div className="space-y-3">
+                <div className="surah-header-banner rounded-2xl py-2.5 px-5 text-white text-center shadow-xs">
+                  <div className="flex items-center justify-between text-[11px] text-white/90 font-sans-ui">
                     <span>{surahMeta.revelationType}</span>
                     <span className="font-quran text-xl md:text-2xl font-bold text-[var(--wird-accent)]">سورة {surahMeta.name}</span>
                     <span>الجزء {currentAyah.juz}</span>
@@ -1825,7 +1916,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 </div>
 
                 {sessionAyahs[0]?.numberInSurah === 1 && surahNumber !== 1 && surahNumber !== 9 && (
-                  <p className="font-quran text-xl md:text-2xl text-[var(--wird-primary)] dark:text-[var(--wird-accent)] text-center py-1">
+                  <p className="font-quran text-xl md:text-2xl text-[var(--wird-primary)] dark:text-[var(--wird-accent)] text-center py-0.5">
                     <QuranBasmala surahNumber={surahNumber} />
                   </p>
                 )}
@@ -1841,12 +1932,14 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                 ) : (
                   <div
                     dir="rtl"
-                    className={`quran-text font-quran text-right text-[var(--wird-text)] max-h-[62vh] overflow-y-auto overscroll-contain px-1 sm:px-3 ${
-                      displayPreferences.density === 'compact' ? 'py-1' : 'py-2'
+                    className={`quran-text font-quran text-right text-[var(--wird-text)] ${
+                      sessionAyahs.length > 10 ? 'max-h-[75vh] overflow-y-auto overscroll-contain' : ''
+                    } px-1 sm:px-3 pb-3 ${
+                      displayPreferences.density === 'compact' ? 'pt-1' : 'pt-2'
                     }`}
                     style={{
                       fontSize: `${displayPreferences.fontSize}px`,
-                      lineHeight: displayPreferences.density === 'compact' ? 1.95 : 2.35
+                      lineHeight: displayPreferences.density === 'compact' ? 1.95 : 2.3
                     }}
                   >
                     {sessionAyahs.map((ayah, index) => {
@@ -1874,6 +1967,10 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                           </span>
                         );
                       }
+                      const rawText = (pageDisplayTexts[index] || '').trim();
+                      const lastSpaceIdx = rawText.lastIndexOf(' ');
+                      const leadingWords = lastSpaceIdx === -1 ? '' : rawText.slice(0, lastSpaceIdx + 1);
+                      const trailingWord = lastSpaceIdx === -1 ? rawText : rawText.slice(lastSpaceIdx + 1);
                       return (
                         <button
                           ref={isActive ? activePageAyahRef : undefined}
@@ -1896,8 +1993,13 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
                                 : 'hover:bg-[var(--wird-surface-hover)]'
                           }`}
                         >
-                          <span>{pageDisplayTexts[index]}</span>
-                          <span className="ayah-number">{ayah.numberInSurah}</span>
+                          <span className="sr-only">{pageDisplayTexts[index]}</span>
+                          {leadingWords && <span aria-hidden="true">{leadingWords}</span>}
+                          <span aria-hidden="true" className="whitespace-nowrap">
+                            <span>{trailingWord}</span>
+                            {'\u00A0'}
+                            <span className="ayah-number">{ayah.numberInSurah}</span>
+                          </span>
                         </button>
                       );
                     })}
@@ -1908,24 +2010,42 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
           </section>
         ) : (
           /* Single Focused Ayah Studio (only when viewMode === 'focused') */
-          <div className={`bg-[var(--wird-surface)] rounded-3xl ${displayPreferences.density === 'compact' ? 'p-4 md:p-6 space-y-3' : 'p-6 md:p-10 space-y-5'} border border-[var(--wird-border-gold)] shadow-xs text-center relative`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--wird-border-gold)] text-xs">
-              <span className="font-bold font-quran text-sm text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                سورة {surahMeta.name} · الآية {currentAyah.numberInSurah}
-              </span>
-              <button
-                type="button"
-                aria-pressed={Boolean(printedTafsirAyah)}
-                onClick={handleToggleCurrentAyahTafsir}
-                className={`min-h-9 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
-                  printedTafsirAyah
-                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
-                    : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>تفسير الآية الحالية</span>
-              </button>
+          <div className={`bg-[var(--wird-surface)] rounded-3xl ${displayPreferences.density === 'compact' ? 'p-4 md:p-6 space-y-3' : 'p-5 md:p-8 space-y-4'} border border-[var(--wird-border-gold)] shadow-xs text-center relative`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--wird-border-gold)] text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold font-quran text-sm text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+                  سورة {surahMeta.name} · الآية {currentAyah.numberInSurah}
+                </span>
+                <span aria-hidden="true" className="text-[var(--wird-muted)]/50">·</span>
+                <span className="text-[11px] text-[var(--wird-muted)] tabular-nums">
+                  الجزء {currentAyah.juz} · ص {currentAyah.page}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={Boolean(printedTafsirAyah)}
+                  onClick={handleToggleCurrentAyahTafsir}
+                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+                    printedTafsirAyah
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] border-[var(--wird-accent)]'
+                      : 'border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>تفسير الآية الحالية</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => updateDisplayPreferences({ viewMode: 'page' })}
+                  aria-label="التبديل إلى عرض كل آيات الجلسة"
+                  className="min-h-10 inline-flex items-center gap-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] px-2.5 py-1 text-xs font-bold text-[var(--wird-text)] whitespace-nowrap transition-colors"
+                >
+                  <span>عرض كل آيات الجلسة</span>
+                </button>
+              </div>
             </div>
 
             {currentAyah.numberInSurah === 1 && surahNumber !== 1 && surahNumber !== 9 && (
@@ -1934,7 +2054,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
               </div>
             )}
 
-            <div className="min-h-[140px] flex items-center justify-center py-3">
+            <div className="min-h-[130px] flex items-center justify-center py-2">
               <p
                 onClick={maskLevel === 0 ? () => setPrintedTafsirAyah(currentAyah) : undefined}
                 title={maskLevel === 0 ? `عرض تفسير الآية ${currentAyah.numberInSurah} من سورة ${surahMeta.name}` : undefined}
@@ -1964,120 +2084,114 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
           </div>
         )}
 
-        {/* Merged Word Masking & Manual Repetition Toolbar directly below Quran text */}
-        <div className="wird-card rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
-          {/* Masking Controls (Enabled in both Connected and Focused views; disabled only in Printed facsimile view) */}
-          <div className="flex flex-col gap-2 text-xs">
-            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5">
-              <div className="inline-flex items-center gap-1.5 text-[var(--wird-muted)] font-semibold">
-                <EyeOff className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
-                <span>الإخفاء:</span>
+        {/* Unified Practice & Study Method Workstation (Masking + Repetition Counter + Study Mode + Weak-Verse Capture + Cumulative Studio) */}
+        <div className="wird-card rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3.5 text-xs">
+          {/* Top Row: Word Masking Controls + Manual Repetition Counter */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+            {/* Masking Controls (Enabled in both Connected and Focused views; disabled only in Printed facsimile view) */}
+            <div className="flex flex-col gap-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5">
+                <div className="inline-flex items-center gap-1.5 text-[var(--wird-muted)] font-semibold">
+                  <EyeOff className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+                  <span>الإخفاء:</span>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="خيارات إخفاء الكلمات للتسميع"
+                  className={`flex flex-wrap items-center bg-[var(--wird-surface-muted)] p-1 rounded-xl border border-[var(--wird-border)] gap-1 ${
+                    isMaskingDisabled ? 'opacity-65' : ''
+                  }`}
+                >
+                  {[
+                    { level: 0, label: 'إظهار كامل' },
+                    { level: 4, label: 'أول كلمة' },
+                    { level: 1, label: 'إخفاء 30%' },
+                    { level: 2, label: 'إخفاء 60%' },
+                    { level: 3, label: 'إخفاء تام' },
+                  ].map(m => (
+                    <button
+                      key={m.level}
+                      type="button"
+                      disabled={isMaskingDisabled}
+                      aria-disabled={isMaskingDisabled}
+                      aria-pressed={!isMaskingDisabled && maskLevel === m.level}
+                      onClick={() => handleMaskLevelChange(m.level)}
+                      title={isMaskingDisabled ? 'أوقف وضع المصحف المطبوع لتفعيل الإخفاء التفاعلي على الآية الحالية' : undefined}
+                      className={`min-h-11 px-3 py-1.5 rounded-lg font-bold transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                        !isMaskingDisabled && maskLevel === m.level
+                          ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
+                          : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div
-                role="group"
-                aria-label="خيارات إخفاء الكلمات للتسميع"
-                className={`flex flex-wrap items-center bg-[var(--wird-surface-muted)] p-1 rounded-xl border border-[var(--wird-border)] gap-1 ${
-                  isMaskingDisabled ? 'opacity-65' : ''
-                }`}
-              >
-                {[
-                  { level: 0, label: 'إظهار كامل' },
-                  { level: 4, label: 'أول كلمة' },
-                  { level: 1, label: 'إخفاء 30%' },
-                  { level: 2, label: 'إخفاء 60%' },
-                  { level: 3, label: 'إخفاء تام' },
-                ].map(m => (
+              {isMaskingDisabled && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--wird-muted)]">
+                  <span>الإخفاء التفاعلي متاح في العرض المتصل وآية واحدة</span>
                   <button
-                    key={m.level}
                     type="button"
-                    disabled={isMaskingDisabled}
-                    aria-disabled={isMaskingDisabled}
-                    aria-pressed={!isMaskingDisabled && maskLevel === m.level}
-                    onClick={() => handleMaskLevelChange(m.level)}
-                    title={isMaskingDisabled ? 'أوقف وضع المصحف المطبوع لتفعيل الإخفاء التفاعلي على الآية الحالية' : undefined}
-                    className={`min-h-11 px-3 py-1.5 rounded-lg font-bold transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
-                      !isMaskingDisabled && maskLevel === m.level
-                        ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-xs'
-                        : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                    }`}
+                    onClick={() => updateDisplayPreferences({ mushafStyle: 'connected' })}
+                    className="min-h-11 px-3 py-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
                   >
-                    {m.label}
+                    العودة للعرض المتصل
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
             </div>
 
-            {isMaskingDisabled && (
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--wird-muted)]">
-                <span>الإخفاء التفاعلي متاح في العرض المتصل وآية واحدة</span>
+            <div className="h-px lg:h-8 lg:w-px bg-[var(--wird-primary-soft)] dark:bg-[var(--wird-accent-soft)] shrink-0" aria-hidden="true" />
+
+            {/* Manual Repetition Counter */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <Repeat className="w-4 h-4 text-[var(--wird-accent)]" />
+                  <h4 className="font-bold text-xs text-[var(--wird-text)]">
+                    عدّاد التكرار والتثبيت ({repeatCount} / {targetRepeats})
+                  </h4>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-20 h-1.5 rounded-full bg-[var(--wird-border)] overflow-hidden" aria-hidden="true">
+                    <div
+                      className="h-full rounded-full bg-[var(--wird-accent)] transition-all duration-200"
+                      style={{ width: `${repeatProgressPct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[var(--wird-muted)]">
+                    مسافة (Space)
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => updateDisplayPreferences({ mushafStyle: 'connected' })}
-                  className="min-h-11 px-3 py-1.5 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold hover:border-[var(--wird-accent)] transition-colors whitespace-nowrap"
+                  onClick={() => setRepeatCount(c => Math.max(0, c - 1))}
+                  className="min-h-11 min-w-11 rounded-xl bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-surface-hover)] text-[var(--wird-text)] font-bold text-xs flex items-center justify-center border border-[var(--wird-border)]"
+                  title="إنقاص مرة واحدة"
                 >
-                  العودة للعرض المتصل
+                  -1
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRepeatCount(c => c + 1)}
+                  className="min-h-11 px-4 py-2 wird-btn-accent font-bold rounded-xl text-xs sm:text-sm shadow-xs transition-transform active:scale-95 whitespace-nowrap"
+                  title="زيادة التكرار (أو اضغط مسافة)"
+                >
+                  + تكرار ({repeatCount})
                 </button>
               </div>
-            )}
-          </div>
-
-          <div className="h-px lg:h-8 lg:w-px bg-[var(--wird-primary-soft)] dark:bg-[var(--wird-accent-soft)] shrink-0" aria-hidden="true" />
-
-          {/* Manual Repetition Counter */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5">
-                <Repeat className="w-4 h-4 text-[var(--wird-accent)]" />
-                <h4 className="font-bold text-xs text-[var(--wird-text)]">
-                  عدّاد التكرار والتثبيت ({repeatCount} / {targetRepeats})
-                </h4>
-              </div>
-              <p className="text-[11px] text-[var(--wird-muted)]">
-                اختصار لوحة المفاتيح: مسافة (Space)
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setRepeatCount(c => Math.max(0, c - 1))}
-                className="min-h-11 min-w-11 rounded-xl bg-[var(--wird-surface-muted)] hover:bg-[var(--wird-surface-hover)] text-[var(--wird-text)] font-bold text-xs flex items-center justify-center border border-[var(--wird-border)]"
-                title="إنقاص مرة واحدة"
-              >
-                -1
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRepeatCount(c => c + 1)}
-                className="min-h-11 px-4 py-2 wird-btn-accent font-bold rounded-xl text-xs sm:text-sm shadow-xs transition-transform active:scale-95 whitespace-nowrap"
-                title="زيادة التكرار (أو اضغط مسافة)"
-              >
-                + تكرار ({repeatCount})
-              </button>
             </div>
           </div>
-        </div>
 
-        {/* Muhaffidh Self-Recitation Voice Recorder & Comparison Studio */}
-        {!isMaskingDisabled && (
-          <SelfRecitationRecorderCard
-            ayahKey={`${surahNumber}:${currentAyah.numberInSurah}`}
-            surahName={surahMeta.name}
-            ayahNumber={currentAyah.numberInSurah}
-            onAutoHideForRecitation={() => {
-              if (maskLevel === 0) handleMaskLevelChange(4);
-            }}
-            onRevealAfterRecitation={() => handleMaskLevelChange(0)}
-            onPlayQari={() => void handleToggleAudio()}
-            onMarkWeak={onAddVerseToRevision ? () => void handleCaptureWeakVerse() : undefined}
-          />
-        )}
-
-        {/* Study Method Strip & Instant Weak-Verse Capture */}
-        <div className="wird-card rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3 text-xs">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          {/* Second Row: Study Method Strip & Instant Weak-Verse Capture */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-[var(--wird-border)]">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-[var(--wird-muted)]">أسلوب الحفظ:</span>
               <div role="group" aria-label="اختيار أسلوب جلسة الحفظ" className="inline-flex items-center gap-1.5">
@@ -2147,6 +2261,7 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
           {studyMethod === 'cumulative_linking' && (
             <CumulativeMemorizationStudio
               sessionAyahs={sessionAyahs}
+              verifiedAyahTexts={pageDisplayTexts}
               currentAyahIndex={currentAyahIndex}
               repeatCount={repeatCount}
               targetRepeats={targetRepeats}
@@ -2178,6 +2293,27 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
             />
           )}
         </div>
+
+        {/* Muhaffidh Self-Recitation Voice Recorder & Comparison Studio */}
+        {!isMaskingDisabled && (
+          <SelfRecitationRecorderCard
+            ayahKey={`${surahNumber}:${currentAyah.numberInSurah}`}
+            surahNumber={surahNumber}
+            surahName={surahMeta.name}
+            ayahNumber={currentAyah.numberInSurah}
+            sessionAyahs={sessionAyahs}
+            verifiedAyahTexts={pageDisplayTexts}
+            existingWeakAyahKeys={weakMarkedAyahs}
+            onAutoHideForRecitation={() => {
+              if (maskLevel === 0) handleMaskLevelChange(4);
+            }}
+            onRevealAfterRecitation={() => handleMaskLevelChange(0)}
+            onPlayQari={() => void handleToggleAudio()}
+            onStopExternalAudio={handleStopAudio}
+            onMarkWeak={onAddVerseToRevision ? () => void handleCaptureWeakVerse() : undefined}
+            onBatchAddWeakVerses={onAddVerseToRevision ? handleBatchCaptureWeakVerses : undefined}
+          />
+        )}
       </div>
 
       {/* 3. Unified Co-Located Audio Studio (Reciter, Speed, Single-Ayah Repeat & Bounded Segment Repeat ALL in one place) */}
@@ -2207,8 +2343,8 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
             )}
           </div>
 
-          <div className="flex flex-wrap items-end gap-2.5 flex-1 justify-end">
-            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] min-w-[155px] flex-1 sm:flex-initial">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1 sm:max-w-xl items-end">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] min-w-0">
               <span className="font-bold text-[var(--wird-text)]">القارئ</span>
               <select
                 aria-label="اختيار القارئ في الجلسة"
@@ -2222,13 +2358,13 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
               </select>
             </label>
 
-            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)]">
+            <label className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] min-w-0">
               <span className="font-bold text-[var(--wird-text)]">تكرار كل آية</span>
               <select
                 aria-label="عدد مرات تكرار الصوت"
                 value={audioRepeatCount}
                 onChange={event => handleAudioRepeatCountChange(Number(event.target.value) as AudioRepeatCount)}
-                className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+                className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
               >
                 <option value={1}>مرة واحدة</option>
                 <option value={2}>مرتان</option>
@@ -2239,9 +2375,11 @@ export const MemorizationSessionView: React.FC<MemorizationSessionViewProps> = (
               </select>
             </label>
 
-            <div className="flex flex-col justify-end">
-              <AudioPlaybackRateControl value={playbackRate} onChange={handlePlaybackRateChange} />
-            </div>
+            <AudioPlaybackRateControl
+              value={playbackRate}
+              onChange={handlePlaybackRateChange}
+              stackedLabel
+            />
           </div>
         </div>
 

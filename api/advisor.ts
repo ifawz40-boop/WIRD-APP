@@ -1,4 +1,9 @@
 import { FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  compareRecitedTranscriptToAyahs,
+  type RecitationAnalysisReport,
+  type RecitationTargetAyahInput,
+} from '../src/services/recitationAnalysisService';
 
 // In-memory sliding-window rate limiter for serverless & Express instances (20 req/min per IP)
 interface RateLimitRecord {
@@ -12,6 +17,9 @@ const rateLimitMap = new Map<string, RateLimitRecord>();
 
 export const PRIMARY_ADVISOR_MODEL = 'gemini-4-hydrogen';
 export const FALLBACK_ADVISOR_MODEL = 'gemini-3.1-flash-lite';
+export const TRANSCRIBE_RECITATION_MODEL = 'gemini-3.5-transcribe';
+export const MAX_RECITATION_AUDIO_BASE64_CHARS = 3_600_000;
+export const MAX_RECITATION_TARGET_AYAHS = 30;
 
 export const MAX_ADVISOR_BODY_BYTES = 16_384;
 export const MAX_ADVISOR_PROMPT_CHARS = 2_000;
@@ -1376,6 +1384,212 @@ async function streamWithFallback(
   writeSseEvent(res, { type: 'done', model: usedModel, thinkingMode });
 }
 
+export const ALLOWED_AUDIO_MIME_TYPES = new Set([
+  'audio/webm',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/aac',
+]);
+
+export function normalizeAudioMimeType(rawMime: unknown): string {
+  const base = typeof rawMime === 'string' ? rawMime.split(';')[0].trim().toLowerCase() : '';
+  if (base === 'audio/x-wav') return 'audio/wav';
+  if (base === 'audio/m4a') return 'audio/mp4';
+  if (ALLOWED_AUDIO_MIME_TYPES.has(base)) return base;
+  return '';
+}
+
+export interface ValidatedRecitationPayload {
+  surahNumber: number;
+  surahName: string;
+  targetAyahs: RecitationTargetAyahInput[];
+  audioBase64?: string;
+  mimeType: string;
+  recitedTranscriptOverride?: string;
+}
+
+export function validateRecitationRequestBody(
+  rawBody: unknown
+):
+  | { ok: true; data: ValidatedRecitationPayload }
+  | { ok: false; code: string; message: string } {
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return {
+      ok: false,
+      code: 'INVALID_PAYLOAD',
+      message: 'بيانات طلب تحليل التسميع الصوتي غير صالحة.',
+    };
+  }
+
+  const b = rawBody as Record<string, unknown>;
+  const surahNumber = Math.trunc(Number(b.surahNumber));
+  if (!Number.isFinite(surahNumber) || surahNumber < 1 || surahNumber > 114) {
+    return {
+      ok: false,
+      code: 'INVALID_SURAH',
+      message: 'رقم السورة غير صالح (يجب أن يكون بين 1 و 114).',
+    };
+  }
+
+  const surahName =
+    typeof b.surahName === 'string' && b.surahName.trim()
+      ? b.surahName.trim().slice(0, 64)
+      : `سورة ${surahNumber}`;
+
+  if (!Array.isArray(b.targetAyahs) || b.targetAyahs.length === 0 || b.targetAyahs.length > MAX_RECITATION_TARGET_AYAHS) {
+    return {
+      ok: false,
+      code: 'INVALID_TARGET_AYAHS',
+      message: `يجب تحديد آية واحدة على الأقل وحتى ${MAX_RECITATION_TARGET_AYAHS} آية لتحليل التسميع.`,
+    };
+  }
+
+  const targetAyahs: RecitationTargetAyahInput[] = [];
+  for (const item of b.targetAyahs) {
+    if (!item || typeof item !== 'object') {
+      return {
+        ok: false,
+        code: 'INVALID_AYAH_ITEM',
+        message: 'بيانات الآيات المستهدفة غير مكتملة.',
+      };
+    }
+    const obj = item as Record<string, unknown>;
+    const ayahNumber = Math.trunc(Number(obj.ayahNumber));
+    const expectedText = typeof obj.expectedText === 'string' ? obj.expectedText.trim() : '';
+    if (!Number.isFinite(ayahNumber) || ayahNumber < 1 || ayahNumber > 286 || !expectedText || expectedText.length > 2500) {
+      return {
+        ok: false,
+        code: 'INVALID_AYAH_TEXT',
+        message: 'رقم الآية أو النص المرجعي المحلي غير صالح.',
+      };
+    }
+    targetAyahs.push({ ayahNumber, expectedText });
+  }
+
+  const rawAudio = typeof b.audioBase64 === 'string' ? b.audioBase64.trim() : '';
+  const cleanAudioBase64 = rawAudio.replace(/^data:audio\/[^;]+;base64,/i, '').trim();
+  const transcriptOverride =
+    typeof b.recitedTranscriptOverride === 'string' ? b.recitedTranscriptOverride.trim() : '';
+
+  if (!cleanAudioBase64 && !transcriptOverride) {
+    return {
+      ok: false,
+      code: 'MISSING_AUDIO',
+      message: 'لا يوجد تسجيل صوتي مرفق لتحليله. يرجى تسجيل تسميعك أولاً ثم الضغط على تحليل.',
+    };
+  }
+
+  let mimeType = 'audio/webm';
+  if (cleanAudioBase64) {
+    if (cleanAudioBase64.length > MAX_RECITATION_AUDIO_BASE64_CHARS) {
+      return {
+        ok: false,
+        code: 'AUDIO_TOO_LARGE',
+        message: 'حجم التسجيل الصوتي كبير جداً. يرجى تسجيل مقطع أقصر (حتى دقيقتين).',
+      };
+    }
+    if (!/^[A-Za-z0-9+/=\r\n]+$/.test(cleanAudioBase64)) {
+      return {
+        ok: false,
+        code: 'INVALID_AUDIO_ENCODING',
+        message: 'ترميز الملف الصوتي غير صالح.',
+      };
+    }
+    const normalizedMime = normalizeAudioMimeType(b.mimeType);
+    if (!normalizedMime) {
+      return {
+        ok: false,
+        code: 'UNSUPPORTED_AUDIO_MIME',
+        message: 'صيغة التسجيل الصوتي غير مدعومة.',
+      };
+    }
+    mimeType = normalizedMime;
+  }
+
+  if (transcriptOverride.length > 4000) {
+    return {
+      ok: false,
+      code: 'TRANSCRIPT_TOO_LONG',
+      message: 'النص المفرّغ يتجاوز الحد المسموح.',
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      surahNumber,
+      surahName,
+      targetAyahs,
+      audioBase64: cleanAudioBase64 || undefined,
+      mimeType,
+      recitedTranscriptOverride: transcriptOverride || undefined,
+    },
+  };
+}
+
+async function transcribeRecitationAudioWithGemini(
+  ai: GoogleGenAI,
+  params: {
+    audioBase64: string;
+    mimeType: string;
+    surahNumber: number;
+    surahName: string;
+    targetAyahs: RecitationTargetAyahInput[];
+  }
+): Promise<{ transcript: string; model: string }> {
+  const firstAyah = params.targetAyahs[0]?.ayahNumber ?? 1;
+  const lastAyah = params.targetAyahs[params.targetAyahs.length - 1]?.ayahNumber ?? firstAyah;
+
+  const audioPart = {
+    inlineData: {
+      mimeType: params.mimeType,
+      data: params.audioBase64,
+    },
+  };
+  const promptPart = {
+    text:
+      `أنت مدقق تسميع قرآني صوتي في منصة وِرد. استمع للتسجيل الصوتي المرفق لسورة ${params.surahName} (الآيات ${firstAyah}–${lastAyah}) وفرّغ ما نطقه القارئ فعلياً بالعربية كلمة بكلمة بدقة تامة.\n` +
+      `تنبيه صارم جداً: اكتب فقط الكلمات التي سمعت القارئ ينطقها في الصوت تماماً؛ لا تكمل آية توقف عندها القارئ، ولا تصحح كلمة أخطأ فيها القارئ من عندك، وإذا كان التسجيل صامتاً أو لا يحتوي على تلاوة مفهومة أرجع النص: [صوت غير واضح].`,
+  };
+
+  const candidateModels = [
+    TRANSCRIBE_RECITATION_MODEL,
+    PRIMARY_ADVISOR_MODEL,
+    FALLBACK_ADVISOR_MODEL,
+  ];
+
+  let lastError: unknown = null;
+  for (const modelName of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: { parts: [audioPart, promptPart] },
+      });
+      const text = (response.text || '').trim();
+      if (text) {
+        return { transcript: text, model: modelName };
+      }
+    } catch (err: any) {
+      lastError = err;
+      const status = Number(err?.status) || 0;
+      const msg = String(err?.message || '');
+      if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+        throw err;
+      }
+    }
+  }
+
+  if (lastError) {
+    throw lastError;
+  }
+  return { transcript: '[صوت غير واضح]', model: TRANSCRIBE_RECITATION_MODEL };
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
@@ -1421,6 +1635,73 @@ export default async function handler(req: any, res: any) {
         code: 'RATE_LIMITED',
         message: 'تم تجاوز حد الطلبات المؤقت (20 طلباً في الدقيقة). يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
       });
+    }
+
+    // 2a. POST /api/advisor/recitation — Gemini Audio Recitation Error Detection against Verified Local Corpus
+    if (reqUrl.includes('/recitation') || (req.body && typeof req.body === 'object' && req.body.mode === 'recitation_analysis')) {
+      const recVal = validateRecitationRequestBody(req.body);
+      if (recVal.ok === false) {
+        return res.status(400).json({
+          success: false,
+          code: recVal.code,
+          message: recVal.message,
+        });
+      }
+
+      const {
+        surahNumber,
+        surahName,
+        targetAyahs,
+        audioBase64,
+        mimeType,
+        recitedTranscriptOverride,
+      } = recVal.data;
+
+      try {
+        let transcript = recitedTranscriptOverride || '';
+        let usedModel = TRANSCRIBE_RECITATION_MODEL;
+
+        if (audioBase64) {
+          const ai = getGeminiClient();
+          if (!ai) {
+            return res.status(503).json({
+              success: false,
+              code: 'KEY_MISSING',
+              message: 'مفتاح Gemini غير متوفر على الخادم حالياً لتحليل التسميع الصوتي.',
+            });
+          }
+          const transcribed = await transcribeRecitationAudioWithGemini(ai, {
+            audioBase64,
+            mimeType,
+            surahNumber,
+            surahName,
+            targetAyahs,
+          });
+          transcript = transcribed.transcript;
+          usedModel = transcribed.model;
+        }
+
+        const report: RecitationAnalysisReport = compareRecitedTranscriptToAyahs({
+          surahNumber,
+          surahName,
+          recitedTranscript: transcript,
+          targetAyahs,
+          model: usedModel,
+        });
+
+        return res.status(200).json({
+          success: true,
+          report,
+        });
+      } catch (err: any) {
+        console.error('[WIRD Gemini Recitation Analysis error]:', err?.message || err);
+        const mapped = classifyGeminiError(err);
+        return res.status(mapped.status).json({
+          success: false,
+          code: mapped.code,
+          message: mapped.message,
+        });
+      }
     }
 
     const validation = validateAdvisorRequestBody(req.body);

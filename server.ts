@@ -18,7 +18,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '4mb' }));
 
 // Keep the same read-only tafsir endpoint available in Google AI Studio/Vite
 // development and in the production Express server. Register before Vite's SPA fallback.
