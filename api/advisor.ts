@@ -1,9 +1,9 @@
-import { FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { type FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   compareRecitedTranscriptToAyahs,
   type RecitationAnalysisReport,
   type RecitationTargetAyahInput,
-} from '../src/services/recitationAnalysisService';
+} from '../src/services/recitationAnalysisService.ts';
 
 // In-memory sliding-window rate limiter for serverless & Express instances (20 req/min per IP)
 interface RateLimitRecord {
@@ -502,7 +502,7 @@ const SYSTEM_INSTRUCTION = `أنت المساعد الذكي الشامل وال
 - نظّم إجابتك بعناوين قصيرة واضحة وقوائم مركزة، واجعل ملخص التفكير موجزاً وبالعربية قدر الإمكان.`;
 
 function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
@@ -1605,11 +1605,13 @@ export default async function handler(req: any, res: any) {
   }
 
   const reqUrl = String(req.url || '');
+  const rawRoute = Array.isArray(req.query?.route) ? req.query.route[0] : req.query?.route;
+  const effectivePath = `${reqUrl}${typeof rawRoute === 'string' && rawRoute ? ` /${rawRoute}` : ''}`;
   const clientIp = getClientIp(req);
 
   // 1. GET /api/advisor/status
-  if (req.method === 'GET' || reqUrl.includes('/status')) {
-    const apiKey = process.env.GEMINI_API_KEY;
+  if (req.method === 'GET' || effectivePath.includes('/status')) {
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
     const isKeyConfigured = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
 
     return res.status(200).json({
@@ -1637,9 +1639,25 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    let parsedBody: unknown = req.body;
+    if (typeof parsedBody === 'string') {
+      try {
+        parsedBody = parsedBody.trim() ? JSON.parse(parsedBody) : {};
+      } catch {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_PAYLOAD',
+          message: 'تعذر قراءة بيانات الطلب (JSON غير صالح).',
+        });
+      }
+    }
+
     // 2a. POST /api/advisor/recitation — Gemini Audio Recitation Error Detection against Verified Local Corpus
-    if (reqUrl.includes('/recitation') || (req.body && typeof req.body === 'object' && req.body.mode === 'recitation_analysis')) {
-      const recVal = validateRecitationRequestBody(req.body);
+    if (
+      effectivePath.includes('/recitation') ||
+      (parsedBody && typeof parsedBody === 'object' && !Array.isArray(parsedBody) && (parsedBody as Record<string, unknown>).mode === 'recitation_analysis')
+    ) {
+      const recVal = validateRecitationRequestBody(parsedBody);
       if (recVal.ok === false) {
         return res.status(400).json({
           success: false,
@@ -1704,7 +1722,7 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const validation = validateAdvisorRequestBody(req.body);
+    const validation = validateAdvisorRequestBody(parsedBody);
     if (validation.ok === false) {
       return res.status(400).json({
         success: false,
@@ -1716,7 +1734,7 @@ export default async function handler(req: any, res: any) {
     const { body, promptText } = validation;
     const effectivePrompt =
       promptText ||
-      (reqUrl.includes('/analyze')
+      (effectivePath.includes('/analyze')
         ? 'حلّل أدائي القرآني الحالي بدقة، وحدد أهم نقاط القوة والتعثر، واقترح خطة عملية للأيام السبعة القادمة.'
         : '');
 
@@ -1748,7 +1766,7 @@ export default async function handler(req: any, res: any) {
     );
 
     const wantsStream =
-      reqUrl.includes('/stream') ||
+      effectivePath.includes('/stream') ||
       body.stream === true ||
       String(req.headers?.accept || '').includes('text/event-stream');
 

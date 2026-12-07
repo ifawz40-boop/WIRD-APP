@@ -1,23 +1,27 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-07 (OS-Style Microphone Permission Flow with Re-Prompt After Deny & Streamlined Memorization Session UI — `87` suites / `1060 PASSED`)  
+**Last reconciled:** 2026-12-07 (Vercel ESM Fix for `api/advisor.ts` & Sub-Route Forwarding + OS-Style Microphone Permission Flow & Streamlined Memorization Session UI — `87` suites / `1060 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — OS-Style Microphone Permission Flow & Streamlined Memorization Session Workspace (2026-12-07)
+## Active Checkpoint — Vercel ESM `api/advisor.ts` Fix, OS-Style Microphone Permission Flow & Streamlined Memorization Session Workspace (2026-12-07)
 
-1. **Professional OS-Style Microphone Permission Flow (`src/services/microphonePermissionService.ts`, `src/components/session/MicrophonePermissionModal.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`):**
+1. **Fixed Vercel Serverless `500 FUNCTION_INVOCATION_FAILED` in `api/advisor.ts` (`api/advisor.ts`, `vercel.json`, `scripts/smoke-api-imports.mjs`):**
+   - Root cause verified live on `https://wird-app.vercel.app/api/advisor/status` (`HTTP 500 FUNCTION_INVOCATION_FAILED`) and locally under native Node ESM (`ERR_MODULE_NOT_FOUND`): `api/advisor.ts` imported `'../src/services/recitationAnalysisService'` without an explicit `.ts` extension and imported `FunctionDeclaration` without the `type` modifier.
+   - Fixed `api/advisor.ts` with explicit `.ts` import (`../src/services/recitationAnalysisService.ts`), `type FunctionDeclaration`, trimmed `process.env.GEMINI_API_KEY`, safe string `req.body` JSON parsing, and `req.query.route` sub-route resolution paired with `vercel.json` rewrite `"/api/advisor/(.*)" -> "/api/advisor?route=$1"`.
+   - Added `api/advisor.ts` to `scripts/smoke-api-imports.mjs` (native Node import + `GET /status` `200` + invalid `POST /chat` & `/recitation` `400`) so strict Node ESM regressions are caught automatically.
+2. **Professional OS-Style Microphone Permission Flow (`src/services/microphonePermissionService.ts`, `src/components/session/MicrophonePermissionModal.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`):**
    - Built `microphonePermissionService.ts` managing real native-app permission policies (`'always'` persisted in `localStorage`, `'while_using'` scoped to active browser session via `sessionStorage`, `'once'` one-shot grant that re-prompts next time, and `'denied_once'` which clears persistent grants and **always re-prompts cleanly** on the next recording attempt).
    - Built `MicrophonePermissionModal.tsx` (portaled to `document.body`, `z-[98]`, `role="dialog"`, `aria-modal="true"`) with all 4 stacked OS-style actions (`السماح أثناء استخدام التطبيق فقط`, `السماح دائماً على هذا الجهاز`, `السماح هذه المرة فقط`, `عدم السماح`) plus live browser `navigator.permissions.query('microphone')` state observation and synchronous `getUserMedia({ audio: true })` invocation inside user click gestures.
    - Added actionable Arabic hardware/browser-blocked recovery guidance (`classifyMicrophoneError` for `NotAllowedError`, `NotFoundError`, `NotReadableError`, `SecurityError`, `unsupported`) with `إعادة طلب إذن الميكروفون الآن` retry and 1-click `التسميع بالكتابة بدلاً من الميكروفون` fallback, plus a compact non-blocking notice (`mic-permission-notice`) on denial and a permission management button (`mic-permission-settings-btn`) inside the recitation options panel.
-2. **Streamlined, Decluttered & Responsive Memorization Session Page (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/shared/AudioPlaybackRateControl.tsx`):**
+3. **Streamlined, Decluttered & Responsive Memorization Session Page (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/shared/AudioPlaybackRateControl.tsx`):**
    - Compacted `SelfRecitationRecorderCard` idle state from ~180px to a single crisp ~58px row (`التسميع الصوتي بـ Gemini`, inline scope switch `الآية (X)` / `كل الجلسة`, primary CTA `سجّل تسميعك غيباً`, `تسميع نصي`, and collapsible `خيارات` panel) while preserving full recording, Gemini analysis, and mandatory Weak-Verse Permission Checklist workflows.
    - Slimmed the session header (`px-3 py-2` + integrated progress bar `1/10 · ج29 · ص562 · 10%`), removed the redundant dark-green `surah-header-banner` inside Connected Mushaf view, compacted the Practice Dock (preserving `min-h-11` masking touch targets and inline `عدّاد التكرار والتثبيت`), and tightened the Audio Bar with pixel-aligned `القارئ` / `تكرار الآية` / `سرعة الصوت` dropdowns (`2`-column mobile layout for Repeat + Speed) and a compact single-row Segment Loop strip keeping all Playwright E2E selectors visible.
-3. **Verification (local AI Studio workspace):**
-   - Added unit & wiring tests in `src/tests/sessionStudyUi.test.ts`; `npm test`: **PASS** (`87` suites, **`1060 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
-   - 2-round live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (verified 4-option OS-style modal, `عدم السماح` -> notice -> instant re-open on next click, real `getUserMedia` recovery & text fallback, exact select baseline alignment on Desktop, 2-column Repeat+Speed on Mobile, `44px` masking touch targets, `0` horizontal overflow, and `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+4. **Verification (local AI Studio workspace):**
+   - Added unit & wiring tests in `src/tests/sessionStudyUi.test.ts` and native Node advisor checks in `scripts/smoke-api-imports.mjs`; `npm test`: **PASS** (`87` suites, **`1060 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS** (native Node import of `api/advisor.ts` verified); `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - 2-round live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (`0` horizontal overflow, `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio (owner needs to push/deploy to Vercel and ensure `GEMINI_API_KEY` + Fluid Compute are enabled).
 
 ---
 

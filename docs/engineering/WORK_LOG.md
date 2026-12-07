@@ -198,3 +198,18 @@
 - `compile_applet` & `lint_applet`: **PASS** (`0` errors).
 - 2-round live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (verified 4-option OS-style modal, `عدم السماح` -> notice -> instant re-open on next click, real `getUserMedia` recovery + text fallback, exact desktop select baseline alignment, 2-column mobile Repeat+Speed layout, `44px` masking touch targets, `0` horizontal overflow, `0` console errors).
 - `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.
+
+## 2026-12-07 — Vercel Serverless ESM Fix for `api/advisor.ts` & Sub-Route Forwarding (AI Studio Workspace)
+
+### Summary of changes
+- **Root cause:** Live read-only check of `https://wird-app.vercel.app/api/advisor/status` returned `HTTP 500 FUNCTION_INVOCATION_FAILED`, reproduced locally under native Node ESM as `ERR_MODULE_NOT_FOUND` due to an extensionless import (`../src/services/recitationAnalysisService`) in `api/advisor.ts` and non-`type` import of `FunctionDeclaration`.
+- **Fixes (`api/advisor.ts`, `vercel.json`, `scripts/smoke-api-imports.mjs`):**
+  - Added explicit `.ts` extension (`../src/services/recitationAnalysisService.ts`) and `type FunctionDeclaration` in `api/advisor.ts`.
+  - Trimmed `process.env.GEMINI_API_KEY`, added safe string `req.body` JSON parsing, and resolved Vercel rewritten sub-routes via `req.query.route` alongside `vercel.json` rewrite `"/api/advisor/(.*)" -> "/api/advisor?route=$1"`.
+  - Added `api/advisor.ts` to `scripts/smoke-api-imports.mjs` (native Node import + `GET /status` `200` + invalid `POST /chat` & `/recitation` `400`).
+
+### Verification outcomes
+- `npm run smoke:api-imports` (native Node): **PASS** (`api/advisor.ts` loads and passes status/validation checks cleanly).
+- `npm test` (`87` suites): **PASS** (`1060 PASSED | 0 FAILED`).
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live Vercel Production deployment: **NOT RUN** in Studio (owner must push/redeploy and verify `GEMINI_API_KEY` + Fluid Compute in Vercel settings).

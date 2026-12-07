@@ -36,7 +36,7 @@
     },
     {
       "source": "/api/advisor/(.*)",
-      "destination": "/api/advisor"
+      "destination": "/api/advisor?route=$1"
     },
     {
       "source": "/api/advisor",
