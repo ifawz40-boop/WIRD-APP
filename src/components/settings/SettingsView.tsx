@@ -72,12 +72,23 @@ import {
 } from '../../services/offlineStorageService';
 import {
   ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT,
+  ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT,
   collectAllAdhkarAndRuqyahOfflineTargets,
   getAdhkarRuqyahOfflineReadiness,
+  getSavedAdhkarSheikhId,
+  getSavedRuqyahSheikhId,
   prepareAdhkarRuqyahScopeOffline,
+  saveAdhkarSheikhId,
+  saveRuqyahSheikhId,
   type OfflineAudioPrepareProgress,
   type OfflineAudioReadiness
 } from '../../services/adhkarRuqyahAudioService';
+import {
+  REAL_ADHKAR_SHEIKH_VOICES,
+  REAL_RUQYAH_SHEIKH_VOICES,
+  type RealAdhkarSheikhId,
+  type RealRuqyahSheikhId
+} from '../../data/adhkarRuqyahSheikhAudio';
 import { PWAInstallAction } from '../shared/OfflineStatusControls';
 import { WirdAvatar } from '../brand/WirdAvatar';
 import { AppearanceSelectorPanel } from '../ui/AppearanceSelectorPanel';
@@ -205,8 +216,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isResettingRef = useRef(false);
   const savedTimerRef = useRef<number | null>(null);
 
+  const [adhkarSheikhId, setAdhkarSheikhId] = useState<RealAdhkarSheikhId>(() => getSavedAdhkarSheikhId());
+  const [ruqyahSheikhId, setRuqyahSheikhId] = useState<RealRuqyahSheikhId>(() => getSavedRuqyahSheikhId());
+
   useEffect(() => {
+    const syncSheikhs = () => {
+      setAdhkarSheikhId(getSavedAdhkarSheikhId());
+      setRuqyahSheikhId(getSavedRuqyahSheikhId());
+    };
+    window.addEventListener(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT, syncSheikhs);
     return () => {
+      window.removeEventListener(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT, syncSheikhs);
       if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
     };
   }, []);
@@ -1218,13 +1238,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <p className="text-[11px] text-[var(--wird-muted)] leading-5">
-            جهّز جميع الأذكار والأدعية النبوية المأثورة وآيات الرقية الشرعية القرآنية (بصوت القارئ المختار أدناه) على جهازك لتعمل بالصوت فوراً دون الحاجة للإنترنت.
+            جهّز جميع تسجيلات الأذكار والأدعية النبوية بأصوات مشايخ حقيقيين (حصن المسلم) وآيات الرقية القرآنية (بصوت القارئ المختار أدناه) على جهازك للعمل دون إنترنت.
           </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-[var(--wird-text)]">
+                صوت الشيخ المفضل للأذكار:
+              </span>
+              <select
+                aria-label="اختيار صوت الشيخ المفضل للأذكار"
+                value={adhkarSheikhId}
+                onChange={e => {
+                  const next = e.target.value as RealAdhkarSheikhId;
+                  setAdhkarSheikhId(next);
+                  saveAdhkarSheikhId(next);
+                }}
+                className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 text-xs font-semibold text-[var(--wird-text)]"
+              >
+                {REAL_ADHKAR_SHEIKH_VOICES.map(sheikh => (
+                  <option key={sheikh.id} value={sheikh.id}>
+                    {sheikh.nameAr}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-[var(--wird-text)]">
+                صوت الشيخ المفضل للرقية الشرعية:
+              </span>
+              <select
+                aria-label="اختيار صوت الشيخ المفضل للرقية الشرعية"
+                value={ruqyahSheikhId}
+                onChange={e => {
+                  const next = e.target.value as RealRuqyahSheikhId;
+                  setRuqyahSheikhId(next);
+                  saveRuqyahSheikhId(next);
+                }}
+                className="min-h-11 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 text-xs font-semibold text-[var(--wird-text)]"
+              >
+                {REAL_RUQYAH_SHEIKH_VOICES.map(sheikh => (
+                  <option key={sheikh.id} value={sheikh.id}>
+                    {sheikh.nameAr} ({sheikh.durationAr})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
           {adhkarRuqyahReadiness && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-3 py-2.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--wird-text)]">الأذكار والأدعية النبوية</span>
+                <span className="text-[11px] font-semibold text-[var(--wird-text)]">تسجيلات الأذكار والأدعية (حصن المسلم)</span>
                 <span className="text-[11px] font-mono tabular-nums font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
                   {adhkarRuqyahReadiness.sunnahCached} / {adhkarRuqyahReadiness.sunnahTotal}
                 </span>

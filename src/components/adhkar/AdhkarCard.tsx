@@ -28,6 +28,7 @@ interface AdhkarCardProps {
   isPlaying: boolean;
   isPaused: boolean;
   isAudioLoading?: boolean;
+  hasAudio?: boolean;
   resolvedAyahs?: Ayah[];
   fontScale: AdhkarFontScale;
   showVirtueAndSource: boolean;
@@ -70,6 +71,7 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
   isPlaying,
   isPaused,
   isAudioLoading = false,
+  hasAudio = true,
   resolvedAyahs,
   fontScale,
   showVirtueAndSource,
@@ -133,45 +135,52 @@ export const AdhkarCard: React.FC<AdhkarCardProps> = ({
           className="flex items-center gap-1.5 shrink-0"
           onClick={e => e.stopPropagation()}
         >
-          <button
-            type="button"
-            onClick={onPlayAudio}
-            aria-pressed={isPlaying}
-            aria-label={
-              isPlaying
-                ? `إيقاف ${item.title}`
-                : item.kind === 'quran'
-                ? `تلاوة ${item.title}`
-                : `استماع إلى ${item.title}`
-            }
-            className={`min-h-11 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
-              isPlaying
-                ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
-                : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
-            }`}
-          >
-            {isAudioLoading ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>جارٍ التشغيل</span>
-              </>
-            ) : isPlaying ? (
-              <>
-                <Pause className="w-3.5 h-3.5" />
-                <span>إيقاف</span>
-              </>
-            ) : isPaused ? (
-              <>
-                <Play className="w-3.5 h-3.5" />
-                <span>استئناف</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>{item.kind === 'quran' ? 'تلاوة' : 'استماع'}</span>
-              </>
-            )}
-          </button>
+          {hasAudio && (
+            <button
+              type="button"
+              onClick={onPlayAudio}
+              aria-pressed={isPlaying}
+              title={
+                item.kind === 'quran'
+                  ? 'تلاوة قرآنية بصوت القارئ المختار'
+                  : 'استماع بصوت الشيخ حمد الدريهم (حصن المسلم)'
+              }
+              aria-label={
+                isPlaying
+                  ? `إيقاف ${item.title}`
+                  : item.kind === 'quran'
+                  ? `تلاوة ${item.title}`
+                  : `استماع إلى ${item.title}`
+              }
+              className={`min-h-11 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wird-ring)] ${
+                isPlaying
+                  ? 'bg-[var(--wird-accent)] text-[var(--wird-accent-ink)]'
+                  : 'bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)]'
+              }`}
+            >
+              {isAudioLoading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>جارٍ التشغيل</span>
+                </>
+              ) : isPlaying ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>إيقاف</span>
+                </>
+              ) : isPaused ? (
+                <>
+                  <Play className="w-3.5 h-3.5" />
+                  <span>استئناف</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>{item.kind === 'quran' ? 'تلاوة' : 'استماع'}</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

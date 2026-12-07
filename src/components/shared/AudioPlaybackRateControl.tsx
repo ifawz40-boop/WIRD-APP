@@ -14,7 +14,7 @@ export const AudioPlaybackRateControl: React.FC<AudioPlaybackRateControlProps> =
 }) => {
   if (stackedLabel) {
     return (
-      <div className="flex flex-col gap-1 text-[11px] text-[var(--wird-muted)] min-w-[135px]">
+      <div className="flex flex-col gap-0.5 text-[11px] text-[var(--wird-muted)] min-w-0">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor="session-playback-rate-select" className="font-bold text-[var(--wird-text)] whitespace-nowrap">
             سرعة الصوت
@@ -33,7 +33,7 @@ export const AudioPlaybackRateControl: React.FC<AudioPlaybackRateControlProps> =
           aria-label="سرعة تشغيل الصوت"
           value={value}
           onChange={event => onChange(Number(event.target.value) as PlaybackRate)}
-          className="min-h-11 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+          className="min-h-10 w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] px-2.5 text-xs font-semibold text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
         >
           {PLAYBACK_RATES.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
         </select>

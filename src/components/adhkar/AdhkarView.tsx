@@ -83,17 +83,26 @@ import {
 import { globalAudioCoordinator } from '../../services/globalAudioCoordinator';
 import {
   ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT,
+  ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT,
   AdhkarAudioPlaylistController,
   collectAdhkarOfflineAudioTargets,
   getAdhkarRuqyahOfflineReadiness,
+  getSavedAdhkarSheikhId,
+  hasRealSheikhAudioForAdhkarItem,
   prepareAdhkarRuqyahScopeOffline,
+  saveAdhkarSheikhId,
   type AdhkarPlaylistSnapshot,
   type OfflineAudioPrepareProgress,
   type OfflineAudioReadiness
 } from '../../services/adhkarRuqyahAudioService';
+import {
+  getAvailableAdhkarSheikhsForCategory,
+  type RealAdhkarSheikhId
+} from '../../data/adhkarRuqyahSheikhAudio';
 import { getLocalDateString } from '../../services/unifiedPortionService';
 import type { Ayah, ReciterId } from '../../types/quran';
 import { WirdIslamicPattern, WirdMihrabArch } from '../brand/WirdPattern';
+import { RealSheikhAudioDeck, type RealSheikhOption } from '../shared/RealSheikhAudioDeck';
 import { AdhkarCard } from './AdhkarCard';
 import { TasbihStudioPanel } from './TasbihStudioPanel';
 
@@ -192,9 +201,12 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [verifiedQuranAyahsById, setVerifiedQuranAyahsById] = useState<Record<string, Ayah[]>>({});
 
-  // Unified Audio playback state for BOTH Quranic & Prophetic Adhkar/Duas
+  // Unified Audio playback state for BOTH Quranic & Prophetic Adhkar/Duas (100% real human voices)
   const [activeReciter, setActiveReciter] = useState<ReciterId>(() =>
     getSavedPreferredReciter(preferredReciter)
+  );
+  const [selectedAdhkarSheikhId, setSelectedAdhkarSheikhId] = useState<RealAdhkarSheikhId>(() =>
+    getSavedAdhkarSheikhId()
   );
   const playlistControllerRef = useRef<AdhkarAudioPlaylistController | null>(null);
   if (!playlistControllerRef.current) {
@@ -229,10 +241,13 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       controller.setReciter(prefs.preferredReciter);
       controller.setPlaybackRate(prefs.playbackRate);
     });
+    const onSheikhChanged = () => setSelectedAdhkarSheikhId(getSavedAdhkarSheikhId());
+    window.addEventListener(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT, onSheikhChanged);
     return () => {
       unsubAudioSnap();
       unregAudio();
       unsubPrefs();
+      window.removeEventListener(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT, onSheikhChanged);
       controller.stop();
       offlineAbortRef.current?.abort();
     };
@@ -531,6 +546,62 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     );
   };
 
+  const buildSheikhOptionsForCategory = (category: AdhkarCategory): RealSheikhOption[] => {
+    return getAvailableAdhkarSheikhsForCategory(category)
+      .map((s): RealSheikhOption | null => {
+        const track = s.tracksByCategory[category];
+        if (!track) return null;
+        return {
+          id: s.id,
+          nameAr: s.nameAr,
+          subtitleAr: s.subtitleAr,
+          durationAr: track.durationAr,
+          mp3Url: track.mp3Url,
+          trackLabelAr: track.labelAr,
+          youtubeVideoId: track.youtubeVideoId,
+          youtubeTitleAr: track.youtubeTitleAr,
+        };
+      })
+      .filter((x): x is RealSheikhOption => x !== null);
+  };
+
+  const hubRecommendedSheikhCategory: AdhkarCategory =
+    getAvailableAdhkarSheikhsForCategory(recommendedCategory).length > 0 ? recommendedCategory : 'morning';
+  const hubSheikhOptions = useMemo(
+    () => buildSheikhOptionsForCategory(hubRecommendedSheikhCategory),
+    [hubRecommendedSheikhCategory]
+  );
+  const selectedCategorySheikhOptions = useMemo(
+    () => (selectedCategory ? buildSheikhOptionsForCategory(selectedCategory) : []),
+    [selectedCategory]
+  );
+
+  const handleSelectAdhkarSheikh = (nextId: string) => {
+    const typedId = nextId as RealAdhkarSheikhId;
+    setSelectedAdhkarSheikhId(typedId);
+    saveAdhkarSheikhId(typedId);
+    if (audioSnap.active && audioSnap.mode === 'sheikh_full') {
+      stopAdhkarAudio();
+    }
+  };
+
+  const handlePlayOrToggleSheikhFullOption = async (category: AdhkarCategory, option: RealSheikhOption) => {
+    const controller = playlistControllerRef.current;
+    if (!controller) return;
+    const trackKey = `sheikh:${category}:${option.id}`;
+    const snap = controller.getSnapshot();
+    if (snap.active && snap.mode === 'sheikh_full' && snap.currentItemId === trackKey) {
+      controller.togglePauseResume();
+      return;
+    }
+    await controller.playSheikhFullRecording({
+      trackKey,
+      mp3Url: option.mp3Url,
+      titleAr: option.trackLabelAr,
+      sheikhNameAr: option.nameAr,
+    });
+  };
+
   const handlePlayDhikrItem = async (item: AdhkarItem) => {
     const controller = playlistControllerRef.current;
     if (!controller) return;
@@ -539,11 +610,14 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       controller.togglePauseResume();
       return;
     }
-    await controller.playItems([item], {
+    const started = await controller.playItems([item], {
       mode: 'single',
       label: item.title,
       reciterId: activeReciter,
     });
+    if (!started) {
+      onToast?.('لا يتوفر تسجيل منفرد بصوت شيخ لهذا الذكر حالياً.', 'info');
+    }
   };
 
   const handlePlayContinuousList = async (items: AdhkarItem[], label: string) => {
@@ -554,11 +628,14 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       controller.togglePauseResume();
       return;
     }
-    await controller.playItems(items, {
+    const started = await controller.playItems(items, {
       mode: 'category',
       label,
       reciterId: activeReciter,
     });
+    if (!started) {
+      onToast?.('لا تتوفر تسجيلات منفردة بصوت شيخ لعناصر هذا القسم حالياً.', 'info');
+    }
   };
 
   const handleSetPlaybackRate = (rate: number) => {
@@ -773,6 +850,13 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
     );
   };
 
+  const formatClock = (seconds: number): string => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '00:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
   const renderActiveAudioStrip = () => {
     if (!audioSnap.active) return null;
     const speeds = [0.85, 1, 1.25] as const;
@@ -780,98 +864,118 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
       <div
         role="region"
         aria-label="مشغّل الأذكار الصوتي النشط"
-        className="rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)]/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+        className="rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)]/60 p-3 space-y-2.5"
       >
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-            <Volume2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {audioSnap.loading ? 'جارٍ التشغيل: ' : audioSnap.playing ? 'يتم التشغيل: ' : 'متوقف مؤقتاً: '}
-              {audioSnap.currentItemTitle}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {audioSnap.loading ? 'جارٍ التشغيل: ' : audioSnap.playing ? 'يتم التشغيل: ' : 'متوقف مؤقتاً: '}
+                {audioSnap.currentItemTitle}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--wird-muted)]">
+              <span>{audioSnap.currentSheikhNameAr}</span>
+              {audioSnap.totalTracks > 1 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {audioSnap.currentTrackIndex + 1} / {audioSnap.totalTracks}
+                  </span>
+                </>
+              )}
+              {audioSnap.isOfflinePlayback && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">تشغيل محلي بدون نت</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {audioSnap.mode === 'category' && audioSnap.totalTracks > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="الذكر السابق"
+                  onClick={() => playlistControllerRef.current?.jumpItem(-1)}
+                  className="min-h-10 min-w-10 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] flex items-center justify-center hover:border-[var(--wird-border-gold)]"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="الذكر التالي"
+                  onClick={() => playlistControllerRef.current?.jumpItem(1)}
+                  className="min-h-10 min-w-10 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] flex items-center justify-center hover:border-[var(--wird-border-gold)]"
+                >
+                  <SkipBack className="w-4 h-4" />
+                </button>
+              </>
+            )}
+
+            <div
+              role="group"
+              aria-label="سرعة القراءة الصوتية للأذكار"
+              className="inline-flex items-center p-0.5 rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)]"
+            >
+              {speeds.map(rate => (
+                <button
+                  key={rate}
+                  type="button"
+                  aria-pressed={Math.abs(audioSnap.playbackRate - rate) < 0.05}
+                  onClick={() => handleSetPlaybackRate(rate)}
+                  className={`min-h-9 px-2 rounded-lg text-[11px] font-mono font-bold tabular-nums transition-colors ${
+                    Math.abs(audioSnap.playbackRate - rate) < 0.05
+                      ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
+                      : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+                  }`}
+                >
+                  {rate}×
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => playlistControllerRef.current?.togglePauseResume()}
+              className="min-h-10 px-3 rounded-xl bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              {audioSnap.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{audioSnap.playing ? 'إيقاف مؤقت' : 'استئناف'}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="إيقاف مشغّل الأذكار"
+              onClick={stopAdhkarAudio}
+              className="min-h-10 px-2.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1 hover:border-rose-500/40"
+            >
+              <Square className="w-3.5 h-3.5" />
+              <span>إيقاف</span>
+            </button>
+          </div>
+        </div>
+
+        {audioSnap.mode === 'sheikh_full' && audioSnap.duration > 0 && (
+          <div className="flex items-center gap-3 pt-1">
+            <input
+              type="range"
+              min="0"
+              max={audioSnap.duration}
+              step="1"
+              value={Math.min(audioSnap.currentTime, audioSnap.duration)}
+              aria-label="موضع تسجيل الشيخ"
+              onChange={e => playlistControllerRef.current?.seekTo(Number(e.target.value))}
+              className="w-full min-h-8 accent-[var(--wird-primary)] dark:accent-[var(--wird-accent)]"
+            />
+            <span className="shrink-0 font-mono tabular-nums text-[11px] text-[var(--wird-muted)]">
+              {formatClock(audioSnap.currentTime)} / {formatClock(audioSnap.duration)}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--wird-muted)]">
-            <span>{audioSnap.currentKind === 'quran' ? 'تلاوة قرآنية معتمدة' : 'أذكار وأدعية نبوية'}</span>
-            {audioSnap.totalTracks > 1 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  {audioSnap.currentTrackIndex + 1} / {audioSnap.totalTracks}
-                </span>
-              </>
-            )}
-            {audioSnap.isOfflinePlayback && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">تشغيل محلي بدون نت</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          {audioSnap.mode === 'category' && audioSnap.totalTracks > 1 && (
-            <>
-              <button
-                type="button"
-                aria-label="الذكر السابق"
-                onClick={() => playlistControllerRef.current?.jumpItem(-1)}
-                className="min-h-10 min-w-10 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] flex items-center justify-center hover:border-[var(--wird-border-gold)]"
-              >
-                <SkipForward className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="الذكر التالي"
-                onClick={() => playlistControllerRef.current?.jumpItem(1)}
-                className="min-h-10 min-w-10 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-[var(--wird-text)] flex items-center justify-center hover:border-[var(--wird-border-gold)]"
-              >
-                <SkipBack className="w-4 h-4" />
-              </button>
-            </>
-          )}
-
-          <div
-            role="group"
-            aria-label="سرعة القراءة الصوتية للأذكار"
-            className="inline-flex items-center p-0.5 rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)]"
-          >
-            {speeds.map(rate => (
-              <button
-                key={rate}
-                type="button"
-                aria-pressed={Math.abs(audioSnap.playbackRate - rate) < 0.05}
-                onClick={() => handleSetPlaybackRate(rate)}
-                className={`min-h-9 px-2 rounded-lg text-[11px] font-mono font-bold tabular-nums transition-colors ${
-                  Math.abs(audioSnap.playbackRate - rate) < 0.05
-                    ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)]'
-                    : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
-                }`}
-              >
-                {rate}×
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => playlistControllerRef.current?.togglePauseResume()}
-            className="min-h-10 px-3 rounded-xl bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            {audioSnap.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{audioSnap.playing ? 'إيقاف مؤقت' : 'استئناف'}</span>
-          </button>
-
-          <button
-            type="button"
-            aria-label="إيقاف مشغّل الأذكار"
-            onClick={stopAdhkarAudio}
-            className="min-h-10 px-2.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] text-xs font-bold text-[var(--wird-text)] inline-flex items-center gap-1 hover:border-rose-500/40"
-          >
-            <Square className="w-3.5 h-3.5" />
-            <span>إيقاف</span>
-          </button>
-        </div>
+        )}
       </div>
     );
   };
@@ -898,6 +1002,7 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
         isPlaying={isCurrentItem && audioSnap.playing}
         isPaused={isCurrentItem && audioSnap.paused}
         isAudioLoading={isCurrentItem && audioSnap.loading}
+        hasAudio={hasRealSheikhAudioForAdhkarItem(item)}
         resolvedAyahs={verifiedQuranAyahsById[item.id]}
         fontScale={store.readingPrefs.fontScale}
         showVirtueAndSource={store.readingPrefs.showVirtueAndSource}
@@ -1248,6 +1353,38 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
               />
             </div>
 
+            {selectedCategorySheikhOptions.length > 0 && (
+              <RealSheikhAudioDeck
+                testId="adhkar-category-sheikh-deck"
+                sectionLabelAr={`الاستماع المتواصل لـ ${selectedCategoryMeta.label} بصوت حقيقي`}
+                selectAriaLabel="اختيار صوت الشيخ للأذكار"
+                options={selectedCategorySheikhOptions}
+                selectedSheikhId={selectedAdhkarSheikhId}
+                onSelectSheikh={handleSelectAdhkarSheikh}
+                isPlayingThis={
+                  audioSnap.active &&
+                  audioSnap.mode === 'sheikh_full' &&
+                  audioSnap.currentItemId?.startsWith(`sheikh:${selectedCategory}:`) === true &&
+                  audioSnap.playing
+                }
+                isPausedThis={
+                  audioSnap.active &&
+                  audioSnap.mode === 'sheikh_full' &&
+                  audioSnap.currentItemId?.startsWith(`sheikh:${selectedCategory}:`) === true &&
+                  audioSnap.paused
+                }
+                isLoadingThis={
+                  audioSnap.active &&
+                  audioSnap.mode === 'sheikh_full' &&
+                  audioSnap.currentItemId?.startsWith(`sheikh:${selectedCategory}:`) === true &&
+                  audioSnap.loading
+                }
+                onPlayOrToggleMp3={opt => void handlePlayOrToggleSheikhFullOption(selectedCategory, opt)}
+                onStopMp3={stopAdhkarAudio}
+                onToast={onToast}
+              />
+            )}
+
             {renderActiveAudioStrip()}
 
             {/* Collapsible Display Settings, Search, Reciter & Reset */}
@@ -1345,16 +1482,51 @@ export const AdhkarView: React.FC<AdhkarViewProps> = ({
               )}
             </div>
 
+            {hubSheikhOptions.length > 0 && (
+              <div className="space-y-2.5">
+                <RealSheikhAudioDeck
+                  testId="adhkar-hub-sheikh-deck"
+                  sectionLabelAr={`الاستماع الفوري لـ ${ADHKAR_CATEGORIES.find(c => c.id === hubRecommendedSheikhCategory)?.label || 'أذكار الصباح'} بصوت مشايخ حقيقيين`}
+                  selectAriaLabel="اختيار صوت الشيخ للأذكار"
+                  options={hubSheikhOptions}
+                  selectedSheikhId={selectedAdhkarSheikhId}
+                  onSelectSheikh={handleSelectAdhkarSheikh}
+                  isPlayingThis={
+                    audioSnap.active &&
+                    audioSnap.mode === 'sheikh_full' &&
+                    audioSnap.currentItemId?.startsWith(`sheikh:${hubRecommendedSheikhCategory}:`) === true &&
+                    audioSnap.playing
+                  }
+                  isPausedThis={
+                    audioSnap.active &&
+                    audioSnap.mode === 'sheikh_full' &&
+                    audioSnap.currentItemId?.startsWith(`sheikh:${hubRecommendedSheikhCategory}:`) === true &&
+                    audioSnap.paused
+                  }
+                  isLoadingThis={
+                    audioSnap.active &&
+                    audioSnap.mode === 'sheikh_full' &&
+                    audioSnap.currentItemId?.startsWith(`sheikh:${hubRecommendedSheikhCategory}:`) === true &&
+                    audioSnap.loading
+                  }
+                  onPlayOrToggleMp3={opt => void handlePlayOrToggleSheikhFullOption(hubRecommendedSheikhCategory, opt)}
+                  onStopMp3={stopAdhkarAudio}
+                  onToast={onToast}
+                />
+                {renderActiveAudioStrip()}
+              </div>
+            )}
+
             <div className="wird-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2 text-xs font-bold text-[var(--wird-text)]">
                   <Headphones className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
-                  <span>جميع الأذكار والأدعية متاحة بالصوت الفوري</span>
+                  <span>أصوات مشايخ حقيقيين للأذكار والآيات مع الحفظ دون إنترنت</span>
                 </div>
                 <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
                   {allAdhkarOfflineReadiness?.isReady
-                    ? 'تم حفظ جميع صوتيات الأذكار والأدعية والآيات القرآنية المصاحبة على جهازك للعمل دون إنترنت.'
-                    : `صوتيات فورية جاهزة للتشغيل — المحفوظ دون إنترنت: ${allAdhkarOfflineReadiness?.totalCached ?? 0} / ${allAdhkarOfflineReadiness?.totalItems ?? 0} مقطعاً.`}
+                    ? 'تم حفظ جميع تسجيلات حصن المسلم بصوت الشيخ حمد الدريهم والآيات القرآنية على جهازك للعمل دون إنترنت.'
+                    : `تسجيلات حقيقية بصوت المشايخ — المحفوظ دون إنترنت: ${allAdhkarOfflineReadiness?.totalCached ?? 0} / ${allAdhkarOfflineReadiness?.totalItems ?? 0} مقطعاً.`}
                 </p>
               </div>
 

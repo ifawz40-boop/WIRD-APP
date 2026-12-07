@@ -101,13 +101,11 @@ function parseRetryAfterHeader(headerVal: string | null): number | undefined {
   return undefined;
 }
 
-type TtsStylePreset = 'seerah' | 'adhkar_ruqyah';
+type TtsStylePreset = 'seerah';
 
 const STYLE_PROMPTS: Record<TtsStylePreset, string> = {
   seerah:
     'reverent, warm, articulate classical Arabic historical audiobook narration with clear diacritics and calm measured pauses',
-  adhkar_ruqyah:
-    'serene, reverent, devotional classical Arabic Islamic dhikr and prophetic supplication recitation with exact tashkeel diacritics, clear dignified pronunciation, gentle warmth, and calm measured pauses',
 };
 
 async function synthesizeWithGeminiModel(
@@ -245,8 +243,7 @@ export default async function seerahTtsHandler(req: any, res: any) {
 
   const requestedVoice = typeof rawBody.voice === 'string' ? rawBody.voice.trim() : 'Charon';
   const voice = ALLOWED_VOICES.has(requestedVoice) ? requestedVoice : 'Charon';
-  const stylePreset: TtsStylePreset =
-    rawBody.stylePreset === 'adhkar_ruqyah' ? 'adhkar_ruqyah' : 'seerah';
+  const stylePreset: TtsStylePreset = 'seerah';
 
   if (!isKeyConfigured || !apiKey) {
     return sendJson(res, 503, {

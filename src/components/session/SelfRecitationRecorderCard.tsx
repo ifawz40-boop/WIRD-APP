@@ -9,6 +9,8 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Volume2,
@@ -24,6 +26,19 @@ import {
   type RecitationSelectionDraftItem,
   type RecitationTargetAyahInput,
 } from '../../services/recitationAnalysisService';
+import {
+  applyMicrophonePermissionChoice,
+  classifyMicrophoneError,
+  getMicrophonePolicyLabelAr,
+  loadSavedMicrophonePolicy,
+  queryBrowserMicrophoneState,
+  shouldShowMicrophonePermissionPrompt,
+  type BrowserMicrophoneState,
+  type ClassifiedMicrophoneError,
+  type MicrophoneGrantScope,
+  type MicrophonePermissionPolicy,
+} from '../../services/microphonePermissionService';
+import { MicrophonePermissionModal } from './MicrophonePermissionModal';
 
 export interface ApprovedWeakVerseCandidate {
   ayahNumber: number;
@@ -82,6 +97,17 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
   const [autoHideOnRecord, setAutoHideOnRecord] = useState(true);
   const [autoAnalyzeWithGemini, setAutoAnalyzeWithGemini] = useState(true);
   const [recitationScope, setRecitationScope] = useState<'current' | 'all_session'>('current');
+  const [showRecorderOptions, setShowRecorderOptions] = useState(false);
+
+  // OS-Style Microphone Permission State
+  const [micPolicy, setMicPolicy] = useState<MicrophonePermissionPolicy>(() =>
+    loadSavedMicrophonePolicy()
+  );
+  const [browserMicState, setBrowserMicState] = useState<BrowserMicrophoneState>('prompt');
+  const [showMicPermissionModal, setShowMicPermissionModal] = useState(false);
+  const [isRequestingMic, setIsRequestingMic] = useState(false);
+  const [micHardwareError, setMicHardwareError] = useState<ClassifiedMicrophoneError | null>(null);
+  const [micNotice, setMicNotice] = useState<string | null>(null);
 
   // Gemini Recitation Analysis & User-Permission Workflow State
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -95,7 +121,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
   const [savedConfirmMessage, setSavedConfirmMessage] = useState<string | null>(null);
   const [isSavingWeakVerses, setIsSavingWeakVerses] = useState(false);
 
-  // Optional transcript review / manual test input (allows inspecting or editing what Gemini heard)
+  // Optional transcript review / manual test input
   const [showTranscriptEditor, setShowTranscriptEditor] = useState(false);
   const [manualTranscriptInput, setManualTranscriptInput] = useState('');
 
@@ -106,6 +132,43 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
   const audioUrlRef = useRef<string | null>(null);
   const playbackElRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Observe real browser microphone permission state when Permissions API is available
+  useEffect(() => {
+    let mounted = true;
+    let statusObj: PermissionStatus | null = null;
+    const handlePermChange = () => {
+      if (!mounted || !statusObj) return;
+      if (statusObj.state === 'granted' || statusObj.state === 'prompt' || statusObj.state === 'denied') {
+        setBrowserMicState(statusObj.state);
+      }
+    };
+
+    void queryBrowserMicrophoneState().then(state => {
+      if (mounted) setBrowserMicState(state);
+    });
+
+    if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'microphone' as PermissionName })
+        .then(res => {
+          if (!mounted) return;
+          statusObj = res;
+          if (res.state === 'granted' || res.state === 'prompt' || res.state === 'denied') {
+            setBrowserMicState(res.state);
+          }
+          res.addEventListener?.('change', handlePermChange);
+        })
+        .catch(() => {
+          // ignore browsers where microphone query isn't supported
+        });
+    }
+
+    return () => {
+      mounted = false;
+      statusObj?.removeEventListener?.('change', handlePermChange);
+    };
+  }, []);
 
   const weakKeysSet = useMemo(
     () => existingWeakAyahKeys ?? new Set<string>(),
@@ -238,7 +301,6 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
       setManualTranscriptInput(report.recitedTranscript || '');
       const initialDraft = buildInitialWeakVerseSelectionDraft(report, weakKeysSet);
       setSelectionDraft(initialDraft);
-      // Always show the permission & review prompt before adding any weak verses
       setShowPermissionModal(true);
       setPermissionDecisionStatus('pending');
     } catch (err: any) {
@@ -250,24 +312,42 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
     }
   };
 
-  const startRecording = async () => {
+  /**
+   * Acquires the real browser microphone stream via navigator.mediaDevices.getUserMedia
+   * directly inside the user gesture and starts MediaRecorder.
+   */
+  const acquireHardwareMicAndStartRecording = async (grantedScope: MicrophoneGrantScope) => {
     setErrorMsg(null);
     setAnalysisError(null);
     setSavedConfirmMessage(null);
+    setMicNotice(null);
+    setMicHardwareError(null);
     onStopExternalAudio?.();
+
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === 'undefined'
     ) {
-      setStatus('error');
-      setErrorMsg('متصفحك الحالي لا يدعم التسجيل الصوتي المباشر؛ تأكد من فتح التطبيق عبر اتصال آمن (HTTPS أو localhost).');
+      const classified = classifyMicrophoneError(new Error('unsupported MediaRecorder'));
+      setBrowserMicState('unsupported');
+      setMicHardwareError(classified);
+      setShowMicPermissionModal(true);
       return;
     }
 
+    setIsRequestingMic(true);
     cleanupAll();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setBrowserMicState('granted');
+      setShowMicPermissionModal(false);
+      setMicHardwareError(null);
+
+      // Persist chosen policy after real hardware access succeeds
+      const nextPolicy = applyMicrophonePermissionChoice(grantedScope);
+      setMicPolicy(nextPolicy);
+
       streamRef.current = stream;
       if (autoHideOnRecord) {
         onAutoHideForRecitation?.();
@@ -317,11 +397,51 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
           return prev + 1;
         });
       }, 1000);
-    } catch {
+    } catch (err) {
       cleanupAll();
-      setStatus('error');
-      setErrorMsg('تعذر الوصول إلى الميكروفون؛ يرجى السماح بإذن الميكروفون للتسميع الذاتي.');
+      const classified = classifyMicrophoneError(err);
+      if (classified.kind === 'permission_denied') {
+        setBrowserMicState('denied');
+        const deniedPolicy = applyMicrophonePermissionChoice('deny');
+        setMicPolicy(deniedPolicy);
+      }
+      setMicHardwareError(classified);
+      setShowMicPermissionModal(true);
+      setStatus('idle');
+    } finally {
+      setIsRequestingMic(false);
     }
+  };
+
+  /**
+   * Entry point when user clicks "سجّل تسميعك غيباً":
+   * - If user hasn't granted 'always' or 'while_using', OR if they previously chose 'once',
+   *   OR if they previously denied, OR if browser blocked mic -> opens the OS-grade permission modal.
+   * - Otherwise starts real recording immediately!
+   */
+  const handleRecordButtonClick = () => {
+    setErrorMsg(null);
+    setMicNotice(null);
+    if (shouldShowMicrophonePermissionPrompt(micPolicy, browserMicState)) {
+      setMicHardwareError(null);
+      setShowMicPermissionModal(true);
+      return;
+    }
+    const activeScope: MicrophoneGrantScope = micPolicy === 'always' ? 'always' : 'while_using';
+    void acquireHardwareMicAndStartRecording(activeScope);
+  };
+
+  const handleSelectMicGrant = (scope: MicrophoneGrantScope) => {
+    // Must invoke getUserMedia directly inside this user-gesture click handler
+    void acquireHardwareMicAndStartRecording(scope);
+  };
+
+  const handleDenyMicPermission = () => {
+    const nextPolicy = applyMicrophonePermissionChoice('deny');
+    setMicPolicy(nextPolicy);
+    setMicHardwareError(null);
+    setShowMicPermissionModal(false);
+    setMicNotice('لم يتم منح إذن الميكروفون — سيُطلب منك الإذن مجدداً عند الضغط على التسجيل.');
   };
 
   const stopRecording = () => {
@@ -366,6 +486,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
     setStatus('idle');
     setDurationSec(0);
     setErrorMsg(null);
+    setMicNotice(null);
     setAnalysisError(null);
     setAnalysisReport(null);
     setSelectionDraft([]);
@@ -427,38 +548,32 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
 
   const firstSessionAyahNo = sessionAyahs[0]?.numberInSurah ?? ayahNumber;
   const lastSessionAyahNo = sessionAyahs[sessionAyahs.length - 1]?.numberInSurah ?? ayahNumber;
+  const micPolicyLabelAr = getMicrophonePolicyLabelAr(micPolicy, browserMicState);
 
   return (
     <section
       aria-label="حلقة التسميع الصوتي الذاتي"
-      className="wird-card rounded-2xl p-3.5 sm:px-4 sm:py-3.5 space-y-3 text-xs border border-[var(--wird-border)]"
+      className="wird-card rounded-2xl px-3 py-2.5 sm:px-3.5 sm:py-3 space-y-2.5 text-xs border border-[var(--wird-border)]"
     >
-      {/* Top Row: Title + Scope Picker + Auto-Hide & Auto-Gemini Checkboxes + Record CTA */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] flex items-center justify-center text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
+      {/* Compact Primary Row: Concise Label + Scope Pill + Record CTA + Quick Text & Options Icons */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] flex items-center justify-center text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
             <Mic className="w-4 h-4" />
           </div>
-          <div className="min-w-0 space-y-0.5">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h4 className="font-bold text-[var(--wird-text)]">
-                التسميع الصوتي الذاتي واكتشاف الأخطاء بـ Gemini
+              <h4 className="font-bold text-xs text-[var(--wird-text)] whitespace-nowrap">
+                التسميع الصوتي بـ Gemini
               </h4>
-              <span className="text-[11px] text-[var(--wird-muted)]">
-                (سورة {surahName} ·{' '}
-                {recitationScope === 'all_session' && sessionAyahs.length > 1
-                  ? `الآيات ${firstSessionAyahNo}–${lastSessionAyahNo}`
+              <span className="text-[11px] text-[var(--wird-muted)] whitespace-nowrap">
+                · {recitationScope === 'all_session' && sessionAyahs.length > 1
+                  ? `آية ${firstSessionAyahNo}–${lastSessionAyahNo}`
                   : `آية ${ayahNumber}`}
-                )
               </span>
             </div>
-            <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
-              سجّل تلاوتك غيباً ليحللها Gemini ويكتشف مواضع الخطأ أو النسيان ويستأذنك قبل إضافة الآيات المتعثرة مع إمكانية تعديل اختيارها
-            </p>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
           {sessionAyahs.length > 1 && (
             <div
               role="group"
@@ -469,98 +584,147 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 type="button"
                 aria-pressed={recitationScope === 'current'}
                 onClick={() => setRecitationScope('current')}
-                className={`min-h-9 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-8 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
                   recitationScope === 'current'
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                 }`}
               >
-                الآية الحالية ({ayahNumber})
+                الآية ({ayahNumber})
               </button>
               <button
                 type="button"
                 aria-pressed={recitationScope === 'all_session'}
                 onClick={() => setRecitationScope('all_session')}
-                className={`min-h-9 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`min-h-8 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
                   recitationScope === 'all_session'
                     ? 'bg-[var(--wird-primary)] text-[var(--wird-primary-ink)] shadow-2xs'
                     : 'text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
                 }`}
               >
-                كل آيات الجلسة ({firstSessionAyahNo}–{lastSessionAyahNo})
+                كل الجلسة ({firstSessionAyahNo}–{lastSessionAyahNo})
               </button>
             </div>
           )}
+        </div>
 
+        <div className="flex flex-wrap items-center gap-1.5">
           {status !== 'recording' ? (
             <button
               type="button"
-              onClick={() => void startRecording()}
-              className="min-h-11 px-4 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              data-testid="start-voice-recitation-btn"
+              onClick={handleRecordButtonClick}
+              disabled={isRequestingMic}
+              className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60"
             >
-              <Mic className="w-4 h-4 shrink-0" />
-              <span>{status === 'recorded' || status === 'playing_self' ? 'إعادة تسجيل تسميعي' : 'سجّل تسميعك غيباً'}</span>
+              {isRequestingMic ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Mic className="w-4 h-4 shrink-0" />
+              )}
+              <span>{status === 'recorded' || status === 'playing_self' ? 'إعادة التسجيل' : 'سجّل تسميعك غيباً'}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={stopRecording}
-              className="min-h-11 px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold inline-flex items-center gap-2 animate-pulse whitespace-nowrap"
+              className="min-h-11 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold inline-flex items-center gap-2 whitespace-nowrap"
             >
               <Square className="w-3.5 h-3.5 shrink-0" />
-              <span>إيقاف التسجيل وكشف الآية ({durationSec} ث)</span>
+              <span>إيقاف التسجيل ({durationSec} ث)</span>
             </button>
           )}
+
+          <button
+            type="button"
+            data-testid="toggle-manual-transcript-review"
+            aria-expanded={showTranscriptEditor}
+            onClick={() => setShowTranscriptEditor(prev => !prev)}
+            title="كتابة أو مراجعة نص التسميع لتحليله بـ Gemini"
+            className={`min-h-11 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+              showTranscriptEditor
+                ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[var(--wird-text)]'
+            }`}
+          >
+            <Edit3 className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">تسميع نصي</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="toggle-recitation-options-btn"
+            aria-expanded={showRecorderOptions}
+            aria-label="خيارات التسميع وإذن الميكروفون"
+            title="خيارات التسميع وإذن الميكروفون"
+            onClick={() => setShowRecorderOptions(prev => !prev)}
+            className={`min-h-11 min-w-11 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+              showRecorderOptions
+                ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)]'
+                : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[var(--wird-muted)] hover:text-[var(--wird-text)]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="sr-only sm:not-sr-only">خيارات</span>
+          </button>
         </div>
       </div>
 
-      {/* Preferences Strip: Auto-hide during recording + Auto-analyze with Gemini + Manual/Transcript tester toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--wird-border)]/70">
-        <div className="flex flex-wrap items-center gap-3.5">
-          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--wird-muted)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoHideOnRecord}
-              onChange={(e) => setAutoHideOnRecord(e.target.checked)}
-              className="rounded border-[var(--wird-border)] accent-[var(--wird-primary)]"
-            />
-            <span>إخفاء الآية تلقائياً أثناء التسجيل</span>
-          </label>
-
-          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--wird-muted)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoAnalyzeWithGemini}
-              onChange={(e) => setAutoAnalyzeWithGemini(e.target.checked)}
-              className="rounded border-[var(--wird-border)] accent-[var(--wird-primary)]"
-            />
-            <span>تحليل التسميع بـ Gemini فور إنهاء التسجيل (مع الاستئذان دائماً قبل الإضافة)</span>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          data-testid="toggle-manual-transcript-review"
-          onClick={() => setShowTranscriptEditor(prev => !prev)}
-          className="min-h-9 px-2.5 py-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+      {/* Collapsible Secondary Preferences & Microphone Permission Control */}
+      {showRecorderOptions && (
+        <div
+          data-testid="recitation-options-panel"
+          className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[var(--wird-border)]/70"
         >
-          <Edit3 className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-          <span>{showTranscriptEditor ? 'إخفاء محرر النص المسموع' : 'كتابة أو مراجعة نص التسميع لتحليله'}</span>
-        </button>
-      </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--wird-muted)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoHideOnRecord}
+                onChange={(e) => setAutoHideOnRecord(e.target.checked)}
+                className="rounded border-[var(--wird-border)] accent-[var(--wird-primary)]"
+              />
+              <span>إخفاء الآية أثناء التسجيل</span>
+            </label>
 
-      {/* Collapsible Transcript Input / Verification Box (for editing ASR transcript or testing without a physical mic) */}
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--wird-muted)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoAnalyzeWithGemini}
+                onChange={(e) => setAutoAnalyzeWithGemini(e.target.checked)}
+                className="rounded border-[var(--wird-border)] accent-[var(--wird-primary)]"
+              />
+              <span>تحليل فوري بـ Gemini (مع الاستئذان دائماً قبل الإضافة)</span>
+            </label>
+          </div>
+
+          <button
+            type="button"
+            data-testid="mic-permission-settings-btn"
+            onClick={() => {
+              setMicHardwareError(null);
+              setShowMicPermissionModal(true);
+            }}
+            className="min-h-9 px-2.5 py-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
+            <span>إذن الميكروفون: {micPolicyLabelAr}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Collapsible Transcript Input / Verification Box */}
       {showTranscriptEditor && (
-        <div className="rounded-2xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/65 p-3 space-y-2">
+        <div className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/65 p-2.5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
               htmlFor="recitation-transcript-editor"
               className="font-bold text-[11px] text-[var(--wird-text)]"
             >
-              النص المسموع في التسميع (يمكنك مراجعة ما سمعه Gemini أو كتابة تسميعك لاكتشاف الأخطاء):
+              اكتب تسميعك أو راجع ما سمعه Gemini:
             </label>
             <span className="text-[11px] text-[var(--wird-muted)]">
-              يُقارن بالنص القرآني المحلي الموثّق كلمة بكلمة
+              مقارنة كلمة بكلمة بالنص الموثّق
             </span>
           </div>
           <textarea
@@ -569,7 +733,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
             rows={2}
             value={manualTranscriptInput}
             onChange={(e) => setManualTranscriptInput(e.target.value)}
-            placeholder="اكتب أو عدّل الكلمات التي سمّعتها هنا ثم اضغط «تحليل التسميع واكتشاف الأخطاء بـ Gemini»..."
+            placeholder="اكتب الكلمات التي سمّعتها هنا ثم اضغط «تحليل التسميع بـ Gemini»..."
             className="w-full rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-3 py-2 text-xs font-quran text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
           />
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -582,14 +746,14 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                   transcriptOverride: manualTranscriptInput,
                 })
               }
-              className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-50 text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-10 px-3.5 py-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-50 text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               {isAnalyzing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Sparkles className="w-4 h-4" />
               )}
-              <span>تحليل النص المسموع واكتشاف الأخطاء بـ Gemini</span>
+              <span>تحليل التسميع واكتشاف الأخطاء بـ Gemini</span>
             </button>
           </div>
         </div>
@@ -598,11 +762,11 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
       {/* Recorded Audio Controls + Explicit Gemini Analysis Button */}
       {(status === 'recorded' || status === 'playing_self') && (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--wird-border)]">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={togglePlayRecorded}
-              className="min-h-11 px-3.5 py-2 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold inline-flex items-center gap-1.5"
+              className="min-h-10 px-3 py-1.5 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)] text-[var(--wird-primary)] dark:text-[var(--wird-accent)] font-bold inline-flex items-center gap-1.5"
             >
               <Play className="w-3.5 h-3.5" />
               <span>{status === 'playing_self' ? 'إيقاف صوتي' : `استمع لتسميعك (${durationSec} ث)`}</span>
@@ -613,7 +777,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
               data-testid="analyze-recitation-gemini-btn"
               disabled={isAnalyzing}
               onClick={() => void analyzeRecitationWithGemini()}
-              className="min-h-11 px-3.5 py-2 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-60 text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-10 px-3 py-1.5 rounded-xl bg-[var(--wird-primary)] hover:bg-[var(--wird-primary-hover)] disabled:opacity-60 text-[var(--wird-primary-ink)] font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               {isAnalyzing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -621,9 +785,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 <Sparkles className="w-3.5 h-3.5" />
               )}
               <span>
-                {isAnalyzing
-                  ? 'جارٍ تحليل التسميع عبر Gemini...'
-                  : 'تحليل التسميع واكتشاف الأخطاء بـ Gemini'}
+                {isAnalyzing ? 'جارٍ التحليل...' : 'تحليل بـ Gemini'}
               </span>
             </button>
 
@@ -631,10 +793,10 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
               <button
                 type="button"
                 onClick={handleCompareWithQari}
-                className="min-h-11 px-3.5 py-2 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-text)] font-bold inline-flex items-center gap-1.5"
+                className="min-h-10 px-3 py-1.5 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] text-[var(--wird-text)] font-bold inline-flex items-center gap-1.5"
               >
                 <Volume2 className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-                <span>قارن بتلاوة الشيخ</span>
+                <span>قارن بالقارئ</span>
               </button>
             )}
 
@@ -642,7 +804,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
               type="button"
               onClick={resetRecording}
               aria-label="مسح التسجيل الصوتي المؤقت"
-              className="min-h-11 px-3 py-2 rounded-xl border border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1 font-semibold"
+              className="min-h-10 px-2.5 py-1.5 rounded-xl border border-[var(--wird-border)] text-[var(--wird-muted)] hover:text-[var(--wird-text)] inline-flex items-center gap-1 font-semibold"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>مسح</span>
@@ -652,16 +814,16 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
               <Check className="w-3.5 h-3.5" />
-              <span>كُشفت الآية للمراجعة الذاتية</span>
+              <span>كُشفت الآية للمراجعة</span>
             </span>
             {onMarkWeak && (
               <button
                 type="button"
                 onClick={onMarkWeak}
-                className="min-h-10 px-3 py-1.5 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1"
+                className="min-h-9 px-2.5 py-1 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] text-[11px] font-bold text-[var(--wird-text)] inline-flex items-center gap-1"
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-[var(--wird-accent)]" />
-                <span>سجّل موضع خطأ</span>
+                <span>سجّل تعثر</span>
               </button>
             )}
           </div>
@@ -673,28 +835,26 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
         <div
           role="status"
           aria-live="polite"
-          className="rounded-2xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)]/50 p-3 flex items-center gap-2.5 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
+          className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-accent-soft)]/50 p-2.5 flex items-center gap-2 text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]"
         >
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-          <span>
-            يستمع Gemini الآن لتسميعك الصوتي ويقارنه بالنص القرآني المحلي الموثّق لاكتشاف أي خطأ أو نسيان...
-          </span>
+          <span>يستمع Gemini الآن لتسميعك ويقارنه بالنص القرآني الموثّق...</span>
         </div>
       )}
 
-      {/* Mandatory Every-Time Permission & Per-Ayah Customization Modal / Card */}
+      {/* Mandatory Every-Time Permission & Per-Ayah Customization Modal / Card for Weak Verses */}
       {analysisReport && showPermissionModal && (
         <div
           role="dialog"
           aria-modal="false"
           aria-labelledby="recitation-permission-modal-title"
           data-testid="recitation-weak-verse-permission-card"
-          className="rounded-2xl border-2 border-[var(--wird-accent)] bg-[var(--wird-surface)] p-4 shadow-md space-y-3.5"
+          className="rounded-2xl border-2 border-[var(--wird-accent)] bg-[var(--wird-surface)] p-3.5 sm:p-4 shadow-md space-y-3"
         >
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 pb-3 border-b border-[var(--wird-border)]">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 pb-2.5 border-b border-[var(--wird-border)]">
             <div className="flex items-start gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[var(--wird-accent-soft)] border border-[var(--wird-border-gold)] flex items-center justify-center text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
-                <ShieldAlert className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-xl bg-[var(--wird-accent-soft)] border border-[var(--wird-border-gold)] flex items-center justify-center text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0">
+                <ShieldAlert className="w-4 h-4" />
               </div>
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -704,8 +864,8 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                   >
                     استئذان لإضافة الآيات المتعثرة بعد تحليل التسميع بـ Gemini
                   </h5>
-                  <span className="px-2 py-0.5 rounded-lg bg-[var(--wird-surface-muted)] border border-[var(--wird-border-gold)] text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)]">
-                    الدقة الإجمالية: {analysisReport.overallAccuracyPercent}%
+                  <span className="text-[11px] font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] tabular-nums">
+                    · الدقة: {analysisReport.overallAccuracyPercent}%
                   </span>
                 </div>
                 <p className="text-xs text-[var(--wird-muted)] leading-relaxed">
@@ -713,7 +873,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 </p>
                 {analysisReport.recitedTranscript && (
                   <p className="text-[11px] text-[var(--wird-muted)] bg-[var(--wird-surface-muted)] rounded-xl px-2.5 py-1.5 border border-[var(--wird-border)]">
-                    <span className="font-bold text-[var(--wird-text)]">ما سمعه Gemini في تسجيلك: </span>
+                    <span className="font-bold text-[var(--wird-text)]">ما سمعه Gemini: </span>
                     <span className="font-quran">«{analysisReport.recitedTranscript}»</span>
                   </p>
                 )}
@@ -733,7 +893,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
           {/* Selection Customization Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-xs text-[var(--wird-text)]">
-              عدّل الآيات التي ترغب في إضافتها لقائمة الآيات المتعثرة ({selectedForWeakVersesCount} محددة):
+              عدّل الآيات التي ترغب في إضافتها ({selectedForWeakVersesCount} محددة):
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -744,7 +904,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 }
                 className="min-h-9 px-2.5 py-1 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)]"
               >
-                تحديد المتعثرة فقط ({analysisReport.flaggedAyahNumbers.length})
+                المتعثرة فقط ({analysisReport.flaggedAyahNumbers.length})
               </button>
               <button
                 type="button"
@@ -754,7 +914,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 }
                 className="min-h-9 px-2.5 py-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-text)]"
               >
-                تحديد الكل ({selectionDraft.length})
+                الكل ({selectionDraft.length})
               </button>
               <button
                 type="button"
@@ -764,47 +924,47 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 }
                 className="min-h-9 px-2.5 py-1 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-[11px] font-bold text-[var(--wird-muted)] hover:text-[var(--wird-text)]"
               >
-                إلغاء تحديد الكل
+                إلغاء الكل
               </button>
             </div>
           </div>
 
           {/* Editable Per-Ayah Checklist with Word-Level Visual Diff */}
-          <div className="space-y-2.5 max-h-[52vh] overflow-y-auto pr-0.5">
+          <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-0.5">
             {selectionDraft.map(item => {
               const statusBadge =
                 item.status === 'mastered'
                   ? {
                       label: `متقنة (${item.accuracyPercent}%)`,
-                      cls: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40',
+                      cls: 'text-emerald-700 dark:text-emerald-300',
                     }
                   : item.status === 'minor_slip'
                     ? {
                         label: `تعثر يسير (${item.accuracyPercent}%)`,
-                        cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40',
+                        cls: 'text-amber-800 dark:text-amber-300',
                       }
                     : item.status === 'omitted'
                       ? {
-                          label: 'لم تُسمّع في التسجيل',
-                          cls: 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/40',
+                          label: 'لم تُسمّع',
+                          cls: 'text-rose-700 dark:text-rose-300',
                         }
                       : {
                           label: `تحتاج تثبيتاً (${item.accuracyPercent}%)`,
-                          cls: 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/40',
+                          cls: 'text-rose-700 dark:text-rose-300',
                         };
 
               return (
                 <div
                   key={item.ayahNumber}
                   data-testid={`recitation-ayah-row-${item.ayahNumber}`}
-                  className={`rounded-2xl border p-3 transition-colors space-y-2 ${
+                  className={`rounded-xl border p-2.5 transition-colors space-y-2 ${
                     item.selectedForWeakVerses
                       ? 'border-[var(--wird-accent)] bg-[var(--wird-accent-soft)]/35'
                       : 'border-[var(--wird-border)] bg-[var(--wird-surface-muted)]/55'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         data-testid={`recitation-ayah-checkbox-${item.ayahNumber}`}
@@ -820,25 +980,24 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                       <span className="font-bold text-xs text-[var(--wird-text)]">
                         سورة {surahName} · الآية {item.ayahNumber}
                       </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${statusBadge.cls}`}
-                      >
+                      <span aria-hidden="true" className="text-[var(--wird-muted)]">·</span>
+                      <span className={`text-[11px] font-bold ${statusBadge.cls}`}>
                         {statusBadge.label}
                       </span>
                       {item.alreadyInWeakVerses && (
-                        <span className="px-2 py-0.5 rounded-lg border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] text-[10px] font-bold text-[var(--wird-muted)]">
-                          مُوثّقة مسبقاً
+                        <span className="text-[10px] font-semibold text-[var(--wird-muted)]">
+                          (مُوثّقة مسبقاً)
                         </span>
                       )}
                     </label>
 
                     <span className="text-[11px] font-semibold text-[var(--wird-muted)]">
-                      {item.selectedForWeakVerses ? 'ستُضاف للآيات المتعثرة' : 'لن تُضاف'}
+                      {item.selectedForWeakVerses ? 'ستُضاف للمتعثرة' : 'لن تُضاف'}
                     </span>
                   </div>
 
                   {/* Word-by-word verified local Quran diff */}
-                  <div className="rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] px-3 py-2 text-right font-quran text-base leading-loose flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                  <div className="rounded-xl bg-[var(--wird-surface)] border border-[var(--wird-border)] px-2.5 py-1.5 text-right font-quran text-base leading-loose flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     {item.wordDiffs.map((wd, wIdx) => (
                       <span
                         key={`${item.ayahNumber}-w-${wIdx}`}
@@ -890,7 +1049,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                           )
                         }
                         placeholder="ملاحظة تحفظ مع الآية المتعثرة..."
-                        className="sm:w-72 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-2.5 py-1 text-[11px] text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
+                        className="sm:w-64 rounded-xl border border-[var(--wird-border)] bg-[var(--wird-surface)] px-2.5 py-1 text-[11px] text-[var(--wird-text)] focus:outline-none focus:ring-2 focus:ring-[var(--wird-ring)]"
                       />
                     )}
                   </div>
@@ -899,10 +1058,10 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
             })}
           </div>
 
-          {/* Permission Decision Footer: Approve Selected vs Decline Automatic Addition */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--wird-border)]">
+          {/* Permission Decision Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--wird-border)]">
             <p className="text-[11px] text-[var(--wird-muted)]">
-              لن يتم حفظ أي آية في مركز المراجعة العاجلة إلا بعد ضغطك على زر الموافقة أدناه.
+              لن تُضاف أي آية إلا بعد موافقتك أدناه.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -912,7 +1071,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                 disabled={isSavingWeakVerses}
                 className="min-h-11 px-3.5 py-2 rounded-xl border border-[var(--wird-border-strong)] bg-[var(--wird-surface-muted)] hover:border-[var(--wird-accent)] text-xs font-bold text-[var(--wird-text)] transition-colors"
               >
-                رفض الإضافة التلقائية (اكتفِ بالتقرير)
+                رفض الإضافة التلقائية
               </button>
 
               <button
@@ -928,7 +1087,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
                   <CheckCircle2 className="w-4 h-4" />
                 )}
                 <span>
-                  موافقة وإضافة الآيات المحددة ({selectedForWeakVersesCount})
+                  موافقة وإضافة المحددة ({selectedForWeakVersesCount})
                 </span>
               </button>
             </div>
@@ -940,7 +1099,7 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
       {analysisReport && !showPermissionModal && (
         <div
           data-testid="recitation-analysis-post-decision-bar"
-          className="rounded-2xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/75 p-3 flex flex-wrap items-center justify-between gap-2.5"
+          className="rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface-muted)]/75 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-[var(--wird-primary)] dark:text-[var(--wird-accent)] shrink-0" />
@@ -952,9 +1111,29 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
             type="button"
             data-testid="reopen-recitation-permission-modal-btn"
             onClick={() => setShowPermissionModal(true)}
-            className="min-h-10 px-3 py-1.5 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] whitespace-nowrap transition-colors"
+            className="min-h-9 px-3 py-1 rounded-xl border border-[var(--wird-border-gold)] bg-[var(--wird-surface)] hover:border-[var(--wird-accent)] text-xs font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] whitespace-nowrap transition-colors"
           >
-            مراجعة التقرير وتعديل الآيات المضافة ({selectedForWeakVersesCount})
+            مراجعة التقرير وتعديل الآيات ({selectedForWeakVersesCount})
+          </button>
+        </div>
+      )}
+
+      {micNotice && !errorMsg && !analysisError && (
+        <div
+          role="status"
+          data-testid="mic-permission-notice"
+          className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--wird-muted)]"
+        >
+          <span>{micNotice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setMicNotice(null);
+              setShowMicPermissionModal(true);
+            }}
+            className="font-bold text-[var(--wird-primary)] dark:text-[var(--wird-accent)] hover:underline whitespace-nowrap"
+          >
+            طلب الإذن الآن
           </button>
         </div>
       )}
@@ -964,6 +1143,22 @@ export const SelfRecitationRecorderCard: React.FC<SelfRecitationRecorderCardProp
           {errorMsg || analysisError}
         </p>
       )}
+
+      {/* OS-Grade Portaled Microphone Permission Dialog */}
+      <MicrophonePermissionModal
+        isOpen={showMicPermissionModal}
+        isRequesting={isRequestingMic}
+        currentPolicy={micPolicy}
+        browserState={browserMicState}
+        hardwareError={micHardwareError}
+        onSelectGrant={handleSelectMicGrant}
+        onDeny={handleDenyMicPermission}
+        onClose={() => {
+          setShowMicPermissionModal(false);
+          setMicHardwareError(null);
+        }}
+        onUseTextFallback={() => setShowTranscriptEditor(true)}
+      />
     </section>
   );
 };

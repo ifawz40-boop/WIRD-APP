@@ -12,6 +12,17 @@ import {
   normalizeAudioMimeType,
   validateRecitationRequestBody,
 } from '../../api/advisor';
+import {
+  MICROPHONE_POLICY_LOCAL_KEY,
+  MICROPHONE_SESSION_GRANT_KEY,
+  applyMicrophonePermissionChoice,
+  classifyMicrophoneError,
+  getMicrophonePolicyLabelAr,
+  loadSavedMicrophonePolicy,
+  revokeMicrophonePermissionPolicy,
+  shouldShowMicrophonePermissionPrompt,
+  type StorageLike,
+} from '../services/microphonePermissionService';
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 export function runSessionStudyUiTests(): { passed: number; failed: number } {
   let passed = 0; let failed = 0;
@@ -315,6 +326,121 @@ export function runSessionStudyUiTests(): { passed: number; failed: number } {
         session.includes('handleBatchCaptureWeakVerses') &&
         session.includes('onBatchAddWeakVerses={onAddVerseToRevision ? handleBatchCaptureWeakVerses : undefined}'),
       'SelfRecitationRecorderCard and MemorizationSessionView must wire the every-time permission prompt and editable per-ayah checklist'
+    );
+  });
+  test('Microphone permission flow: while-using, always, once, non-blocking re-prompt after deny, error recovery, and compact session layout', () => {
+    const createMemoryStorage = (): StorageLike => {
+      const store = new Map<string, string>();
+      return {
+        getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      };
+    };
+
+    const local = createMemoryStorage();
+    const session = createMemoryStorage();
+    const storages = { local, session };
+
+    // 1. Default state prompts cleanly
+    assert(
+      loadSavedMicrophonePolicy(storages) === 'unset' &&
+        shouldShowMicrophonePermissionPrompt('unset', 'prompt') === true,
+      'Initial unset microphone policy must show the permission prompt'
+    );
+
+    // 2. Denying once clears persistent grants and MUST re-prompt next time the user tries to record
+    const deniedPolicy = applyMicrophonePermissionChoice('deny', storages);
+    assert(
+      deniedPolicy === 'denied_once' &&
+        shouldShowMicrophonePermissionPrompt(deniedPolicy, 'prompt') === true &&
+        shouldShowMicrophonePermissionPrompt(deniedPolicy, 'granted') === true &&
+        local.getItem(MICROPHONE_POLICY_LOCAL_KEY) === null &&
+        session.getItem(MICROPHONE_SESSION_GRANT_KEY) === null,
+      'Denying microphone permission must never permanently lock out and must re-prompt on the next attempt'
+    );
+
+    // 3. Granting "once" authorizes one recording without persisting, so next attempt prompts again
+    const oncePolicy = applyMicrophonePermissionChoice('once', storages);
+    assert(
+      oncePolicy === 'once' &&
+        shouldShowMicrophonePermissionPrompt(oncePolicy, 'granted') === true &&
+        loadSavedMicrophonePolicy(storages) === 'unset',
+      'Once-only grant must not persist and must re-prompt on subsequent recording attempts'
+    );
+
+    // 4. Granting "while_using" persists only in sessionStorage (clears when app session closes)
+    const whileUsingPolicy = applyMicrophonePermissionChoice('while_using', storages);
+    assert(
+      whileUsingPolicy === 'while_using' &&
+        loadSavedMicrophonePolicy(storages) === 'while_using' &&
+        local.getItem(MICROPHONE_POLICY_LOCAL_KEY) === null &&
+        session.getItem(MICROPHONE_SESSION_GRANT_KEY) === 'while_using' &&
+        shouldShowMicrophonePermissionPrompt(whileUsingPolicy, 'granted') === false &&
+        shouldShowMicrophonePermissionPrompt(whileUsingPolicy, 'prompt') === false &&
+        shouldShowMicrophonePermissionPrompt(whileUsingPolicy, 'denied') === true,
+      'While-using grant must live in sessionStorage, skip modal during active session unless browser denied, and clear on new session'
+    );
+    assert(
+      loadSavedMicrophonePolicy({ local, session: createMemoryStorage() }) === 'unset',
+      'Fresh browser session must reset while-using grant to unset'
+    );
+
+    // 5. Granting "always" persists in localStorage across sessions, and revoke clears it cleanly
+    const alwaysPolicy = applyMicrophonePermissionChoice('always', storages);
+    assert(
+      alwaysPolicy === 'always' &&
+        loadSavedMicrophonePolicy({ local, session: createMemoryStorage() }) === 'always' &&
+        shouldShowMicrophonePermissionPrompt(alwaysPolicy, 'granted') === false &&
+        shouldShowMicrophonePermissionPrompt(alwaysPolicy, 'denied') === true &&
+        getMicrophonePolicyLabelAr('always', 'granted') === 'مسموح دائماً' &&
+        getMicrophonePolicyLabelAr('always', 'denied') === 'محظور من المتصفح',
+      'Always grant must persist in localStorage across sessions while still surfacing browser-denied recovery'
+    );
+
+    const revokedPolicy = revokeMicrophonePermissionPolicy(storages);
+    assert(
+      revokedPolicy === 'unset' &&
+        loadSavedMicrophonePolicy(storages) === 'unset' &&
+        shouldShowMicrophonePermissionPrompt(revokedPolicy, 'granted') === true,
+      'Revoking microphone policy must reset to unset and prompt again'
+    );
+
+    // 6. Hardware/OS error classifier
+    assert(
+      classifyMicrophoneError({ name: 'NotAllowedError' }).kind === 'permission_denied' &&
+        classifyMicrophoneError({ name: 'NotFoundError' }).kind === 'not_found' &&
+        classifyMicrophoneError({ name: 'NotReadableError' }).kind === 'not_readable' &&
+        classifyMicrophoneError({ name: 'SecurityError' }).kind === 'insecure_context',
+      'classifyMicrophoneError must distinguish denied, missing mic, busy mic, and insecure context errors with Arabic recovery guidance'
+    );
+
+    // 7. Modal & compact session UI wiring
+    const modalSrc = read('src/components/session/MicrophonePermissionModal.tsx');
+    const recorderSrc = read('src/components/session/SelfRecitationRecorderCard.tsx');
+    const sessionSrc = read('src/components/session/MemorizationSessionView.tsx');
+    assert(
+      modalSrc.includes('data-testid="microphone-permission-modal"') &&
+        modalSrc.includes('data-testid="mic-perm-while-using"') &&
+        modalSrc.includes('data-testid="mic-perm-always"') &&
+        modalSrc.includes('data-testid="mic-perm-once"') &&
+        modalSrc.includes('data-testid="mic-perm-deny"') &&
+        modalSrc.includes('data-testid="mic-perm-retry"') &&
+        modalSrc.includes('data-testid="mic-perm-fallback-text"'),
+      'MicrophonePermissionModal must expose native-app grant scopes, deny button, retry, and text-recitation fallback'
+    );
+    assert(
+      recorderSrc.includes('data-testid="start-voice-recitation-btn"') &&
+        recorderSrc.includes('data-testid="toggle-recitation-options-btn"') &&
+        recorderSrc.includes('data-testid="mic-permission-settings-btn"') &&
+        recorderSrc.includes('data-testid="mic-permission-notice"') &&
+        recorderSrc.includes('<MicrophonePermissionModal') &&
+        !sessionSrc.includes('data-testid="surah-header-banner"'),
+      'SelfRecitationRecorderCard must wire MicrophonePermissionModal + compact options toggle, and MemorizationSessionView must remove redundant surah banner clutter'
     );
   });
   return { passed, failed };

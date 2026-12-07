@@ -379,18 +379,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Bundled Adhkar & Ruqyah Prophetic audio assets: cache-first in CONTENT_CACHE_NAME for instant offline playback.
-  if (url.origin === self.location.origin &&
-      url.pathname.startsWith('/audio/adhkar/') &&
-      (url.pathname.endsWith('.mp3') || url.pathname.endsWith('.json'))) {
+  // Verified real human Sheikh Adhkar & Ruqyah MP3s (Hisn al-Muslim / Internet Archive): cache-first in ADHKAR_RUQYAH_DYNAMIC_CACHE_NAME.
+  const isVerifiedRealSheikhAudio =
+    url.protocol === 'https:' &&
+    ((url.hostname === 'www.hisnmuslim.com' &&
+      /^\/audio\/ar\/[A-Za-z0-9_.-]+\.mp3$/.test(url.pathname)) ||
+      (url.hostname === 'archive.org' &&
+        /^\/download\/(adkar-Morning-Evening|adkar_sabah_masae_safar|roqya-shar2ya_mp3|20210813_20210813_1106)\/.+\.mp3$/i.test(
+          url.pathname
+        )));
+  if (isVerifiedRealSheikhAudio) {
     event.respondWith((async () => {
-      const contentCache = await caches.open(CONTENT_CACHE_NAME);
-      const cached = await contentCache.match(req);
-      if (cached && isValidOfflineAssetResponse(url.pathname, cached)) return cached;
+      const sheikhCache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE_NAME);
+      const cached = await sheikhCache.match(req);
+      if (cached) return cached;
       try {
         const networkResponse = await fetchWithTimeout(req, {}, OFFLINE_ASSET_REQUEST_TIMEOUT_MS);
-        if (isValidOfflineAssetResponse(url.pathname, networkResponse)) {
-          await contentCache.put(req, networkResponse.clone());
+        const ct = (networkResponse.headers.get('content-type') || '').toLowerCase();
+        if (networkResponse.status === 200 && ct.startsWith('audio/')) {
+          await sheikhCache.put(req, networkResponse.clone());
         }
         return networkResponse;
       } catch {

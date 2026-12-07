@@ -15,7 +15,6 @@ function collectStaticPublicOfflineAssets(publicDir: string): string[] {
   ];
   const seerahRoot = path.join(publicDir, 'data', 'seerah');
   const fontsRoot = path.join(publicDir, 'fonts');
-  const adhkarAudioRoot = path.join(publicDir, 'audio', 'adhkar');
   const walk = (dir: string, urlPrefix: string, pattern: RegExp) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -30,7 +29,6 @@ function collectStaticPublicOfflineAssets(publicDir: string): string[] {
   };
   walk(seerahRoot, '/data/seerah', /\.json$/i);
   walk(fontsRoot, '/fonts', /\.(?:woff2?|ttf|otf)$/i);
-  walk(adhkarAudioRoot, '/audio/adhkar', /\.(?:mp3|json)$/i);
   return collected;
 }
 

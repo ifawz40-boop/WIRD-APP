@@ -13,12 +13,24 @@ import { requestOfflineAudioCache } from '../../services/audioService';
 import { offlineQuranAudioLibrary } from '../../services/offlineQuranAudioLibrary';
 import {
   ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT,
+  ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT,
   collectRuqyahOfflineAudioTargets,
   getAdhkarRuqyahOfflineReadiness,
+  getSavedRuqyahSheikhId,
+  hasRealSheikhPerItemAudioForRuqyahDua,
   prepareAdhkarRuqyahScopeOffline,
   resolvePropheticDhikrPlaybackSource,
+  resolveRealSheikhMp3Source,
+  saveRuqyahSheikhId,
   type OfflineAudioReadiness
 } from '../../services/adhkarRuqyahAudioService';
+import {
+  HISN_MUSLIM_SHEIKH_NAME_AR,
+  REAL_RUQYAH_SHEIKH_VOICES,
+  getRealRuqyahSheikhVoice,
+  type RealRuqyahSheikhId
+} from '../../data/adhkarRuqyahSheikhAudio';
+import { RealSheikhAudioDeck, type RealSheikhOption } from '../shared/RealSheikhAudioDeck';
 import type { MemorizedAyahRange } from '../../services/memorizedRangeService';
 import { ALL_SURAHS } from '../../data/quranMeta';
 import { getRuqyahProgressDeviceId, loadRuqyahProgress } from '../../services/ruqyahProgressService';
@@ -147,11 +159,13 @@ function buildRangesFromRuqyahItems(items: RuqyahItem[]): MemorizedAyahRange[] {
 }
 
 type ManagedQueueEntry = {
-  entryKind?: 'quran' | 'dua';
+  entryKind?: 'quran' | 'dua' | 'sheikh_full';
   globalAyahNumber: number;
   itemId: string;
   title: string;
   duaText?: string;
+  sheikhMp3Url?: string;
+  sheikhNameAr?: string;
   surahNumber?: number;
   ayahNumber?: number;
   ayahText?: string;
@@ -198,6 +212,9 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
   // Audio state (shared across Interactive Reader & Audio Ruqyah Studio through ONE managed <audio> element)
   const [reciters, setReciters] = useState(FALLBACK_QURAN_RECITERS);
   const [selectedReciterId, setSelectedReciterId] = useState<string>(() => getSavedRuqyahReciterId('ar.husary'));
+  const [selectedRuqyahSheikhId, setSelectedRuqyahSheikhId] = useState<RealRuqyahSheikhId>(() =>
+    getSavedRuqyahSheikhId()
+  );
   const [playbackRate, setPlaybackRate] = useState<number>(() => getSavedPlaybackRate());
   const [audioIsPlaying, setAudioIsPlaying] = useState(false);
   const [audioIsLoading, setAudioIsLoading] = useState(false);
@@ -260,15 +277,18 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       refreshFavorites();
       refreshAdhkarFavorites();
     };
+    const onSheikhChanged = () => setSelectedRuqyahSheikhId(getSavedRuqyahSheikhId());
     window.addEventListener('wird:cloud-sync-applied', refreshAll);
     window.addEventListener('wird:auxiliary-sync-applied', refreshAll);
     window.addEventListener('wird:ruqyah-favorites-changed', refreshFavorites);
     window.addEventListener(ADHKAR_PROGRESS_CHANGED_EVENT, refreshAdhkarFavorites);
+    window.addEventListener(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT, onSheikhChanged);
     return () => {
       window.removeEventListener('wird:cloud-sync-applied', refreshAll);
       window.removeEventListener('wird:auxiliary-sync-applied', refreshAll);
       window.removeEventListener('wird:ruqyah-favorites-changed', refreshFavorites);
       window.removeEventListener(ADHKAR_PROGRESS_CHANGED_EVENT, refreshAdhkarFavorites);
+      window.removeEventListener(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT, onSheikhChanged);
     };
   }, [currentStorageScope]);
 
@@ -495,8 +515,21 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       activeBlobRevokeRef.current = null;
       audio.playbackRate = getSavedPlaybackRate();
 
-      if (entry.entryKind === 'dua' && entry.duaText) {
-        const resolvedDua = await resolvePropheticDhikrPlaybackSource(entry.duaText);
+      if (entry.entryKind === 'sheikh_full' && entry.sheikhMp3Url) {
+        const resolvedSheikh = await resolveRealSheikhMp3Source(
+          entry.sheikhMp3Url,
+          entry.sheikhNameAr || 'الشيخ مشاري راشد العفاسي',
+          { autoCacheOnPlay: false }
+        );
+        if (requestId !== audioRequestIdRef.current) {
+          resolvedSheikh.revoke?.();
+          return;
+        }
+        activeBlobRevokeRef.current = resolvedSheikh.revoke ?? null;
+        setAudioIsOfflinePlayback(resolvedSheikh.sourceKind === 'offline-cache');
+        audio.src = resolvedSheikh.src;
+      } else if (entry.entryKind === 'dua') {
+        const resolvedDua = await resolvePropheticDhikrPlaybackSource(entry.itemId);
         if (requestId !== audioRequestIdRef.current) {
           resolvedDua.revoke?.();
           return;
@@ -508,7 +541,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
         requestOfflineAudioCache(
           audioQueueRef.current
             .slice(index, index + 20)
-            .filter(item => item.entryKind !== 'dua' && item.globalAyahNumber > 0)
+            .filter(item => item.entryKind !== 'dua' && item.entryKind !== 'sheikh_full' && item.globalAyahNumber > 0)
             .map(item =>
               buildQuranAyahAudioUrl(selectedReciterIdRef.current, item.globalAyahNumber)
             )
@@ -545,14 +578,16 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
           const activeReciter = reciters.find(r => r.id === selectedReciterIdRef.current);
           navigator.mediaSession.metadata = new MediaMetadata({
             title:
-              entry.entryKind === 'dua'
+              entry.entryKind === 'dua' || entry.entryKind === 'sheikh_full'
                 ? entry.title
                 : entry.surahName
                 ? `${entry.title} — سورة ${entry.surahName} (${entry.ayahNumber || 1})`
                 : entry.title,
             artist:
-              entry.entryKind === 'dua'
-                ? 'أدعية الرقية النبوية — وِرد'
+              entry.entryKind === 'sheikh_full'
+                ? entry.sheikhNameAr || 'الرقية الشرعية بصوت الشيخ'
+                : entry.entryKind === 'dua'
+                ? HISN_MUSLIM_SHEIKH_NAME_AR
                 : activeReciter?.arabicName || 'تلاوة قرآنية معتمدة',
             album: 'الرقية الشرعية — وِرد',
             artwork: [
@@ -575,11 +610,73 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       setAudioIsPlaying(false);
       setAudioIsLoading(false);
       setAudioError(
-        entry.entryKind === 'dua'
-          ? 'تعذر تشغيل صوت الدعاء النبوي حالياً؛ تحقق من الاتصال أو حفظ القسم دون إنترنت.'
+        entry.entryKind === 'dua' || entry.entryKind === 'sheikh_full'
+          ? 'تعذر تشغيل صوت الشيخ حالياً؛ تحقق من الاتصال أو حفظ التسجيل دون إنترنت.'
           : 'تعذر تشغيل التلاوة من المصدر المعتمد. تحقق من الاتصال ثم أعد المحاولة.'
       );
     }
+  };
+
+  const ruqyahSheikhOptions = useMemo<RealSheikhOption[]>(
+    () =>
+      REAL_RUQYAH_SHEIKH_VOICES.map(s => ({
+        id: s.id,
+        nameAr: s.nameAr,
+        subtitleAr: s.subtitleAr,
+        durationAr: s.durationAr,
+        mp3Url: s.mp3Url,
+        trackLabelAr: `الرقية الشرعية الكاملة — ${s.nameAr}`,
+        youtubeVideoId: s.youtubeVideoId,
+        youtubeTitleAr: s.youtubeTitleAr,
+      })),
+    []
+  );
+
+  const handleSelectRuqyahSheikh = (nextId: string) => {
+    const typedId = nextId as RealRuqyahSheikhId;
+    setSelectedRuqyahSheikhId(typedId);
+    saveRuqyahSheikhId(typedId);
+    if (audioCurrentItemId?.startsWith('sheikh-ruqyah:')) {
+      stopRuqyahAudio();
+    }
+  };
+
+  const startRealSheikhRuqyahOption = (option: RealSheikhOption, customStatusMessage?: string) => {
+    const sheikhItemId = `sheikh-ruqyah:${option.id}`;
+    if (audioCurrentItemId === sheikhItemId && audioQueueLength > 0 && !activeAudioSessionId) {
+      toggleAudioPlayback();
+      return;
+    }
+
+    audioBuildRequestIdRef.current += 1;
+    audioRequestIdRef.current += 1;
+    sessionPassageStartIndicesRef.current = [];
+    setActiveAudioSessionId(null);
+    const previousAudio = audioRef.current;
+    if (previousAudio) {
+      previousAudio.pause();
+      previousAudio.removeAttribute('src');
+      previousAudio.load();
+    }
+
+    const queue: ManagedQueueEntry[] = [
+      {
+        entryKind: 'sheikh_full',
+        globalAyahNumber: 0,
+        itemId: sheikhItemId,
+        title: option.trackLabelAr,
+        sheikhMp3Url: option.mp3Url,
+        sheikhNameAr: option.nameAr,
+      },
+    ];
+    audioQueueRef.current = queue;
+    audioQueueIndexRef.current = 0;
+    setAudioQueueLength(queue.length);
+    setAudioQueuePosition(1);
+    setAudioQueueLabel(option.nameAr);
+    setAudioError('');
+    setAudioStatusMessage(customStatusMessage || '');
+    void playAudioQueuePosition(0);
   };
 
   const startRuqyahAudio = async (item?: RuqyahItem) => {
@@ -605,6 +702,16 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
     setAudioError('');
     try {
       if (item && item.type === 'dua') {
+        if (!hasRealSheikhPerItemAudioForRuqyahDua(item.id)) {
+          const sheikh = getRealRuqyahSheikhVoice(selectedRuqyahSheikhId);
+          const opt = ruqyahSheikhOptions.find(o => o.id === sheikh.id) ?? ruqyahSheikhOptions[0];
+          setAudioIsLoading(false);
+          startRealSheikhRuqyahOption(
+            opt,
+            `لا يتوفر مقطع منفرد لهذا الدعاء؛ تم تشغيل تسجيل الرقية الكاملة بصوت ${sheikh.nameAr}.`
+          );
+          return;
+        }
         const duaQueue: ManagedQueueEntry[] = [
           {
             entryKind: 'dua',
@@ -618,7 +725,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
         audioQueueRef.current = duaQueue;
         setAudioQueueLength(duaQueue.length);
         setAudioQueuePosition(0);
-        setAudioQueueLabel(item.title);
+        setAudioQueueLabel(`${item.title} — ${HISN_MUSLIM_SHEIKH_NAME_AR}`);
         setAudioError('');
         setAudioStatusMessage('');
         setAudioIsLoading(false);
@@ -636,7 +743,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
       const duaEntries: ManagedQueueEntry[] = item
         ? []
         : currentItems
-            .filter(candidate => candidate.type === 'dua' && candidate.text.trim())
+            .filter(candidate => candidate.type === 'dua' && hasRealSheikhPerItemAudioForRuqyahDua(candidate.id))
             .map(dua => ({
               entryKind: 'dua' as const,
               globalAyahNumber: 0,
@@ -647,7 +754,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
 
       const queue: ManagedQueueEntry[] = [...quranQueue, ...duaEntries];
 
-      if (queue.length === 0) throw new Error('لا توجد آيات قرآنية أو أدعية صالحة للتشغيل في هذا القسم.');
+      if (queue.length === 0) throw new Error('لا توجد آيات قرآنية أو أدعية مسجلة بصوت شيخ في هذا القسم.');
       if (buildRequestId !== audioBuildRequestIdRef.current) return;
       audioQueueRef.current = queue;
       setAudioQueueLength(queue.length);
@@ -1453,7 +1560,36 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
 
       {/* 3A. DEDICATED AUDIO RUQYAH STUDIO TAB */}
       {viewMode === 'audio_studio' && (
-        <AudioRuqyahStudio
+        <div className="space-y-5">
+          <RealSheikhAudioDeck
+            testId="ruqyah-studio-sheikh-deck"
+            sectionLabelAr="الرقية الشرعية الكاملة بأصوات مشايخ حقيقيين"
+            selectAriaLabel="اختيار صوت الشيخ للرقية الشرعية"
+            options={ruqyahSheikhOptions}
+            selectedSheikhId={selectedRuqyahSheikhId}
+            onSelectSheikh={handleSelectRuqyahSheikh}
+            isPlayingThis={
+              audioCurrentItemId === `sheikh-ruqyah:${selectedRuqyahSheikhId}` &&
+              audioIsPlaying &&
+              !activeAudioSessionId
+            }
+            isPausedThis={
+              audioCurrentItemId === `sheikh-ruqyah:${selectedRuqyahSheikhId}` &&
+              !audioIsPlaying &&
+              !audioIsLoading &&
+              audioQueueLength > 0 &&
+              !activeAudioSessionId
+            }
+            isLoadingThis={
+              audioCurrentItemId === `sheikh-ruqyah:${selectedRuqyahSheikhId}` &&
+              audioIsLoading &&
+              !activeAudioSessionId
+            }
+            onPlayOrToggleMp3={opt => startRealSheikhRuqyahOption(opt)}
+            onStopMp3={stopRuqyahAudio}
+            onToast={onToast}
+          />
+          <AudioRuqyahStudio
           reciters={reciters}
           selectedReciterId={selectedReciterId}
           onReciterChange={handleAudioReciterChange}
@@ -1498,6 +1634,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
           }}
           onSeekDelta={handleSeekDelta}
         />
+        </div>
       )}
 
       {/* 3B. SEPARATED SHARIAH GUIDELINES & ETIQUETTES TAB */}
@@ -1641,6 +1778,38 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
               </button>
             </HorizontalScrollRail>
           </section>
+
+          {/* Real Human Sheikh Full Ruqyah Audio Selector & Official Alafasy Recording */}
+          {activeCategory !== 'guidelines' && (
+            <RealSheikhAudioDeck
+              testId="ruqyah-sheikh-deck"
+              sectionLabelAr="الرقية الشرعية الكاملة بصوت مشايخ حقيقيين"
+              selectAriaLabel="اختيار صوت الشيخ للرقية الشرعية"
+              options={ruqyahSheikhOptions}
+              selectedSheikhId={selectedRuqyahSheikhId}
+              onSelectSheikh={handleSelectRuqyahSheikh}
+              isPlayingThis={
+                audioCurrentItemId === `sheikh-ruqyah:${selectedRuqyahSheikhId}` &&
+                audioIsPlaying &&
+                !activeAudioSessionId
+              }
+              isPausedThis={
+                audioCurrentItemId === `sheikh-ruqyah:${selectedRuqyahSheikhId}` &&
+                !audioIsPlaying &&
+                !audioIsLoading &&
+                audioQueueLength > 0 &&
+                !activeAudioSessionId
+              }
+              isLoadingThis={
+                audioCurrentItemId === `sheikh-ruqyah:${selectedRuqyahSheikhId}` &&
+                audioIsLoading &&
+                !activeAudioSessionId
+              }
+              onPlayOrToggleMp3={opt => startRealSheikhRuqyahOption(opt)}
+              onStopMp3={stopRuqyahAudio}
+              onToast={onToast}
+            />
+          )}
 
           {/* Unified Compact Ruqyah Audio, Filter & Display Settings Toolbar */}
           {activeCategory !== 'guidelines' && (
@@ -1944,7 +2113,7 @@ export const RuqyahView: React.FC<RuqyahViewProps> = ({ onToast }) => {
                       </div>
 
                       <p className="text-[11px] text-[var(--wird-muted)] leading-relaxed">
-                        نصوص الآيات من مصحف وِرد المعتمد وتُتلى بأصوات القراء المرخّصين (Al Quran Cloud)، بينما تُقرأ أدعية الرقية النبوية بصوت عربي فصيح جاهز للتشغيل الفوري والحفظ دون إنترنت دون تعديل عدّادات القراءة.
+                        نصوص الآيات من مصحف وِرد المعتمد وتُتلى بأصوات القراء المرخّصين (Al Quran Cloud)، بينما تُقرأ أدعية الرقية النبوية والتسجيلات الكاملة بأصوات مشايخ حقيقيين مع إمكانية الحفظ دون إنترنت دون تعديل عدّادات القراءة.
                       </p>
                     </div>
                   }

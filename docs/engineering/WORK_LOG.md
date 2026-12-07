@@ -160,3 +160,41 @@
 - `npm test` (`87` suites including expanded assertions in `src/tests/sessionStudyUi.test.ts`): **PASS** (`1056 PASSED | 0 FAILED`).
 - `compile_applet` & `lint_applet`: **PASS** (`0` errors).
 - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (`0` console errors).
+
+---
+
+## 2026-12-07 — Real Human Sheikh Multi-Voice Audio for Adhkar & Ruqyah, Official Alafasy YouTube Recordings & Complete AI TTS Removal (AI Studio Workspace)
+
+### Summary of changes
+- **Complete AI Voice Removal (`public/audio/adhkar/`, `scripts/generate-adhkar-ruqyah-audio.ts`, `src/services/adhkarRuqyahAudioKeys.ts`, `api/seerah-tts.ts`, `vite.config.ts`, `public/sw.js`):**
+  - Deleted all AI-generated Adhkar/Ruqyah MP3 files and helper scripts/modules, removed the `adhkar_ruqyah` preset from `api/seerah-tts.ts` (preserving Seerah narration), removed the deleted directory walk in `vite.config.ts`, and updated `public/sw.js` to cache verified real human Sheikh MP3 hosts (`www.hisnmuslim.com/audio/ar/*.mp3`, approved `archive.org/download/*`) cache-first in `wird-app-adhkar-ruqyah-audio-v1`.
+- **Multi-Sheikh Real Human Catalog & Official Alafasy YouTube Integration (`src/data/adhkarRuqyahSheikhAudio.ts`, `src/services/adhkarRuqyahAudioService.ts`):**
+  - Added 8 real human Sheikhs for Adhkar and 8 real human Sheikhs for Ruqyah (Mishary Rashid Alafasy default, including his 3 user-requested official YouTube recordings `waxbAKa-9Fc`, `OIWahnI8rSI`, `TGtdZmxsM5Q` + direct offline-cacheable MP3s) and audited 126 per-item Hisn al-Muslim real human Sheikh MP3 mappings (Sheikh Hamad Al-Durayhim), while keeping 100% of Quranic items on authentic human Qari recitations.
+  - Rewrote `src/services/adhkarRuqyahAudioService.ts` with persisted Sheikh voice preferences, Cache Storage offline download/check helpers, and `AdhkarAudioPlaylistController.playSheikhFullRecording`.
+- **UI Wiring Across Adhkar, Ruqyah & Settings (`src/components/shared/RealSheikhAudioDeck.tsx`, `src/components/adhkar/AdhkarCard.tsx`, `src/components/adhkar/AdhkarView.tsx`, `src/components/ruqyah/RuqyahView.tsx`, `src/components/settings/SettingsView.tsx`):**
+  - Built `RealSheikhAudioDeck` (multi-Sheikh selector, Play/Pause/Stop routed through each view's single managed audio engine, 1-click offline save, centered `max-w-xl` `youtube-nocookie.com` embed), wired it into Adhkar (Hub + Category Reader) and Ruqyah (Interactive Reader + Audio Studio), gated `AdhkarCard` audio button visibility via `hasAudio`, and added Adhkar & Ruqyah Sheikh preference selectors in Settings -> `العمل دون إنترنت`.
+
+### Verification outcomes
+- `npm test` (`87` suites including updated `src/tests/adhkarRuqyahAudioOffline.test.ts` and `src/tests/ruqyahViewAudioLock.test.ts`): **PASS** (`1059 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (verified Alafasy default + 8 Sheikh options, `OIWahnI8rSI`/`TGtdZmxsM5Q`/`waxbAKa-9Fc` YouTube embeds, live real Archive.org MP3 request, Settings dual Sheikh selectors, zero `/api/seerah-tts` or `/audio/adhkar/` requests, `0` mobile overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.
+
+
+## 2026-12-07 — OS-Style Microphone Permission Flow & Streamlined Memorization Session Workspace (AI Studio Workspace)
+
+### Summary of changes
+- **OS-Style Microphone Permission Flow (`src/services/microphonePermissionService.ts`, `src/components/session/MicrophonePermissionModal.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`):**
+  - Created `microphonePermissionService.ts` managing `'always'` (`localStorage`), `'while_using'` (`sessionStorage`), `'once'` (one-shot, re-prompts next time), and `'denied_once'` (never locks out; always re-prompts on the next recording attempt), plus live `navigator.permissions.query('microphone')` state observation and `classifyMicrophoneError` Arabic recovery guidance (`NotAllowedError`, `NotFoundError`, `NotReadableError`, `SecurityError`, `unsupported`).
+  - Created portaled `MicrophonePermissionModal.tsx` (`z-[98]`, `role="dialog"`, `aria-modal="true"`) with 4 OS-style buttons (`السماح أثناء استخدام التطبيق فقط`, `السماح دائماً على هذا الجهاز`, `السماح هذه المرة فقط`, `عدم السماح`), synchronous user-gesture `getUserMedia({ audio: true })` invocation, browser-blocked recovery view (`إعادة طلب إذن الميكروفون الآن` + `التسميع بالكتابة بدلاً من الميكروفون`), non-blocking denial banner (`mic-permission-notice`), and an in-panel permission switcher (`mic-permission-settings-btn`).
+- **Streamlined & Decluttered Memorization Session UI (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/shared/AudioPlaybackRateControl.tsx`):**
+  - Compacted `SelfRecitationRecorderCard` idle state into a single ~58px row with inline scope toggle (`الآية` / `كل الجلسة`), primary record CTA, `تسميع نصي`, and collapsible `خيارات` panel while preserving full Gemini audio analysis and mandatory Weak-Verse Permission Checklist workflows.
+  - Slimmed the top session header and integrated progress bar, removed the redundant dark-green `surah-header-banner` inside Connected Mushaf mode, compacted the Practice Dock (removing unused `repeatProgressPct`/`formatRepeatBadge` and floating desktop divider while keeping `min-h-11` masking touch targets), aligned `AudioPlaybackRateControl` (`stackedLabel`) baseline with `القارئ` & `تكرار الآية` (2-column mobile grid for Repeat + Speed), and tightened the Segment Loop strip while keeping all Playwright E2E selectors directly visible.
+
+### Verification outcomes
+- `npm test` (`87` suites including expanded `src/tests/sessionStudyUi.test.ts`): **PASS** (`1060 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+- 2-round live Chromium verification via `playwright-cli` on Desktop (`1440×900`) & Mobile (`390×844`): **PASS** (verified 4-option OS-style modal, `عدم السماح` -> notice -> instant re-open on next click, real `getUserMedia` recovery + text fallback, exact desktop select baseline alignment, 2-column mobile Repeat+Speed layout, `44px` masking touch targets, `0` horizontal overflow, `0` console errors).
+- `test:firestore-rules`: **BLOCKED** locally (no Java runtime); GitHub CI & Vercel Production: **NOT RUN** in Studio. Protected corpus, `firebase-applet-config.json`, `firestore.rules`, `src/lib/firebase.ts`, `MASTER_DIRECTIVE.md`, `package.json`, and `bun.lock` untouched.

@@ -1,17 +1,30 @@
 /**
- * Unified Audio & Offline Preparation Engine for Adhkar (الأذكار والأدعية) & Ruqyah (الرقية الشرعية).
+ * Unified Real Human Sheikh Audio & Offline Preparation Engine
+ * for Adhkar (الأذكار والأدعية) & Ruqyah (الرقية الشرعية).
  *
- * Religious-Content Boundary:
+ * Religious-Content & Authenticity Contract:
+ * - ZERO AI TTS or synthetic voice anywhere in Adhkar or Ruqyah.
  * - Quranic items (`kind === 'quran'` / `type === 'quran'`) ALWAYS play authentic human Qari
- *   recitations resolved via `offlineQuranAudioLibrary` / approved Quran CDN — NEVER AI TTS.
- * - Prophetic Sunnah adhkar (`kind === 'hadith'`) and Ruqyah duas (`type === 'dua'`) play from
- *   pre-generated static classical Arabic MP3s (`/audio/adhkar/dhikr-<hash>.mp3`) with instant
- *   zero-wait playback, automatic offline caching in `wird-app-content-v1`, graceful `/api/seerah-tts`
- *   fallback for any unbundled item, and Arabic neural browser speech fallback if completely offline.
+ *   recitations resolved via `offlineQuranAudioLibrary` / approved Quran CDN.
+ * - Prophetic Sunnah adhkar (`kind === 'hadith'`) and Ruqyah duas (`type === 'dua'`) ALWAYS
+ *   play verified real human Sheikh MP3 recordings:
+ *   1) Per-dhikr authentic recitation by Sheikh Hamad Al-Durayhim (Hisn al-Muslim official MP3s).
+ *   2) Full-section continuous recitations by multiple real human Sheikhs (Mishary Alafasy default,
+ *      Faris Abbad, Maher Al-Muaiqly, Idris Abkar, Nasser Al-Qatami, Saad Al-Ghamdi, etc.).
+ * - Every played or downloaded real Sheikh MP3 is cached in Cache Storage
+ *   (`wird-app-adhkar-ruqyah-audio-v1`) for 100% offline playback.
  */
 import { ADHKAR_ITEMS, type AdhkarItem } from '../data/adhkarData';
 import { RUQYAH_ITEMS, type RuqyahItem } from '../data/ruqyahData';
 import { ALL_SURAHS } from '../data/quranMeta';
+import {
+  HISN_MUSLIM_SHEIKH_NAME_AR,
+  REAL_ADHKAR_SHEIKH_VOICES,
+  REAL_RUQYAH_SHEIKH_VOICES,
+  getHisnMuslimAudioUrlForItemId,
+  type RealAdhkarSheikhId,
+  type RealRuqyahSheikhId,
+} from '../data/adhkarRuqyahSheikhAudio';
 import type { ReciterId } from '../types/quran';
 import type { MemorizedAyahRange } from './memorizedRangeService';
 import { parseRuqyahVerseRange } from './ruqyahContentService';
@@ -25,19 +38,66 @@ import {
 import { getSavedPlaybackRate } from './audioPreferences';
 import { globalAudioCoordinator } from './globalAudioCoordinator';
 import { offlineQuranAudioLibrary } from './offlineQuranAudioLibrary';
-import {
-  buildBundledDhikrAudioUrl,
-  computeDhikrAudioKey,
-  prepareDhikrSpokenText,
-} from './adhkarRuqyahAudioKeys';
 
-export const ADHKAR_RUQYAH_CONTENT_CACHE = 'wird-app-content-v1';
 export const ADHKAR_RUQYAH_DYNAMIC_CACHE = 'wird-app-adhkar-ruqyah-audio-v1';
 export const ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT = 'wird:adhkar-ruqyah-offline-changed';
+export const ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT = 'wird:adhkar-ruqyah-sheikh-changed';
+
+const ADHKAR_SHEIKH_STORAGE_KEY = 'wird.adhkar.sheikhVoice.v1';
+const RUQYAH_SHEIKH_STORAGE_KEY = 'wird.ruqyah.sheikhVoice.v1';
+
+export function getSavedAdhkarSheikhId(): RealAdhkarSheikhId {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ADHKAR_SHEIKH_STORAGE_KEY) : null;
+    if (raw && REAL_ADHKAR_SHEIKH_VOICES.some(s => s.id === raw)) {
+      return raw as RealAdhkarSheikhId;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'alafasy';
+}
+
+export function saveAdhkarSheikhId(sheikhId: RealAdhkarSheikhId): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(ADHKAR_SHEIKH_STORAGE_KEY, sheikhId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT));
+  }
+}
+
+export function getSavedRuqyahSheikhId(): RealRuqyahSheikhId {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(RUQYAH_SHEIKH_STORAGE_KEY) : null;
+    if (raw && REAL_RUQYAH_SHEIKH_VOICES.some(s => s.id === raw)) {
+      return raw as RealRuqyahSheikhId;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'alafasy';
+}
+
+export function saveRuqyahSheikhId(sheikhId: RealRuqyahSheikhId): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RUQYAH_SHEIKH_STORAGE_KEY, sheikhId);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ADHKAR_RUQYAH_SHEIKH_CHANGED_EVENT));
+  }
+}
 
 export interface OfflineAudioTargets {
   sunnahUrls: string[];
-  sunnahTexts: string[];
   quranRanges: MemorizedAyahRange[];
   uniqueGlobalAyahs: number[];
 }
@@ -66,19 +126,21 @@ export interface OfflineAudioPrepareProgress {
 export interface ResolvedPropheticAudioSource {
   src: string;
   revoke?: () => void;
-  sourceKind: 'offline-cache' | 'bundled-static' | 'cloud-tts';
-  bundledUrl: string;
+  sourceKind: 'offline-cache' | 'remote-sheikh-mp3';
+  remoteUrl: string;
+  sheikhNameAr: string;
 }
 
 export interface AdhkarPlaylistTrack {
   trackId: string;
   itemId: string;
   itemTitle: string;
-  kind: 'quran' | 'sunnah';
+  kind: 'quran' | 'sunnah' | 'sheikh_full';
   surahNumber?: number;
   ayahNumber?: number;
   globalAyahNumber?: number;
-  sunnahText?: string;
+  sheikhAudioUrl?: string;
+  sheikhNameAr?: string;
 }
 
 export interface AdhkarPlaylistSnapshot {
@@ -86,16 +148,30 @@ export interface AdhkarPlaylistSnapshot {
   playing: boolean;
   paused: boolean;
   loading: boolean;
-  mode: 'single' | 'category';
+  mode: 'single' | 'category' | 'sheikh_full';
   playlistLabel: string;
   currentItemId: string | null;
   currentItemTitle: string;
-  currentKind: 'quran' | 'sunnah' | null;
+  currentKind: 'quran' | 'sunnah' | 'sheikh_full' | null;
+  currentSheikhNameAr: string;
   currentTrackIndex: number;
   totalTracks: number;
+  currentTime: number;
+  duration: number;
   isOfflinePlayback: boolean;
   playbackRate: number;
   errorMessage: string | null;
+}
+
+export function hasRealSheikhAudioForAdhkarItem(item: AdhkarItem): boolean {
+  if (item.kind === 'quran') {
+    return Boolean(item.surahNumber && item.startAyah && item.endAyah);
+  }
+  return Boolean(getHisnMuslimAudioUrlForItemId(item.id));
+}
+
+export function hasRealSheikhPerItemAudioForRuqyahDua(itemId: string): boolean {
+  return Boolean(getHisnMuslimAudioUrlForItemId(itemId));
 }
 
 function addGlobalAyahRange(
@@ -118,29 +194,28 @@ function addGlobalAyahRange(
 }
 
 export function collectAdhkarOfflineAudioTargets(items: AdhkarItem[]): OfflineAudioTargets {
-  const urlMap = new Map<string, string>();
+  const sunnahUrlSet = new Set<string>();
   const quranRanges: MemorizedAyahRange[] = [];
   const globalSet = new Set<number>();
 
   for (const item of items) {
     if (item.kind === 'quran' && item.surahNumber && item.startAyah && item.endAyah) {
       addGlobalAyahRange(item.surahNumber, item.startAyah, item.endAyah, quranRanges, globalSet);
-    } else if (item.kind !== 'quran' && item.text.trim()) {
-      const url = buildBundledDhikrAudioUrl(item.text);
-      if (!urlMap.has(url)) urlMap.set(url, item.text);
+    } else if (item.kind !== 'quran') {
+      const mp3Url = getHisnMuslimAudioUrlForItemId(item.id);
+      if (mp3Url) sunnahUrlSet.add(mp3Url);
     }
   }
 
   return {
-    sunnahUrls: Array.from(urlMap.keys()),
-    sunnahTexts: Array.from(urlMap.values()),
+    sunnahUrls: Array.from(sunnahUrlSet),
     quranRanges,
     uniqueGlobalAyahs: Array.from(globalSet),
   };
 }
 
 export function collectRuqyahOfflineAudioTargets(items: RuqyahItem[]): OfflineAudioTargets {
-  const urlMap = new Map<string, string>();
+  const sunnahUrlSet = new Set<string>();
   const quranRanges: MemorizedAyahRange[] = [];
   const globalSet = new Set<number>();
 
@@ -152,15 +227,14 @@ export function collectRuqyahOfflineAudioTargets(items: RuqyahItem[]): OfflineAu
       } catch {
         // ignore invalid coordinate
       }
-    } else if (item.type === 'dua' && item.text.trim()) {
-      const url = buildBundledDhikrAudioUrl(item.text);
-      if (!urlMap.has(url)) urlMap.set(url, item.text);
+    } else if (item.type === 'dua') {
+      const mp3Url = getHisnMuslimAudioUrlForItemId(item.id);
+      if (mp3Url) sunnahUrlSet.add(mp3Url);
     }
   }
 
   return {
-    sunnahUrls: Array.from(urlMap.keys()),
-    sunnahTexts: Array.from(urlMap.values()),
+    sunnahUrls: Array.from(sunnahUrlSet),
     quranRanges,
     uniqueGlobalAyahs: Array.from(globalSet),
   };
@@ -170,12 +244,7 @@ export function collectAllAdhkarAndRuqyahOfflineTargets(): OfflineAudioTargets {
   const adhkar = collectAdhkarOfflineAudioTargets(ADHKAR_ITEMS);
   const ruqyah = collectRuqyahOfflineAudioTargets(RUQYAH_ITEMS);
 
-  const urlMap = new Map<string, string>();
-  adhkar.sunnahUrls.forEach((u, i) => urlMap.set(u, adhkar.sunnahTexts[i]));
-  ruqyah.sunnahUrls.forEach((u, i) => {
-    if (!urlMap.has(u)) urlMap.set(u, ruqyah.sunnahTexts[i]);
-  });
-
+  const sunnahSet = new Set<string>([...adhkar.sunnahUrls, ...ruqyah.sunnahUrls]);
   const rangeKeySet = new Set<string>();
   const mergedRanges: MemorizedAyahRange[] = [];
   for (const r of [...adhkar.quranRanges, ...ruqyah.quranRanges]) {
@@ -189,17 +258,16 @@ export function collectAllAdhkarAndRuqyahOfflineTargets(): OfflineAudioTargets {
   const globalSet = new Set<number>([...adhkar.uniqueGlobalAyahs, ...ruqyah.uniqueGlobalAyahs]);
 
   return {
-    sunnahUrls: Array.from(urlMap.keys()),
-    sunnahTexts: Array.from(urlMap.values()),
+    sunnahUrls: Array.from(sunnahSet),
     quranRanges: mergedRanges,
     uniqueGlobalAyahs: Array.from(globalSet),
   };
 }
 
 /**
- * Expands a list of Adhkar items (single item or whole category) into an ordered audio
- * playlist that strictly routes Quranic items to authentic human Qari ayahs and Prophetic
- * Sunnah items to instant devotional Arabic audio.
+ * Expands a list of Adhkar items into an ordered audio playlist that strictly routes
+ * Quranic items to authentic human Qari ayahs and Prophetic Sunnah items to verified
+ * real human Sheikh MP3s (Sheikh Hamad Al-Durayhim — Hisn al-Muslim). Zero AI voice.
  */
 export function buildAdhkarPlaylistTracks(items: AdhkarItem[]): AdhkarPlaylistTrack[] {
   const tracks: AdhkarPlaylistTrack[] = [];
@@ -216,30 +284,21 @@ export function buildAdhkarPlaylistTracks(items: AdhkarItem[]): AdhkarPlaylistTr
           globalAyahNumber: computeGlobalAyahNumber(item.surahNumber, ayah),
         });
       }
-    } else if (item.kind !== 'quran' && item.text.trim()) {
-      tracks.push({
-        trackId: `${item.id}:s:${computeDhikrAudioKey(item.text)}`,
-        itemId: item.id,
-        itemTitle: item.title,
-        kind: 'sunnah',
-        sunnahText: item.text,
-      });
+    } else if (item.kind !== 'quran') {
+      const mp3Url = getHisnMuslimAudioUrlForItemId(item.id);
+      if (mp3Url) {
+        tracks.push({
+          trackId: `${item.id}:sheikh:${mp3Url}`,
+          itemId: item.id,
+          itemTitle: item.title,
+          kind: 'sunnah',
+          sheikhAudioUrl: mp3Url,
+          sheikhNameAr: HISN_MUSLIM_SHEIKH_NAME_AR,
+        });
+      }
     }
   }
   return tracks;
-}
-
-function buildDynamicTtsCacheUrl(text: string): string {
-  const key = computeDhikrAudioKey(text);
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://wird.local';
-  return `${origin}/__wird-adhkar-tts/${key}`;
-}
-
-function buildDynamicTtsCacheUrlFromBundledUrl(bundledUrl: string): string {
-  const match = /\/(dhikr-[0-9a-f]+)\.mp3(?:\?.*)?$/i.exec(bundledUrl);
-  const key = match ? match[1] : bundledUrl;
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://wird.local';
-  return `${origin}/__wird-adhkar-tts/${key}`;
 }
 
 function isValidAudioResponse(res: Response): boolean {
@@ -248,171 +307,118 @@ function isValidAudioResponse(res: Response): boolean {
   return ct.startsWith('audio/') || ct.includes('octet-stream');
 }
 
-function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'));
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-async function fetchDevotionalTtsBlobWithRetry(
-  spokenText: string,
-  signal?: AbortSignal,
-  maxAttempts = 3
-): Promise<Blob> {
-  let lastError = 'تعذر تحميل صوت الذكر حالياً؛ تأكد من الاتصال بالإنترنت أو جهّز الصوتيات للعمل دون نت.';
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const res = await fetch('/api/seerah-tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: spokenText,
-        voice: 'Charon',
-        stylePreset: 'adhkar_ruqyah',
-      }),
-      signal,
-    });
-
-    if (isValidAudioResponse(res)) {
-      const blob = await res.blob();
-      if (blob.size > 256) return blob;
-      lastError = 'ملف الصوت غير مكتمل.';
-    } else if (res.status === 429 && attempt < maxAttempts) {
-      const retryHeader = Number(res.headers.get('retry-after') || '0');
-      const waitSec = Number.isFinite(retryHeader) && retryHeader > 0 ? Math.min(25, retryHeader) : 8;
-      lastError = 'تم الوصول مؤقتاً لحد التوليد الصوتي؛ حاول مرة أخرى بعد لحظات.';
-      await sleepWithAbort(waitSec * 1000, signal);
-      continue;
-    } else if (res.status >= 500 && attempt < maxAttempts) {
-      await sleepWithAbort(attempt * 1500, signal);
-      continue;
-    } else {
-      break;
-    }
+function notifyOfflineReadinessChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT));
   }
-  throw new Error(lastError);
 }
 
 /**
- * Resolves playable audio for ANY Prophetic dhikr or Ruqyah supplication with zero-wait
- * offline-cache & bundled-MP3 priority + automatic offline caching + cloud TTS fallback.
+ * Resolves any verified real human Sheikh MP3 URL with Cache Storage offline-first priority.
+ * If cached offline, returns an instant Blob ObjectURL; otherwise streams the verified HTTPS
+ * MP3 directly (zero waiting for full file download on long Sheikh recordings!) while
+ * caching shorter clips automatically in the background for offline use.
  */
-export async function resolvePropheticDhikrPlaybackSource(
-  rawText: string,
-  signal?: AbortSignal
+export async function resolveRealSheikhMp3Source(
+  remoteUrl: string,
+  sheikhNameAr: string,
+  opts?: { signal?: AbortSignal; autoCacheOnPlay?: boolean }
 ): Promise<ResolvedPropheticAudioSource> {
-  const bundledUrl = buildBundledDhikrAudioUrl(rawText);
-  const dynamicCacheUrl = buildDynamicTtsCacheUrl(rawText);
-
-  // 1. Check persistent offline Cache Storage first (instant & 100% offline)
   if (typeof caches !== 'undefined') {
     try {
-      const contentCache = await caches.open(ADHKAR_RUQYAH_CONTENT_CACHE);
-      const cachedBundled = await contentCache.match(bundledUrl);
-      if (cachedBundled && isValidAudioResponse(cachedBundled)) {
-        const blob = await cachedBundled.blob();
+      const cache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
+      const cached = await cache.match(remoteUrl);
+      if (cached && isValidAudioResponse(cached)) {
+        const blob = await cached.blob();
         if (blob.size > 256) {
           const objectUrl = URL.createObjectURL(blob);
           return {
             src: objectUrl,
             revoke: () => URL.revokeObjectURL(objectUrl),
             sourceKind: 'offline-cache',
-            bundledUrl,
-          };
-        }
-      }
-
-      const dynamicCache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
-      const cachedDynamic = await dynamicCache.match(dynamicCacheUrl);
-      if (cachedDynamic && isValidAudioResponse(cachedDynamic)) {
-        const blob = await cachedDynamic.blob();
-        if (blob.size > 256) {
-          const objectUrl = URL.createObjectURL(blob);
-          return {
-            src: objectUrl,
-            revoke: () => URL.revokeObjectURL(objectUrl),
-            sourceKind: 'offline-cache',
-            bundledUrl,
+            remoteUrl,
+            sheikhNameAr,
           };
         }
       }
     } catch {
-      // ignore Cache Storage errors and fall through to static fetch
+      // ignore Cache Storage errors
     }
   }
 
-  // 2. Fetch instant pre-generated bundled MP3 from same-origin `/audio/adhkar/*.mp3`
-  try {
-    const res = await fetch(bundledUrl, { signal, credentials: 'same-origin' });
-    if (isValidAudioResponse(res)) {
-      const cloneForCache = res.clone();
-      const blob = await res.blob();
-      if (blob.size > 256) {
-        if (typeof caches !== 'undefined') {
-          void caches
-            .open(ADHKAR_RUQYAH_CONTENT_CACHE)
-            .then(cache => cache.put(bundledUrl, cloneForCache))
-            .then(() => notifyOfflineReadinessChanged())
-            .catch(() => undefined);
+  // Opportunistic background cache for short per-dhikr Hisn al-Muslim clips
+  if (opts?.autoCacheOnPlay && typeof caches !== 'undefined') {
+    void fetch(remoteUrl, { mode: 'cors', credentials: 'omit' })
+      .then(async res => {
+        if (isValidAudioResponse(res)) {
+          const cache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
+          await cache.put(remoteUrl, res.clone());
+          notifyOfflineReadinessChanged();
         }
-        const objectUrl = URL.createObjectURL(blob);
-        return {
-          src: objectUrl,
-          revoke: () => URL.revokeObjectURL(objectUrl),
-          sourceKind: 'bundled-static',
-          bundledUrl,
-        };
-      }
-    }
-  } catch (err: any) {
-    if (err?.name === 'AbortError' || signal?.aborted) throw err;
-  }
-
-  // 3. Fallback to `/api/seerah-tts` with devotional `adhkar_ruqyah` style (for any unbundled item)
-  const spokenText = prepareDhikrSpokenText(rawText);
-  const blob = await fetchDevotionalTtsBlobWithRetry(spokenText, signal, 2);
-
-  if (typeof caches !== 'undefined') {
-    const cacheResp = new Response(blob, {
-      status: 200,
-      headers: {
-        'Content-Type': blob.type || 'audio/wav',
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      },
-    });
-    void caches
-      .open(ADHKAR_RUQYAH_DYNAMIC_CACHE)
-      .then(cache => cache.put(dynamicCacheUrl, cacheResp))
-      .then(() => notifyOfflineReadinessChanged())
+      })
       .catch(() => undefined);
   }
 
-  const objectUrl = URL.createObjectURL(blob);
   return {
-    src: objectUrl,
-    revoke: () => URL.revokeObjectURL(objectUrl),
-    sourceKind: 'cloud-tts',
-    bundledUrl,
+    src: remoteUrl,
+    sourceKind: 'remote-sheikh-mp3',
+    remoteUrl,
+    sheikhNameAr,
   };
 }
 
 /**
- * Inspects how many of the given Sunnah audio items are already persisted in browser
- * Cache Storage (either bundled static MP3 in `wird-app-content-v1` OR cached TTS in
- * `wird-app-adhkar-ruqyah-audio-v1`) for 100% offline playback.
+ * Resolves playable authentic human Sheikh audio for an individual Prophetic dhikr or Ruqyah dua.
+ * Strictly zero AI TTS fallback.
+ */
+export async function resolvePropheticDhikrPlaybackSource(
+  itemId: string,
+  signal?: AbortSignal
+): Promise<ResolvedPropheticAudioSource> {
+  const mp3Url = getHisnMuslimAudioUrlForItemId(itemId);
+  if (!mp3Url) {
+    throw new Error('لا يتوفر تسجيل منفرد بصوت شيخ لهذا الدعاء حالياً؛ يمكنك تشغيل تسجيل الشيخ الكامل من الأعلى.');
+  }
+  return resolveRealSheikhMp3Source(mp3Url, HISN_MUSLIM_SHEIKH_NAME_AR, {
+    signal,
+    autoCacheOnPlay: true,
+  });
+}
+
+export async function isRealSheikhUrlCachedOffline(remoteUrl: string): Promise<boolean> {
+  if (typeof caches === 'undefined') return false;
+  try {
+    const cache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
+    const hit = await cache.match(remoteUrl);
+    return Boolean(hit && isValidAudioResponse(hit));
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadRealSheikhUrlToOfflineCache(
+  remoteUrl: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (typeof caches === 'undefined') return false;
+  try {
+    const cache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
+    const existing = await cache.match(remoteUrl);
+    if (existing && isValidAudioResponse(existing)) return true;
+
+    const res = await fetch(remoteUrl, { mode: 'cors', credentials: 'omit', signal });
+    if (!isValidAudioResponse(res)) return false;
+    await cache.put(remoteUrl, res.clone());
+    notifyOfflineReadinessChanged();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Inspects how many of the given real-Sheikh Sunnah MP3 URLs are already persisted in
+ * Cache Storage (`wird-app-adhkar-ruqyah-audio-v1`) for 100% offline playback.
  */
 export async function inspectSunnahUrlsOfflineStatus(
   sunnahUrls: string[]
@@ -426,27 +432,18 @@ export async function inspectSunnahUrlsOfflineStatus(
   }
 
   try {
-    const [contentCache, dynamicCache] = await Promise.all([
-      caches.open(ADHKAR_RUQYAH_CONTENT_CACHE),
-      caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE),
-    ]);
+    const cache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
     const missingUrls: string[] = [];
     let cached = 0;
 
     await Promise.all(
       uniqueUrls.map(async url => {
-        const hitStatic = await contentCache.match(url);
-        if (hitStatic && isValidAudioResponse(hitStatic)) {
+        const hit = await cache.match(url);
+        if (hit && isValidAudioResponse(hit)) {
           cached++;
-          return;
+        } else {
+          missingUrls.push(url);
         }
-        const dynamicUrl = buildDynamicTtsCacheUrlFromBundledUrl(url);
-        const hitDynamic = await dynamicCache.match(dynamicUrl);
-        if (hitDynamic && isValidAudioResponse(hitDynamic)) {
-          cached++;
-          return;
-        }
-        missingUrls.push(url);
       })
     );
 
@@ -457,7 +454,7 @@ export async function inspectSunnahUrlsOfflineStatus(
 }
 
 /**
- * Computes combined offline readiness for BOTH Prophetic Sunnah audio AND Quranic Qari ayahs.
+ * Computes combined offline readiness for BOTH Real-Sheikh Sunnah MP3s AND Quranic Qari ayahs.
  */
 export async function getAdhkarRuqyahOfflineReadiness(
   targets: OfflineAudioTargets,
@@ -490,22 +487,13 @@ export async function getAdhkarRuqyahOfflineReadiness(
   };
 }
 
-function notifyOfflineReadinessChanged(): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(ADHKAR_RUQYAH_OFFLINE_CHANGED_EVENT));
-  }
-}
-
 /**
- * Downloads all missing Sunnah audio items into persistent Cache Storage:
- * - Tries instant pre-generated static `/audio/adhkar/*.mp3` first (`wird-app-content-v1`).
- * - Falls back seamlessly to `/api/seerah-tts` (`wird-app-adhkar-ruqyah-audio-v1`) if a text
- *   is provided and the static file is not yet bundled.
+ * Downloads all missing verified real-Sheikh Sunnah MP3s into Cache Storage
+ * (`wird-app-adhkar-ruqyah-audio-v1`) in parallel. Strictly zero AI TTS.
  */
 export async function downloadSunnahUrlsToOfflineCache(
   sunnahUrls: string[],
   opts?: {
-    textByUrl?: Map<string, string>;
     onProgress?: (completed: number, total: number) => void;
     signal?: AbortSignal;
     concurrency?: number;
@@ -517,10 +505,7 @@ export async function downloadSunnahUrlsToOfflineCache(
     return { cached: 0, failed: uniqueUrls.length, total: uniqueUrls.length };
   }
 
-  const [contentCache, dynamicCache] = await Promise.all([
-    caches.open(ADHKAR_RUQYAH_CONTENT_CACHE),
-    caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE),
-  ]);
+  const cache = await caches.open(ADHKAR_RUQYAH_DYNAMIC_CACHE);
   const { missingUrls, cached: alreadyCached } = await inspectSunnahUrlsOfflineStatus(uniqueUrls);
   let completed = alreadyCached;
   let cachedCount = alreadyCached;
@@ -531,69 +516,33 @@ export async function downloadSunnahUrlsToOfflineCache(
     return { cached: cachedCount, failed: 0, total: uniqueUrls.length };
   }
 
-  // Phase 1: Fast parallel fetch of bundled static `/audio/adhkar/*.mp3`
-  const unbundledForTts: Array<{ url: string; text: string }> = [];
   let cursor = 0;
   const workerCount = Math.min(opts?.concurrency ?? 6, missingUrls.length);
 
-  async function staticWorker() {
+  async function worker() {
     while (cursor < missingUrls.length) {
       if (opts?.signal?.aborted) return;
       const url = missingUrls[cursor++];
       if (!url) return;
       try {
-        const res = await fetch(url, { signal: opts?.signal, credentials: 'same-origin' });
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit', signal: opts?.signal });
         if (isValidAudioResponse(res)) {
-          await contentCache.put(url, res.clone());
+          await cache.put(url, res.clone());
           cachedCount++;
-          completed++;
-          opts?.onProgress?.(Math.min(completed, uniqueUrls.length), uniqueUrls.length);
-          continue;
+        } else {
+          failedCount++;
         }
       } catch {
         if (opts?.signal?.aborted) return;
-      }
-
-      const fallbackText = opts?.textByUrl?.get(url);
-      if (fallbackText) {
-        unbundledForTts.push({ url, text: fallbackText });
-      } else {
         failedCount++;
+      } finally {
         completed++;
         opts?.onProgress?.(Math.min(completed, uniqueUrls.length), uniqueUrls.length);
       }
     }
   }
 
-  await Promise.all(Array.from({ length: workerCount }, () => staticWorker()));
-
-  // Phase 2: Sequential paced cloud TTS synthesis for any item not yet statically bundled
-  for (const item of unbundledForTts) {
-    if (opts?.signal?.aborted) break;
-    try {
-      const spokenText = prepareDhikrSpokenText(item.text);
-      const blob = await fetchDevotionalTtsBlobWithRetry(spokenText, opts?.signal, 3);
-      const dynamicUrl = buildDynamicTtsCacheUrlFromBundledUrl(item.url);
-      await dynamicCache.put(
-        dynamicUrl,
-        new Response(blob, {
-          status: 200,
-          headers: {
-            'Content-Type': blob.type || 'audio/wav',
-            'Cache-Control': 'public, max-age=31536000, immutable',
-          },
-        })
-      );
-      cachedCount++;
-    } catch {
-      if (opts?.signal?.aborted) break;
-      failedCount++;
-    } finally {
-      completed++;
-      opts?.onProgress?.(Math.min(completed, uniqueUrls.length), uniqueUrls.length);
-    }
-  }
-
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
   notifyOfflineReadinessChanged();
   return { cached: cachedCount, failed: failedCount, total: uniqueUrls.length };
 }
@@ -601,7 +550,7 @@ export async function downloadSunnahUrlsToOfflineCache(
 /**
  * One-click full offline preparation for ANY scope (single Adhkar category, single Ruqyah
  * category, or ALL Adhkar & Ruqyah across the entire app):
- * 1. Persists every Prophetic Sunnah audio clip into Cache Storage (`wird-app-content-v1` / `wird-app-adhkar-ruqyah-audio-v1`).
+ * 1. Persists every verified real human Sheikh MP3 clip into Cache Storage (`wird-app-adhkar-ruqyah-audio-v1`).
  * 2. Downloads every Quranic ayah in the scope via `offlineQuranAudioLibrary` for the approved Qari.
  */
 export async function prepareAdhkarRuqyahScopeOffline(params: {
@@ -631,17 +580,10 @@ export async function prepareAdhkarRuqyahScopeOffline(params: {
     });
   };
 
-  const textByUrl = new Map<string, string>();
-  params.targets.sunnahUrls.forEach((url, idx) => {
-    const txt = params.targets.sunnahTexts[idx];
-    if (txt) textByUrl.set(url, txt);
-  });
-
   emitProgress('sunnah');
   const sunnahResult = await downloadSunnahUrlsToOfflineCache(params.targets.sunnahUrls, {
-    textByUrl,
     signal: params.signal,
-    onProgress: (done) => {
+    onProgress: done => {
       sunnahCompleted = done;
       emitProgress('sunnah');
     },
@@ -695,8 +637,11 @@ export async function prepareAdhkarRuqyahScopeOffline(params: {
 }
 
 /**
- * Unified single-audio-element controller for Adhkar (handles both single-card playback
- * and full-category continuous playback interleaving authentic Qari recitation & bundled Sunnah MP3s).
+ * Unified single-audio-element controller for Adhkar:
+ * - Plays authentic human Qari ayahs for Quranic items,
+ * - Plays verified real human Sheikh MP3s (Hisn al-Muslim) for individual Sunnah items,
+ * - Plays full-section continuous real human Sheikh MP3s (Mishary Alafasy, Faris Abbad,
+ *   Maher Al-Muaiqly, Idris Abkar, Nasser Al-Qatami, Muhammad Jibril, Salman Al-Otaibi).
  */
 export class AdhkarAudioPlaylistController {
   private audio: HTMLAudioElement | null = null;
@@ -704,12 +649,14 @@ export class AdhkarAudioPlaylistController {
   private currentIndex = -1;
   private reciterId: ReciterId = 'alafasy';
   private playbackRate = 1;
-  private mode: 'single' | 'category' = 'single';
+  private mode: 'single' | 'category' | 'sheikh_full' = 'single';
   private playlistLabel = '';
   private active = false;
   private playing = false;
   private paused = false;
   private loading = false;
+  private currentTime = 0;
+  private duration = 0;
   private isOfflinePlayback = false;
   private errorMessage: string | null = null;
   private requestSeq = 0;
@@ -726,6 +673,14 @@ export class AdhkarAudioPlaylistController {
     if (this.audio) return this.audio;
     const audio = new Audio();
     audio.preload = 'auto';
+    audio.addEventListener('timeupdate', () => {
+      this.currentTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+      this.emit();
+    });
+    audio.addEventListener('loadedmetadata', () => {
+      this.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      this.emit();
+    });
     audio.addEventListener('play', () => {
       this.playing = true;
       this.paused = false;
@@ -753,7 +708,7 @@ export class AdhkarAudioPlaylistController {
       this.loading = false;
       this.playing = false;
       this.paused = false;
-      this.errorMessage = 'تعذر تشغيل المقطع الصوتي؛ تحقق من الاتصال أو حفظ القسم دون إنترنت.';
+      this.errorMessage = 'تعذر تشغيل صوت الشيخ؛ تحقق من الاتصال أو حفظ القسم دون إنترنت.';
       this.emit();
     });
     this.audio = audio;
@@ -780,8 +735,13 @@ export class AdhkarAudioPlaylistController {
       currentItemId: current?.itemId ?? null,
       currentItemTitle: current?.itemTitle ?? '',
       currentKind: current?.kind ?? null,
+      currentSheikhNameAr:
+        current?.sheikhNameAr ||
+        (current?.kind === 'quran' ? 'تلاوة قرآنية معتمدة' : HISN_MUSLIM_SHEIKH_NAME_AR),
       currentTrackIndex: Math.max(0, this.currentIndex),
       totalTracks: this.tracks.length,
+      currentTime: this.currentTime,
+      duration: this.duration,
       isOfflinePlayback: this.isOfflinePlayback,
       playbackRate: this.playbackRate,
       errorMessage: this.errorMessage,
@@ -805,12 +765,46 @@ export class AdhkarAudioPlaylistController {
     this.emit();
   }
 
+  public seekTo(seconds: number): void {
+    if (!this.audio || !Number.isFinite(this.audio.duration) || this.audio.duration <= 0) return;
+    const clamped = Math.max(0, Math.min(this.audio.duration, seconds));
+    this.audio.currentTime = clamped;
+    this.currentTime = clamped;
+    this.emit();
+  }
+
+  public async playSheikhFullRecording(opts: {
+    trackKey: string;
+    mp3Url: string;
+    titleAr: string;
+    sheikhNameAr: string;
+  }): Promise<void> {
+    this.stop();
+    this.tracks = [
+      {
+        trackId: `sheikh-full:${opts.trackKey}`,
+        itemId: opts.trackKey,
+        itemTitle: opts.titleAr,
+        kind: 'sheikh_full',
+        sheikhAudioUrl: opts.mp3Url,
+        sheikhNameAr: opts.sheikhNameAr,
+      },
+    ];
+    this.mode = 'sheikh_full';
+    this.playlistLabel = opts.titleAr;
+    this.active = true;
+    this.errorMessage = null;
+
+    globalAudioCoordinator.claimFocus('adhkar');
+    await this.playTrackAt(0);
+  }
+
   public async playItems(
     items: AdhkarItem[],
     opts: { mode: 'single' | 'category'; label: string; reciterId: ReciterId; startItemId?: string }
-  ): Promise<void> {
+  ): Promise<boolean> {
     const builtTracks = buildAdhkarPlaylistTracks(items);
-    if (builtTracks.length === 0) return;
+    if (builtTracks.length === 0) return false;
 
     this.stop();
     this.reciterId = opts.reciterId;
@@ -828,6 +822,7 @@ export class AdhkarAudioPlaylistController {
 
     globalAudioCoordinator.claimFocus('adhkar');
     await this.playTrackAt(startIndex);
+    return true;
   }
 
   public togglePauseResume(): void {
@@ -893,6 +888,8 @@ export class AdhkarAudioPlaylistController {
     this.playing = false;
     this.paused = false;
     this.loading = false;
+    this.currentTime = 0;
+    this.duration = 0;
     this.isOfflinePlayback = false;
     this.errorMessage = null;
     globalAudioCoordinator.releaseFocus('adhkar');
@@ -916,6 +913,8 @@ export class AdhkarAudioPlaylistController {
     this.activeRevoke = null;
 
     this.currentIndex = index;
+    this.currentTime = 0;
+    this.duration = 0;
     this.loading = true;
     this.playing = false;
     this.paused = false;
@@ -927,7 +926,6 @@ export class AdhkarAudioPlaylistController {
         const approvedReciter = resolveApprovedOfflineReciterId(this.reciterId);
         const fallbackUrl = formatAyahAudioUrl(track.surahNumber, track.ayahNumber, this.reciterId);
 
-        // Opportunistically pre-cache next few Quran ayahs via SW
         const upcomingQuranUrls = this.tracks
           .slice(index, index + 12)
           .filter(t => t.kind === 'quran' && t.surahNumber && t.ayahNumber)
@@ -948,8 +946,15 @@ export class AdhkarAudioPlaylistController {
         this.activeRevoke = resolved.revoke ?? null;
         this.isOfflinePlayback = resolved.sourceKind === 'local-cache';
         audio.src = resolved.src;
-      } else if (track.sunnahText) {
-        const resolved = await resolvePropheticDhikrPlaybackSource(track.sunnahText, abort.signal);
+      } else if (track.sheikhAudioUrl) {
+        const resolved = await resolveRealSheikhMp3Source(
+          track.sheikhAudioUrl,
+          track.sheikhNameAr || HISN_MUSLIM_SHEIKH_NAME_AR,
+          {
+            signal: abort.signal,
+            autoCacheOnPlay: track.kind === 'sunnah',
+          }
+        );
         if (seq !== this.requestSeq || abort.signal.aborted) {
           resolved.revoke?.();
           return;
@@ -958,7 +963,7 @@ export class AdhkarAudioPlaylistController {
         this.isOfflinePlayback = resolved.sourceKind === 'offline-cache';
         audio.src = resolved.src;
       } else {
-        throw new Error('لا يوجد نص صوتي صالح لهذا الذكر.');
+        throw new Error('لا يتوفر تسجيل صوتي حقيقي لهذا الذكر حالياً.');
       }
 
       audio.playbackRate = this.playbackRate;
@@ -970,7 +975,7 @@ export class AdhkarAudioPlaylistController {
       this.paused = false;
       this.loading = false;
       this.emit();
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (seq !== this.requestSeq || abort.signal.aborted) return;
       this.loading = false;
       this.playing = false;
@@ -978,7 +983,7 @@ export class AdhkarAudioPlaylistController {
       this.errorMessage =
         err instanceof Error && err.message
           ? err.message
-          : 'تعذر تشغيل الصوت حالياً؛ تحقق من الاتصال أو جهّز الصوتيات للعمل دون نت.';
+          : 'تعذر تشغيل صوت الشيخ حالياً؛ تحقق من الاتصال أو حفظ القسم دون إنترنت.';
       this.emit();
     }
   }
@@ -990,7 +995,10 @@ export class AdhkarAudioPlaylistController {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.itemTitle,
-        artist: track.kind === 'quran' ? 'تلاوة قرآنية معتمدة' : 'أذكار وأدعية نبوية — وِرد',
+        artist:
+          track.kind === 'quran'
+            ? 'تلاوة قرآنية معتمدة'
+            : track.sheikhNameAr || HISN_MUSLIM_SHEIKH_NAME_AR,
         album: this.playlistLabel || 'الأذكار اليومية — وِرد',
         artwork: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

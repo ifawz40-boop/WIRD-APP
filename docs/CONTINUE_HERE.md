@@ -1,12 +1,46 @@
 # WIRD — Continuation Entry Point
 
-**Last reconciled:** 2026-12-06 (Gemini Audio Recitation Error Detection, Multi-Ayah Word Alignment & Every-Time Permission Checklist for Weak Verses — `87` suites / `1056 PASSED`)  
+**Last reconciled:** 2026-12-07 (OS-Style Microphone Permission Flow with Re-Prompt After Deny & Streamlined Memorization Session UI — `87` suites / `1060 PASSED`)  
 **Repository:** `ifawz40-boop/WIRD-APP` · **Primary branch:** `main`  
 **Production URL:** https://wird-app.vercel.app/ · **Firebase Project:** `wird-quran-app` (`(default)` Firestore — `firestore.rules` deployed & released 2026-11-27)
 
 > This is the authoritative current snapshot. Older dated snapshots below are historical evidence only. Re-fetch live GitHub/Vercel/Firebase state before merging or deploying.
 
-## Active Checkpoint — Gemini Audio Recitation Error Detection, Multi-Ayah Word Alignment & Every-Time Permission Checklist for Weak Verses (2026-12-06)
+## Active Checkpoint — OS-Style Microphone Permission Flow & Streamlined Memorization Session Workspace (2026-12-07)
+
+1. **Professional OS-Style Microphone Permission Flow (`src/services/microphonePermissionService.ts`, `src/components/session/MicrophonePermissionModal.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`):**
+   - Built `microphonePermissionService.ts` managing real native-app permission policies (`'always'` persisted in `localStorage`, `'while_using'` scoped to active browser session via `sessionStorage`, `'once'` one-shot grant that re-prompts next time, and `'denied_once'` which clears persistent grants and **always re-prompts cleanly** on the next recording attempt).
+   - Built `MicrophonePermissionModal.tsx` (portaled to `document.body`, `z-[98]`, `role="dialog"`, `aria-modal="true"`) with all 4 stacked OS-style actions (`السماح أثناء استخدام التطبيق فقط`, `السماح دائماً على هذا الجهاز`, `السماح هذه المرة فقط`, `عدم السماح`) plus live browser `navigator.permissions.query('microphone')` state observation and synchronous `getUserMedia({ audio: true })` invocation inside user click gestures.
+   - Added actionable Arabic hardware/browser-blocked recovery guidance (`classifyMicrophoneError` for `NotAllowedError`, `NotFoundError`, `NotReadableError`, `SecurityError`, `unsupported`) with `إعادة طلب إذن الميكروفون الآن` retry and 1-click `التسميع بالكتابة بدلاً من الميكروفون` fallback, plus a compact non-blocking notice (`mic-permission-notice`) on denial and a permission management button (`mic-permission-settings-btn`) inside the recitation options panel.
+2. **Streamlined, Decluttered & Responsive Memorization Session Page (`src/components/session/MemorizationSessionView.tsx`, `src/components/session/SelfRecitationRecorderCard.tsx`, `src/components/shared/AudioPlaybackRateControl.tsx`):**
+   - Compacted `SelfRecitationRecorderCard` idle state from ~180px to a single crisp ~58px row (`التسميع الصوتي بـ Gemini`, inline scope switch `الآية (X)` / `كل الجلسة`, primary CTA `سجّل تسميعك غيباً`, `تسميع نصي`, and collapsible `خيارات` panel) while preserving full recording, Gemini analysis, and mandatory Weak-Verse Permission Checklist workflows.
+   - Slimmed the session header (`px-3 py-2` + integrated progress bar `1/10 · ج29 · ص562 · 10%`), removed the redundant dark-green `surah-header-banner` inside Connected Mushaf view, compacted the Practice Dock (preserving `min-h-11` masking touch targets and inline `عدّاد التكرار والتثبيت`), and tightened the Audio Bar with pixel-aligned `القارئ` / `تكرار الآية` / `سرعة الصوت` dropdowns (`2`-column mobile layout for Repeat + Speed) and a compact single-row Segment Loop strip keeping all Playwright E2E selectors visible.
+3. **Verification (local AI Studio workspace):**
+   - Added unit & wiring tests in `src/tests/sessionStudyUi.test.ts`; `npm test`: **PASS** (`87` suites, **`1060 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - 2-round live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (verified 4-option OS-style modal, `عدم السماح` -> notice -> instant re-open on next click, real `getUserMedia` recovery & text fallback, exact select baseline alignment on Desktop, 2-column Repeat+Speed on Mobile, `44px` masking touch targets, `0` horizontal overflow, and `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Real Human Sheikh Multi-Voice Audio for Adhkar & Ruqyah, Official Alafasy YouTube Recordings & Complete AI TTS Removal (2026-12-07 — Historical)
+
+1. **Complete Removal of AI Voice from Adhkar & Ruqyah (`public/audio/adhkar/`, `scripts/generate-adhkar-ruqyah-audio.ts`, `src/services/adhkarRuqyahAudioKeys.ts`, `api/seerah-tts.ts`, `vite.config.ts`, `public/sw.js`):**
+   - Deleted all AI-generated Adhkar/Ruqyah MP3 files (`public/audio/adhkar/`), the AI batch generator (`scripts/generate-adhkar-ruqyah-audio.ts`), `src/services/adhkarRuqyahAudioKeys.ts`, and the unused `adhkar_ruqyah` preset from `api/seerah-tts.ts` (leaving Seerah book TTS untouched).
+   - Removed the deleted `public/audio/adhkar` walk from `vite.config.ts` and updated `public/sw.js` to cache verified real human Sheikh MP3 hosts (`www.hisnmuslim.com/audio/ar/*.mp3` and approved `archive.org/download/*` paths) cache-first in `wird-app-adhkar-ruqyah-audio-v1`.
+2. **Verified Multi-Sheikh Real Human Catalog & Official Alafasy YouTube Recordings (`src/data/adhkarRuqyahSheikhAudio.ts`, `src/services/adhkarRuqyahAudioService.ts`):**
+   - Built `src/data/adhkarRuqyahSheikhAudio.ts` with **8 real human Sheikhs for Adhkar** (Sheikh Mishary Rashid Alafasy default, Faris Abbad, Maher Al-Muaiqly, Idris Abkar, Nasser Al-Qatami, Muhammad Jibril, Salman Al-Otaibi, Hamad Al-Durayhim) and **8 real human Sheikhs for Ruqyah** (Mishary Alafasy default, Maher Al-Muaiqly, Saad Al-Ghamdi, Idris Abkar, Faris Abbad, Nasser Al-Qatami, Ahmed Al-Ajamy, Muhammad Siddiq Al-Minshawi), all verified live `HTTP 200` + `audio/mpeg` + CORS `*`.
+   - Integrated all 3 user-requested official Sheikh Mishary Rashid Alafasy YouTube recordings (`waxbAKa-9Fc` for Ruqyah, `OIWahnI8rSI` for Morning Adhkar, `TGtdZmxsM5Q` for Evening Adhkar) via privacy-enhanced `youtube-nocookie.com/embed/` alongside direct offline-cacheable MP3s.
+   - Mapped and audited **126 individual Prophetic Adhkar & Ruqyah Duas** to verified real human Sheikh MP3s by Sheikh Hamad Al-Durayhim (`https://www.hisnmuslim.com/audio/ar/<id>.mp3`), while keeping 100% of Quranic items strictly on authentic human Qari recitations.
+   - Rewrote `src/services/adhkarRuqyahAudioService.ts` with persisted Sheikh preferences (`getSavedAdhkarSheikhId`/`saveAdhkarSheikhId`, `getSavedRuqyahSheikhId`/`saveRuqyahSheikhId`), Cache Storage offline download helpers, and `AdhkarAudioPlaylistController.playSheikhFullRecording`.
+3. **Multi-Sheikh Selector, YouTube & Offline UI Across Adhkar, Ruqyah & Settings (`src/components/shared/RealSheikhAudioDeck.tsx`, `src/components/adhkar/AdhkarCard.tsx`, `src/components/adhkar/AdhkarView.tsx`, `src/components/ruqyah/RuqyahView.tsx`, `src/components/settings/SettingsView.tsx`):**
+   - Built `RealSheikhAudioDeck` with Sheikh voice selector (`w-full sm:w-auto`, `min-h-11`), Play/Pause/Stop controls routed through each view's managed audio engine, 1-click Cache Storage offline save (`حفظ دون نت`), and a cleanly bounded `max-w-xl mx-auto aspect-video` official YouTube player (`التسجيل الرسمي (يوتيوب)`).
+   - Wired `RealSheikhAudioDeck` into `AdhkarView` (Hub + Focused Category Reader) and `RuqyahView` (Interactive Reader + Audio Studio, routed through Ruqyah's single managed `<audio>` element), hid dead audio buttons on unmapped generic duas via `AdhkarCard.hasAudio`, and added Adhkar & Ruqyah Sheikh voice preference selectors inside Settings -> `العمل دون إنترنت` (`settings-adhkar-ruqyah-offline-card`).
+4. **Verification (local AI Studio workspace):**
+   - Updated `src/tests/adhkarRuqyahAudioOffline.test.ts` (`17` assertions enforcing zero AI TTS, all 3 Alafasy YouTube IDs, multi-Sheikh catalogs, 126 audited Hisn al-Muslim mappings, and SW/UI parity) and `src/tests/ruqyahViewAudioLock.test.ts`; `npm test`: **PASS** (`87` suites, **`1059 PASSED | 0 FAILED`**); `npm run smoke:api-imports`: **PASS**; `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+   - Live Chromium verification via `playwright-cli` on Desktop (`1440×900`) and Mobile (`390×844`): **PASS** (verified Alafasy default + 8 Sheikh options across `#/adhkar` and `#/ruqyah`, exact `OIWahnI8rSI` / `TGtdZmxsM5Q` / `waxbAKa-9Fc` `youtube-nocookie.com` embeds, live real Archive.org MP3 request `afasy.mp3`, Settings -> `العمل دون إنترنت` dual Sheikh selectors, zero `/api/seerah-tts` or `/audio/adhkar/` requests, `0` mobile overflow, and `0` console errors). `test:firestore-rules` **BLOCKED** locally (no Java); GitHub CI & Vercel Production **NOT RUN** in Studio.
+
+---
+
+## Prior Checkpoint — Gemini Audio Recitation Error Detection, Multi-Ayah Word Alignment & Every-Time Permission Checklist for Weak Verses (2026-12-06 — Historical)
 
 1. **Server-Side Gemini Audio Recitation Transcription & Verified-Corpus Alignment (`api/advisor.ts`, `server.ts`, `src/services/recitationAnalysisService.ts`):**
    - Added `POST /api/advisor/recitation` (`TRANSCRIBE_RECITATION_MODEL = 'gemini-3.5-transcribe'`, falling back to `gemini-4-hydrogen` / `gemini-3.1-flash-lite`) with strict server-side payload validation (`validateRecitationRequestBody`, `normalizeAudioMimeType`, bounded `<= 30` ayahs and `<= 3.6M` base64 chars, `express.json({ limit: '4mb' })`).
