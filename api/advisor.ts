@@ -1138,14 +1138,107 @@ export function validateAdvisorRequestBody(
   return { ok: true, body, promptText };
 }
 
-function classifyGeminiError(err: any): { status: number; code: string; message: string } {
+function sanitizeUpstreamErrorReason(raw: string): string {
+  return raw
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]')
+    .replace(/key=[0-9A-Za-z_-]+/gi, 'key=[REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
+function isTransientGeminiError(err: any): boolean {
+  const status = Number(err?.status) || 0;
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('temporarily') ||
+    msg.includes('deadline_exceeded') ||
+    msg.includes('econnreset') ||
+    msg.includes('fetch failed')
+  );
+}
+
+let primaryModelQuotaCooldownUntil = 0;
+
+function isFatalAuthError(err: any): boolean {
+  const status = Number(err?.status) || 0;
+  const msg = String(err?.message || '');
+  return (
+    status === 403 ||
+    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('API_KEY_INVALID')
+  );
+}
+
+function isQuotaExhaustedError(err: any): boolean {
+  const status = Number(err?.status) || 0;
+  const msg = String(err?.message || '');
+  return status === 429 || msg.includes('RESOURCE_EXHAUSTED');
+}
+
+function markPrimaryCooldownIfDailyQuota(err: any): void {
+  if (!isQuotaExhaustedError(err)) return;
+  const msg = String(err?.message || '');
+  // Daily per-model Free Tier limit: skip hitting the exhausted primary model for 15 minutes
+  if (/PerDay|per day|GenerateRequestsPerDay/i.test(msg)) {
+    primaryModelQuotaCooldownUntil = Date.now() + 15 * 60_000;
+  } else {
+    // Per-minute burst limit: brief 60-second cooldown before trying primary again
+    primaryModelQuotaCooldownUntil = Date.now() + 60_000;
+  }
+}
+
+async function waitMs(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function withTransientRetry<T>(fn: () => Promise<T>, backoffMs: number[] = [700, 1500]): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= backoffMs.length; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (
+        attempt < backoffMs.length &&
+        isTransientGeminiError(err) &&
+        !isFatalAuthError(err) &&
+        !isQuotaExhaustedError(err)
+      ) {
+        await waitMs(backoffMs[attempt]);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
+function classifyGeminiError(err: any): {
+  status: number;
+  code: string;
+  message: string;
+  upstreamStatus?: number;
+  upstreamReason?: string;
+} {
   const rawStatus = Number(err?.status) || 0;
   const msg = String(err?.message || '');
+  const safeReason = sanitizeUpstreamErrorReason(msg);
+
   if (rawStatus === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
       code: 'QUOTA_EXHAUSTED',
       message: 'تم الوصول للحد المؤقت لطلبات Gemini. انتظر لحظات ثم أعد المحاولة.',
+      upstreamStatus: rawStatus || 429,
+      upstreamReason: safeReason,
     };
   }
   if (rawStatus === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
@@ -1153,12 +1246,34 @@ function classifyGeminiError(err: any): { status: number; code: string; message:
       status: 503,
       code: 'KEY_INVALID',
       message: 'تعذر التحقق من مفتاح Gemini على الخادم. يرجى مراجعة إعدادات المفتاح.',
+      upstreamStatus: rawStatus || 403,
+      upstreamReason: safeReason,
+    };
+  }
+  if (rawStatus === 503 || msg.includes('UNAVAILABLE') || msg.toLowerCase().includes('high demand')) {
+    return {
+      status: 503,
+      code: 'SERVICE_OVERLOADED',
+      message: 'خوادم Gemini تشهد ضغطاً مرتفعاً مؤقتاً الآن. انتظر بضع ثوانٍ ثم أعد المحاولة.',
+      upstreamStatus: 503,
+      upstreamReason: safeReason,
+    };
+  }
+  if (rawStatus === 404 || msg.includes('NOT_FOUND') || msg.includes('is not found')) {
+    return {
+      status: 502,
+      code: 'MODEL_NOT_FOUND',
+      message: 'النموذج المحدد غير متاح حالياً لحساب API هذا.',
+      upstreamStatus: 404,
+      upstreamReason: safeReason,
     };
   }
   return {
     status: 502,
     code: 'API_ERROR',
     message: 'تعذر إتمام التحليل عبر Gemini حالياً. يرجى المحاولة مرة أخرى.',
+    upstreamStatus: rawStatus || undefined,
+    upstreamReason: safeReason || undefined,
   };
 }
 
@@ -1221,60 +1336,78 @@ async function generateNonStreaming(
     return out;
   };
 
-  try {
-    const primary = await ai.models.generateContent({
-      model: PRIMARY_ADVISOR_MODEL,
-      contents,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
-        thinkingConfig: {
-          thinkingLevel: resolveThinkingLevel(thinkingMode),
-          includeThoughts: true,
-        },
-      },
-    });
-    const extracted = extractParts(primary);
-    const actions = collectActions(extracted.rawFunctionCalls);
-    const text = (extracted.answerText || (actions.length === 0 ? primary.text : '') || '').trim();
-    if (text || actions.length > 0) {
-      return {
-        model: PRIMARY_ADVISOR_MODEL,
-        text,
-        thoughts: extracted.thoughtText.trim(),
-        actions,
-      };
-    }
-  } catch (err: any) {
-    const status = Number(err?.status) || 0;
-    const msg = String(err?.message || '');
-    if (
-      status === 429 ||
-      msg.includes('RESOURCE_EXHAUSTED') ||
-      status === 403 ||
-      msg.includes('PERMISSION_DENIED') ||
-      msg.includes('API_KEY_INVALID')
-    ) {
-      throw err;
+  let primaryError: any = null;
+  if (Date.now() >= primaryModelQuotaCooldownUntil) {
+    try {
+      const primary = await withTransientRetry(
+        () =>
+          ai.models.generateContent({
+            model: PRIMARY_ADVISOR_MODEL,
+            contents,
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION,
+              tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
+              thinkingConfig: {
+                thinkingLevel: resolveThinkingLevel(thinkingMode),
+                includeThoughts: true,
+              },
+            },
+          }),
+        [900, 2000]
+      );
+      const extracted = extractParts(primary);
+      const actions = collectActions(extracted.rawFunctionCalls);
+      const text = (extracted.answerText || (actions.length === 0 ? primary.text : '') || '').trim();
+      if (text || actions.length > 0) {
+        return {
+          model: PRIMARY_ADVISOR_MODEL,
+          text,
+          thoughts: extracted.thoughtText.trim(),
+          actions,
+        };
+      }
+    } catch (err: any) {
+      primaryError = err;
+      markPrimaryCooldownIfDailyQuota(err);
+      if (isFatalAuthError(err)) {
+        throw err;
+      }
+      console.info(
+        `[WIRD Advisor] Switching from ${PRIMARY_ADVISOR_MODEL} to ${FALLBACK_ADVISOR_MODEL} (status=${err?.status || 'unknown'})`
+      );
     }
   }
 
-  const fallback = await ai.models.generateContent({
-    model: FALLBACK_ADVISOR_MODEL,
-    contents,
-    config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
-      tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
-    },
-  });
-  const extracted = extractParts(fallback);
-  const actions = collectActions(extracted.rawFunctionCalls);
-  return {
-    model: FALLBACK_ADVISOR_MODEL,
-    text: (extracted.answerText || fallback.text || '').trim(),
-    thoughts: '',
-    actions,
-  };
+  try {
+    const fallback = await withTransientRetry(
+      () =>
+        ai.models.generateContent({
+          model: FALLBACK_ADVISOR_MODEL,
+          contents,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
+          },
+        }),
+      [900, 2000]
+    );
+    const extracted = extractParts(fallback);
+    const actions = collectActions(extracted.rawFunctionCalls);
+    return {
+      model: FALLBACK_ADVISOR_MODEL,
+      text: (extracted.answerText || fallback.text || '').trim(),
+      thoughts: '',
+      actions,
+    };
+  } catch (fallbackErr: any) {
+    console.warn(
+      `[WIRD Advisor fallback ${FALLBACK_ADVISOR_MODEL} failed]:`,
+      fallbackErr?.status,
+      fallbackErr?.message || fallbackErr,
+      primaryError ? `(primary ${PRIMARY_ADVISOR_MODEL} status=${primaryError?.status})` : ''
+    );
+    throw fallbackErr;
+  }
 }
 
 function writeSseEvent(res: any, payload: Record<string, unknown>): void {
@@ -1307,64 +1440,68 @@ async function streamWithFallback(
     }
   };
 
-  try {
-    const stream = await ai.models.generateContentStream({
-      model: PRIMARY_ADVISOR_MODEL,
-      contents,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
-        thinkingConfig: {
-          thinkingLevel: resolveThinkingLevel(thinkingMode),
-          includeThoughts: true,
-        },
-      },
-    });
+  if (Date.now() >= primaryModelQuotaCooldownUntil) {
+    try {
+      const stream = await withTransientRetry(
+        () =>
+          ai.models.generateContentStream({
+            model: PRIMARY_ADVISOR_MODEL,
+            contents,
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION,
+              tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
+              thinkingConfig: {
+                thinkingLevel: resolveThinkingLevel(thinkingMode),
+                includeThoughts: true,
+              },
+            },
+          }),
+        [900, 2000]
+      );
 
-    for await (const chunk of stream) {
-      if (res.writableEnded || res.destroyed) return;
-      const { thoughtText, answerText, rawFunctionCalls } = extractParts(chunk);
-      if (thoughtText) {
-        writeSseEvent(res, { type: 'thought', text: thoughtText });
+      for await (const chunk of stream) {
+        if (res.writableEnded || res.destroyed) return;
+        const { thoughtText, answerText, rawFunctionCalls } = extractParts(chunk);
+        if (thoughtText) {
+          writeSseEvent(res, { type: 'thought', text: thoughtText });
+        }
+        if (answerText) {
+          emittedAnyAnswer = true;
+          writeSseEvent(res, { type: 'delta', text: answerText });
+        }
+        if (rawFunctionCalls.length > 0) {
+          emitValidatedCalls(rawFunctionCalls);
+        }
       }
-      if (answerText) {
-        emittedAnyAnswer = true;
-        writeSseEvent(res, { type: 'delta', text: answerText });
-      }
-      if (rawFunctionCalls.length > 0) {
-        emitValidatedCalls(rawFunctionCalls);
-      }
-    }
 
-    if (emittedAnyAnswer || emittedActionCount > 0) {
-      writeSseEvent(res, { type: 'done', model: usedModel, thinkingMode });
-      return;
-    }
-  } catch (err: any) {
-    const status = Number(err?.status) || 0;
-    const msg = String(err?.message || '');
-    if (
-      emittedAnyAnswer ||
-      emittedActionCount > 0 ||
-      status === 429 ||
-      msg.includes('RESOURCE_EXHAUSTED') ||
-      status === 403 ||
-      msg.includes('PERMISSION_DENIED') ||
-      msg.includes('API_KEY_INVALID')
-    ) {
-      throw err;
+      if (emittedAnyAnswer || emittedActionCount > 0) {
+        writeSseEvent(res, { type: 'done', model: usedModel, thinkingMode });
+        return;
+      }
+    } catch (err: any) {
+      markPrimaryCooldownIfDailyQuota(err);
+      if (emittedAnyAnswer || emittedActionCount > 0 || isFatalAuthError(err)) {
+        throw err;
+      }
+      console.info(
+        `[WIRD Advisor stream] Switching from ${PRIMARY_ADVISOR_MODEL} to ${FALLBACK_ADVISOR_MODEL} (status=${err?.status || 'unknown'})`
+      );
     }
   }
 
   usedModel = FALLBACK_ADVISOR_MODEL;
-  const fallbackStream = await ai.models.generateContentStream({
-    model: FALLBACK_ADVISOR_MODEL,
-    contents,
-    config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
-      tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
-    },
-  });
+  const fallbackStream = await withTransientRetry(
+    () =>
+      ai.models.generateContentStream({
+        model: FALLBACK_ADVISOR_MODEL,
+        contents,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          tools: [{ functionDeclarations: WIRD_TOOL_DECLARATIONS }],
+        },
+      }),
+    [900, 2000]
+  );
 
   for await (const chunk of fallbackStream) {
     if (res.writableEnded || res.destroyed) return;
@@ -1566,19 +1703,21 @@ async function transcribeRecitationAudioWithGemini(
   let lastError: unknown = null;
   for (const modelName of candidateModels) {
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: { parts: [audioPart, promptPart] },
-      });
+      const response = await withTransientRetry(
+        () =>
+          ai.models.generateContent({
+            model: modelName,
+            contents: { parts: [audioPart, promptPart] },
+          }),
+        [900, 1800]
+      );
       const text = (response.text || '').trim();
       if (text) {
         return { transcript: text, model: modelName };
       }
     } catch (err: any) {
       lastError = err;
-      const status = Number(err?.status) || 0;
-      const msg = String(err?.message || '');
-      if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+      if (isFatalAuthError(err)) {
         throw err;
       }
     }

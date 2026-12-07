@@ -41,7 +41,7 @@ export interface AdvisorResponse {
   model?: string;
   thinkingMode?: AdvisorThinkingMode;
   actions?: AgentActionProposal[];
-  code?: 'SUCCESS' | 'QUOTA_EXHAUSTED' | 'RATE_LIMITED' | 'KEY_MISSING' | 'KEY_INVALID' | 'API_ERROR' | 'ABORTED';
+  code?: 'SUCCESS' | 'QUOTA_EXHAUSTED' | 'RATE_LIMITED' | 'SERVICE_OVERLOADED' | 'MODEL_NOT_FOUND' | 'KEY_MISSING' | 'KEY_INVALID' | 'API_ERROR' | 'ABORTED';
   errorMessage?: string;
 }
 

@@ -213,3 +213,30 @@
 - `npm test` (`87` suites): **PASS** (`1060 PASSED | 0 FAILED`).
 - `compile_applet` & `lint_applet`: **PASS** (`0` errors).
 - Live Vercel Production deployment: **NOT RUN** in Studio (owner must push/redeploy and verify `GEMINI_API_KEY` + Fluid Compute in Vercel settings).
+
+## 2026-12-07 — Gemini Advisor Transient `503 UNAVAILABLE` Backoff Retry & Clear Overloaded Error Handling (AI Studio Workspace)
+
+### Summary of changes
+- **Diagnosis:** Confirmed Vercel `/api/advisor/status` now returns `CONFIGURED_OPERATIONAL`; reproduced live `HTTP 502` on both AI Studio and Vercel and traced upstream responses from Google Gemini to temporary `503 UNAVAILABLE` ("This model is currently experiencing high demand") on both `gemini-4-hydrogen` and `gemini-3.1-flash-lite` (confirming API key, schemas, and routing are valid).
+- **Fixes (`api/advisor.ts`, `src/services/advisorService.ts`):**
+  - Added `isTransientGeminiError`, `isFatalAuthOrQuotaError`, and `withTransientRetry` (`[900ms, 2000ms]` exponential backoff) across `generateNonStreaming`, `streamWithFallback`, and `transcribeRecitationAudioWithGemini`.
+  - Distinguished `503 UNAVAILABLE` as `SERVICE_OVERLOADED` with clear Arabic guidance (`خوادم Gemini تشهد ضغطاً مرتفعاً مؤقتاً الآن. انتظر بضع ثوانٍ ثم أعد المحاولة.`) and updated `AdvisorResponse['code']`.
+
+### Verification outcomes
+- `npm test` (`87` suites): **PASS** (`1060 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
+
+## 2026-12-07 — Per-Model `429 RESOURCE_EXHAUSTED` Fallback to `gemini-3.1-flash-lite` & Primary Daily-Quota Cooldown (AI Studio Workspace)
+
+### Summary of changes
+- **Root cause:** When `gemini-4-hydrogen` reached its Free Tier per-model daily quota (`20 req/day`, `429 RESOURCE_EXHAUSTED`), `isFatalAuthOrQuotaError` aborted immediately without trying `FALLBACK_ADVISOR_MODEL` (`gemini-3.1-flash-lite`), which has an independent per-model quota bucket.
+- **Fixes (`api/advisor.ts`):**
+  - Split `isFatalAuthError` (`403` / `PERMISSION_DENIED` / `API_KEY_INVALID`) from `isQuotaExhaustedError` (`429` / `RESOURCE_EXHAUSTED`).
+  - Added `markPrimaryCooldownIfDailyQuota` (`15m` cooldown for daily quota / `60s` for burst) and updated `generateNonStreaming`, `streamWithFallback`, and `transcribeRecitationAudioWithGemini` to fall back seamlessly to `gemini-3.1-flash-lite` on per-model `429` without noisy error-level logs on normal fallback transitions.
+
+### Verification outcomes
+- Live `POST /api/advisor/stream`: confirmed immediate fallback past `gemini-4-hydrogen` `429` to `gemini-3.1-flash-lite` (no `429` abort).
+- `npm test` (`87` suites): **PASS** (`1060 PASSED | 0 FAILED`).
+- `npm run smoke:api-imports`: **PASS**.
+- `compile_applet` & `lint_applet`: **PASS** (`0` errors).
